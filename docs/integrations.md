@@ -70,8 +70,8 @@ Cerna exposes first-class structured access for search engines, LLM indexers, an
 
 ## 6. Production Diagnostics (Vercel CLI)
 
-Inspect live serverless/edge runtime errors non-interactively (prefix `CI=1` to suppress CLI upgrade prompts):
+Inspect live serverless/edge runtime errors non-interactively with Vercel CLI `>= 66` (prefix `CI=1` to suppress CLI upgrade prompts and filter by `requestPath` rather than bare message text):
 
 ```bash
-CI=1 vercel logs --environment production --since 15m -x -q "/api/storage/upload"
+CI=1 vercel logs --environment production --since 15m -q 'requestPath:"/api/storage/upload"'
 ```
