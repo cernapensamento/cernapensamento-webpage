@@ -26,7 +26,7 @@ const expectsSeparateLibvips =
 const hasLibvipsBinary =
   !expectsSeparateLibvips ||
   normalizedFiles.some((entry) =>
-    /node_modules\/@img\/sharp-libvips-[^/]+\/lib\/libvips-cpp\.(so(\.\d+)*|dylib|dll)$/.test(
+    /node_modules\/@img\/sharp-libvips-[^/]+\/lib\/libvips-cpp\.(so(\.\d+)*|(\d+\.)*dylib|dll)$/.test(
       entry
     )
   );
