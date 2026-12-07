@@ -65,3 +65,13 @@ Cerna exposes first-class structured access for search engines, LLM indexers, an
 | `UNSUBSCRIBE_TOKEN_SECRET` | Server Only | Secret key for HMAC-SHA256 RFC 8058 unsubscribe tokens |
 | `GEMINI_API_KEY` | Server Only | Google Gemini API key powering `/api/translate` |
 | `RUN_DB_TESTS` | Test Only | Opt-in flag (`1`) enabling live RLS suite (`npm run test:db`) |
+
+---
+
+## 6. Production Diagnostics (Vercel CLI)
+
+Inspect live serverless/edge runtime errors non-interactively (prefix `CI=1` to suppress CLI upgrade prompts):
+
+```bash
+CI=1 vercel logs --environment production --since 15m -x -q "/api/storage/upload"
+```
