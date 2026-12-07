@@ -36,6 +36,9 @@ const nextConfig: NextConfig = {
     root: repoRoot,
   },
   serverExternalPackages: ['sharp'],
+  outputFileTracingIncludes: {
+    '/api/storage/upload': ['./node_modules/@img/sharp-libvips-*/lib/libvips-cpp.*'],
+  },
   images: {
     dangerouslyAllowLocalIP: isDevelopment,
     remotePatterns: [
