@@ -24,7 +24,6 @@ import { clearClientDrafts } from '@/lib/editor/draftStorage';
 
 interface DropdownItem {
   title: string;
-  desc: string;
   href: string;
 }
 
@@ -126,22 +125,18 @@ export default function PublicNavBar() {
       items: [
         {
           title: dict.nav.artigosOpinion,
-          desc: dict.nav.artigosDesc,
           href: `/${lang}/articulos?tipo=${PUBLICATION_TYPES.ARTICLE}`,
         },
         {
           title: dict.nav.ensaiosFilosoficos,
-          desc: dict.nav.ensaiosDesc,
           href: `/${lang}/articulos?tipo=${PUBLICATION_TYPES.ESSAY}`,
         },
         {
           title: dict.nav.coleccionNarrativa,
-          desc: dict.nav.narrativaDesc,
           href: `/${lang}/articulos?tipo=${PUBLICATION_TYPES.COLUMN}`,
         },
         {
           title: dict.nav.coleccionPoesia,
-          desc: dict.nav.poesiaDesc,
           href: `/${lang}/articulos?tipo=${PUBLICATION_TYPES.POETRY}`,
         },
       ],
@@ -151,22 +146,19 @@ export default function PublicNavBar() {
       label: dict.nav.asociacion,
       href: `/${lang}/asociacion`,
       desktopFooterLabel: dict.nav.conoceAsociacion,
-      mobileFooterLabel: `${dict.nav.conoceAsociacion} →`,
+      mobileFooterLabel: dict.nav.conoceAsociacion,
       dropdownWidthClass: 'w-[380px]',
       items: [
         {
           title: dict.nav.proxectoManifesto,
-          desc: dict.nav.proxectoDesc,
           href: `/${lang}/asociacion#manifesto`,
         },
         {
           title: dict.nav.estatutosSociais,
-          desc: dict.nav.estatutosDesc,
           href: `/${lang}/asociacion#estatutos`,
         },
         {
           title: dict.nav.coleccionsEditoriais,
-          desc: dict.nav.coleccionsDesc,
           href: `/${lang}/asociacion#coleccions`,
         },
       ],
@@ -176,16 +168,12 @@ export default function PublicNavBar() {
       label: dict.nav.autores,
       href: `/${lang}/autores`,
       desktopFooterLabel: dict.nav.todosAutores,
-      mobileFooterLabel: `${dict.nav.todosAutores} →`,
+      mobileFooterLabel: dict.nav.todosAutores,
       dropdownWidthClass: 'w-[360px]',
-      items: COLUMNISTS.map((columnist) => {
-        const bioKey = columnist.slug.split('-')[0] as keyof typeof dict.nav.founderBios;
-        return {
-          title: columnist.name,
-          desc: dict.nav.founderBios?.[bioKey] ?? '',
-          href: `/${lang}/autor/${columnist.slug}`,
-        };
-      }),
+      items: COLUMNISTS.map((columnist) => ({
+        title: columnist.name,
+        href: `/${lang}/autor/${columnist.slug}`,
+      })),
     },
   ];
 
@@ -227,7 +215,7 @@ export default function PublicNavBar() {
         <div className="flex items-center gap-6">
           <Link href={`/${lang}`} className="flex items-center hover:opacity-85 transition-opacity py-2" aria-label={SITE_NAME}>
             <Image
-              src="/images/logo/screen.webp"
+              src="/images/logo/cernawhite.webp"
               alt={SITE_NAME}
               width={48}
               height={48}
@@ -235,7 +223,7 @@ export default function PublicNavBar() {
               className="h-9 w-9 md:h-11 md:w-11 object-contain block dark:hidden"
             />
             <Image
-              src="/images/logo/screen_black.webp"
+              src="/images/logo/cernablack.webp"
               alt={SITE_NAME}
               width={48}
               height={48}
@@ -293,18 +281,10 @@ export default function PublicNavBar() {
                           key={item.href}
                           href={item.href}
                           onClick={() => setActiveDropdown(null)}
-                          className="p-3.5 hover:bg-surface border-b border-lines/40 last:border-0 transition-colors group/item flex items-start justify-between"
+                          className="p-3.5 hover:bg-surface border-b border-lines/40 last:border-0 transition-colors group/item flex items-center"
                         >
-                          <div>
-                            <span className="font-sans font-bold text-sm text-charcoal group-hover/item:text-gold transition-colors block">
-                              {item.title}
-                            </span>
-                            <span className="font-sans text-xs text-charcoal/65 block mt-0.5 leading-relaxed">
-                              {item.desc}
-                            </span>
-                          </div>
-                          <span className="text-charcoal/40 group-hover/item:text-gold group-hover/item:translate-x-1 transition-all text-xs pt-0.5" aria-hidden="true">
-                            →
+                          <span className="font-sans font-bold text-sm text-charcoal group-hover/item:text-gold transition-colors block">
+                            {item.title}
                           </span>
                         </Link>
                       ))}
@@ -312,10 +292,9 @@ export default function PublicNavBar() {
                         <Link
                           href={section.href}
                           onClick={() => setActiveDropdown(null)}
-                          className="text-xs font-bold uppercase tracking-[0.16em] text-charcoal hover:text-gold flex items-center justify-between py-1 transition-colors"
+                          className="text-xs font-bold uppercase tracking-[0.16em] text-charcoal hover:text-gold flex items-center py-1 transition-colors"
                         >
                           <span>{section.desktopFooterLabel}</span>
-                          <span aria-hidden="true">→</span>
                         </Link>
                       </div>
                     </div>

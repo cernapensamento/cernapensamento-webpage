@@ -133,17 +133,24 @@ export default function ContactSection({ lang, dict }: ContactSectionProps) {
             title={t.directTitle}
             description={t.directDesc}
             action={
-              <a
-                href={`mailto:${t.email}`}
-                className="btn-outline text-xs tracking-[0.1em] font-mono py-3 px-4 w-full sm:w-auto inline-flex items-center justify-center gap-2 group/email"
-              >
-                <span className="material-symbols-outlined text-gold text-base group-hover/email:text-parchment transition-colors" aria-hidden="true">
-                  alternate_email
-                </span>
-                <span className="font-semibold text-charcoal group-hover/email:text-parchment transition-colors">
+              <>
+                <span className="text-xs font-mono text-charcoal/60 break-all">
                   {t.email}
                 </span>
-              </a>
+                <a
+                  href={`mailto:${t.email}`}
+                  title={t.email}
+                  aria-label={`${t.emailButton}: ${t.email}`}
+                  className="btn-outline text-xs tracking-[0.1em] font-mono py-3 px-4 w-full sm:w-auto inline-flex items-center justify-center gap-2 group/email"
+                >
+                  <span className="material-symbols-outlined text-gold text-base group-hover/email:text-parchment transition-colors" aria-hidden="true">
+                    alternate_email
+                  </span>
+                  <span className="font-semibold text-charcoal group-hover/email:text-parchment transition-colors">
+                    {t.emailButton}
+                  </span>
+                </a>
+              </>
             }
           />
         </div>
