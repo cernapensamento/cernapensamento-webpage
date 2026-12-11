@@ -94,7 +94,7 @@ export default function AboutUsSection({ lang, dict }: AboutUsSectionProps) {
               <div className="bg-parchment border border-lines p-8 sm:p-12 relative flex flex-col justify-between shadow-sm">
                 <div className="space-y-6 font-sans text-base sm:text-lg text-charcoal/85 leading-relaxed">
                   <p>
-                    <span className="float-left mr-2 sm:mr-2.5 mt-0.5 relative w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 inline-block select-none shrink-0">
+                    <span className="float-left -mr-2 -mb-2 sm:-mr-2.5 sm:-mb-2.5 -mt-1 relative w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 inline-block select-none shrink-0">
                       <Image
                         src="/images/logo/screen.webp"
                         alt="C"
