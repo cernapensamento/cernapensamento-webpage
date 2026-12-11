@@ -9,9 +9,10 @@ import ArticleEditor, {
 import type { LocalizedString, PublicationDetail } from '@/lib/db/types';
 import { useToast } from '@/components/ui/FeedbackProvider';
 import { saveArticleAction, type SaveArticleInput } from '@/actions/articles';
-import { isDraftAction } from '@/lib/db/schema';
+import { isDraftAction, type PermissionValue } from '@/lib/db/schema';
 import { getDictionaryClient, type Dictionary } from '@/dictionaries/client';
 import { i18n, type Locale } from '@/i18n-config';
+import { getPublicationLanguageMode } from '@/lib/i18n/publicationLanguage';
 import { useLocale } from '@/hooks/useLocale';
 
 type ArticleEditorDict = Partial<Dictionary['articleEditor']>;
@@ -80,6 +81,7 @@ export function buildEditorSaveInput(
     tags: data.tags || data.tematicas || [],
     type: data.type || data.tipo,
     original_language: data.original_language || data.idioma_original || i18n.defaultLocale,
+    ...(data.language_mode ? { language_mode: data.language_mode } : {}),
     show_index: Boolean(data.show_index),
     action: options.action,
     lang: options.lang || i18n.defaultLocale,
@@ -91,44 +93,16 @@ interface Props {
   publication?: PublicationDetail;
   /** Backwards compatibility alias for publication */
   articulo?: PublicationDetail;
-  userRole: string;
+  permissions?: readonly PermissionValue[];
   lang?: string;
   dict?: ArticleEditorDict;
-}
-
-function buildLocalizedField(
-  localized?: LocalizedString | null,
-  legacyValues?: Record<string, string | undefined>
-): LocalizedString {
-  const result: Record<string, string> = {};
-  for (const loc of i18n.locales) {
-    result[loc] = '';
-  }
-
-  if (localized) {
-    for (const [loc, value] of Object.entries(localized)) {
-      if (typeof value === 'string') {
-        result[loc] = value;
-      }
-    }
-  }
-
-  if (legacyValues) {
-    for (const [loc, value] of Object.entries(legacyValues)) {
-      if (!result[loc] && value) {
-        result[loc] = value;
-      }
-    }
-  }
-
-  return result;
 }
 
 export default function EditarArticuloForm({
   mode = 'edit',
   publication,
   articulo,
-  userRole,
+  permissions,
   lang: propLang,
   dict: propDict,
 }: Props) {
@@ -142,6 +116,7 @@ export default function EditarArticuloForm({
   const fallbackDict = getDictionaryClient(routeLang).articleEditor;
   const dict = propDict ? { ...fallbackDict, ...propDict } : fallbackDict;
   const [isPublishing, setIsPublishing] = useState(false);
+  const [publicationId, setPublicationId] = useState<string | undefined>(pub?.id);
   const router = useRouter();
   const toast = useToast();
   const isCreate = mode === 'create';
@@ -157,6 +132,7 @@ export default function EditarArticuloForm({
         status: pub.status,
         type: pub.type,
         original_language: pub.original_language,
+        language_mode: getPublicationLanguageMode(pub),
         show_index: pub.show_index ?? false,
         published_at: pub.published_at,
       }
@@ -165,9 +141,10 @@ export default function EditarArticuloForm({
   const handleSave = async (data: ArticleData, action: EditorAction): Promise<boolean> => {
     setIsPublishing(true);
     try {
+      const resolvedId = publicationId || data.id;
       const result = await saveArticleAction(
         buildEditorSaveInput(data, {
-          ...(pub?.id ? { id: pub.id } : {}),
+          ...(resolvedId ? { id: resolvedId } : {}),
           action,
           lang: routeLang,
         })
@@ -204,8 +181,9 @@ export default function EditarArticuloForm({
       mode={mode}
       initialData={initialData}
       onSave={handleSave}
+      onDraftCreated={({ id }) => setPublicationId(id)}
       isPublishing={isPublishing}
-      userRole={userRole}
+      permissions={permissions}
     />
   );
 }

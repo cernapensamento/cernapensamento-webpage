@@ -4,7 +4,13 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import EditarArticuloForm from './EditarArticuloForm';
 import * as articlesActions from '@/actions/articles';
 import type { ArticleData, EditorAction } from '@/components/escritorio/ArticleEditor';
-import { EDITOR_ACTIONS } from '@/lib/db/schema';
+import {
+  EDITOR_ACTIONS,
+  PERMISSIONS,
+  USER_ROLES,
+  resolvePermissionsForRoles,
+  type PermissionValue,
+} from '@/lib/db/schema';
 import type { PublicationDetail } from '@/lib/db/types';
 
 const mockPush = vi.fn();
@@ -34,12 +40,16 @@ vi.mock('@/components/escritorio/ArticleEditor', () => ({
     mode = 'edit',
     initialData,
     onSave,
+    onDraftCreated,
     isPublishing,
+    permissions,
   }: {
     mode?: 'create' | 'edit';
     initialData?: ArticleData;
     onSave: (data: ArticleData, action: EditorAction) => Promise<boolean>;
+    onDraftCreated?: (draft: { id: string; slug: string }) => void;
     isPublishing: boolean;
+    permissions?: readonly PermissionValue[];
   }) => {
     const payload = initialData ?? {
       title: { gl: 'Novo Artigo GL', es: 'Nuevo Artículo ES' },
@@ -50,6 +60,15 @@ vi.mock('@/components/escritorio/ArticleEditor', () => ({
         <span data-testid="editor-mode">{mode}</span>
         <span data-testid="editor-title-gl">{initialData?.title?.gl}</span>
         <span data-testid="is-publishing">{String(isPublishing)}</span>
+        <span data-testid="editor-permissions">
+          {permissions === undefined ? 'undefined' : permissions.join(',')}
+        </span>
+        <button
+          data-testid="lazy-draft-btn"
+          onClick={() => onDraftCreated?.({ id: 'lazy-pub-1', slug: 'lazy-slug-1' })}
+        >
+          Trigger Lazy Draft
+        </button>
         <button
           data-testid="save-draft-btn"
           onClick={() => onSave(payload, EDITOR_ACTIONS.DRAFT)}
@@ -100,7 +119,7 @@ describe('EditarArticuloForm', () => {
     render(
       <EditarArticuloForm
         publication={mockPublication}
-        userRole="founder"
+        permissions={resolvePermissionsForRoles([USER_ROLES.FOUNDER])}
         lang="gl"
       />
     );
@@ -113,7 +132,7 @@ describe('EditarArticuloForm', () => {
     expect(() => {
       render(
         <EditarArticuloForm
-          userRole="founder"
+          permissions={resolvePermissionsForRoles([USER_ROLES.FOUNDER])}
           lang="gl"
         />
       );
@@ -130,7 +149,7 @@ describe('EditarArticuloForm', () => {
     render(
       <EditarArticuloForm
         publication={mockPublication}
-        userRole="founder"
+        permissions={resolvePermissionsForRoles([USER_ROLES.FOUNDER])}
         lang="gl"
       />
     );
@@ -160,7 +179,7 @@ describe('EditarArticuloForm', () => {
     render(
       <EditarArticuloForm
         publication={mockPublication}
-        userRole="reader"
+        permissions={resolvePermissionsForRoles([USER_ROLES.READER])}
         lang="gl"
       />
     );
@@ -184,7 +203,7 @@ describe('EditarArticuloForm', () => {
     render(
       <EditarArticuloForm
         mode="create"
-        userRole="founder"
+        permissions={resolvePermissionsForRoles([USER_ROLES.FOUNDER])}
         lang="gl"
       />
     );
@@ -224,7 +243,7 @@ describe('EditarArticuloForm', () => {
     render(
       <EditarArticuloForm
         publication={mockPublication}
-        userRole="founder"
+        permissions={resolvePermissionsForRoles([USER_ROLES.FOUNDER])}
         lang="en"
         dict={enDict}
       />
@@ -251,7 +270,7 @@ describe('EditarArticuloForm', () => {
     render(
       <EditarArticuloForm
         publication={mockPublication}
-        userRole="founder"
+        permissions={resolvePermissionsForRoles([USER_ROLES.FOUNDER])}
       />
     );
 
@@ -261,5 +280,97 @@ describe('EditarArticuloForm', () => {
       expect(mockToastError).toHaveBeenCalledWith('Produciuse un erro inesperado ao gardar.');
       expect(mockPush).not.toHaveBeenCalled();
     });
+  });
+
+  it('binds lazily created draft id in create mode so subsequent saves update the draft instead of creating a duplicate', async () => {
+    vi.mocked(articlesActions.saveArticleAction).mockResolvedValue({
+      success: true,
+      id: 'lazy-pub-1',
+      slug: 'lazy-slug-1',
+    });
+
+    render(
+      <EditarArticuloForm
+        mode="create"
+        permissions={resolvePermissionsForRoles([USER_ROLES.FOUNDER])}
+        lang="gl"
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('lazy-draft-btn'));
+    fireEvent.click(screen.getByTestId('save-draft-btn'));
+
+    await waitFor(() => {
+      expect(articlesActions.saveArticleAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'lazy-pub-1',
+          action: EDITOR_ACTIONS.DRAFT,
+          lang: 'gl',
+        })
+      );
+    });
+  });
+
+  it('forwards language_mode through buildEditorSaveInput to saveArticleAction', async () => {
+    vi.mocked(articlesActions.saveArticleAction).mockResolvedValue({
+      success: true,
+      id: 'pub-mono-1',
+      slug: 'artigo-mono-123456',
+    });
+
+    const monoPub = {
+      ...mockPublication,
+      id: 'pub-mono-1',
+      title: { es: 'Solo en castellano' },
+      subtitle: null,
+      content: { es: '<p>Contenido en castellano</p>' },
+      original_language: 'es',
+      language_mode: 'monolingual',
+    } as unknown as PublicationDetail;
+
+    render(
+      <EditarArticuloForm
+        publication={monoPub}
+        permissions={resolvePermissionsForRoles([USER_ROLES.FOUNDER])}
+        lang="gl"
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('publish-btn'));
+
+    await waitFor(() => {
+      expect(articlesActions.saveArticleAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'pub-mono-1',
+          action: EDITOR_ACTIONS.PUBLISH,
+          language_mode: 'monolingual',
+          original_language: 'es',
+        })
+      );
+    });
+  });
+
+  it('forwards explicit permissions including zero-role [] to ArticleEditor', () => {
+    const { rerender } = render(
+      <EditarArticuloForm
+        publication={mockPublication}
+        permissions={[PERMISSIONS.PUBLICATIONS_PUBLISH, PERMISSIONS.PUBLICATIONS_REVIEW]}
+        lang="gl"
+      />
+    );
+
+    expect(screen.getByTestId('editor-permissions').textContent).toBe(
+      `${PERMISSIONS.PUBLICATIONS_PUBLISH},${PERMISSIONS.PUBLICATIONS_REVIEW}`
+    );
+
+    rerender(
+      <EditarArticuloForm
+        publication={mockPublication}
+        permissions={[]}
+        lang="gl"
+      />
+    );
+
+    expect(screen.getByTestId('editor-permissions').textContent).toBe('');
   });
 });

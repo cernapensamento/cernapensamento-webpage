@@ -1,24 +1,21 @@
 import React from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { redirect } from 'next/navigation';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { getDictionary } from '@/dictionaries';
 import { resolveLocale } from '@/i18n-config';
-import { resolveLocalizedText } from '@/lib/i18n/resolveLocalizedText';
 import {
   getDashboardPublications,
+  getGuestPublicationQuota,
   computeGuestPublicationQuota,
   PUBLICATION_STATUSES,
-  canAccessWriterDesk,
-  isGuestRole,
-  canPublishDirectly,
+  PERMISSIONS,
+  hasPermission,
+  isGuestQuotaSubject,
   type PublicationStatusValue,
 } from '@/lib/db';
 import { DESK_ERRORS, DESK_FILTERS } from '@/lib/db/schema';
-import FormattedDate from '@/components/ui/FormattedDate';
-import DeleteArticleButton from '@/components/escritorio/DeleteArticleButton';
-import PinArticleButton from '@/components/escritorio/PinArticleButton';
+import EscritorioPublicationRow from '@/components/escritorio/EscritorioPublicationRow';
 
 interface PageProps {
   params: Promise<{ lang: string }>;
@@ -40,7 +37,7 @@ const VALID_TAB_FILTERS: ReadonlySet<string> = new Set([
 ]);
 
 export default async function EscritorioPage({ params: routeParams, searchParams }: PageProps) {
-  const [params, routeParamsResolved, { user, profile, role }] = await Promise.all([
+  const [params, routeParamsResolved, { user, profile, permissions }] = await Promise.all([
     searchParams,
     routeParams,
     getAuthenticatedUser(),
@@ -57,13 +54,13 @@ export default async function EscritorioPage({ params: routeParams, searchParams
     redirect(`/${lang}/login`);
   }
 
-  const userRole = profile?.role || role;
-  if (!canAccessWriterDesk(userRole)) {
+  if (!hasPermission(permissions, PERMISSIONS.DESK_ACCESS)) {
     redirect(`/${lang}/escritorio/perfil`);
   }
 
-  const isGuest = isGuestRole(userRole);
-  const canReview = canPublishDirectly(userRole);
+  const isGuest = isGuestQuotaSubject(permissions);
+  const canReview = hasPermission(permissions, PERMISSIONS.PUBLICATIONS_REVIEW);
+  const canCreatePerm = hasPermission(permissions, PERMISSIONS.PUBLICATIONS_CREATE);
   const forApproval = filtro === DESK_FILTERS.FOR_APPROVAL && canReview;
 
   const allPublications = await getDashboardPublications({
@@ -78,8 +75,12 @@ export default async function EscritorioPage({ params: routeParams, searchParams
 
   const displayedPublications = verTodo ? filteredPublications : filteredPublications.slice(0, 3);
 
-  const guestQuota = isGuest ? computeGuestPublicationQuota(allPublications) : null;
-  const canCreate = !guestQuota || guestQuota.canCreate;
+  const guestQuota = isGuest
+    ? forApproval
+      ? await getGuestPublicationQuota(user.id)
+      : computeGuestPublicationQuota(allPublications)
+    : null;
+  const canCreate = canCreatePerm && (!guestQuota || guestQuota.canCreate);
 
   const authorDisplayName = profile?.full_name || dict.escritorioPage.defaultAuthorName;
 
@@ -124,19 +125,21 @@ export default async function EscritorioPage({ params: routeParams, searchParams
                   </div>
                 )}
               </div>
-              {canCreate ? (
-                <Link
-                  href={`/${lang}/escritorio/nuevo`}
-                  className="flex items-center gap-3 bg-charcoal text-parchment px-8 py-5 font-sans text-sm uppercase tracking-widest hover:bg-gold transition-all duration-300 hover:shadow-lg hover:-translate-y-1 shrink-0 group"
-                >
-                  <span className="material-symbols-outlined transition-transform duration-500 group-hover:rotate-90" data-icon="add">add</span>
-                  {dict.escritorioPage.createPost}
-                </Link>
-              ) : (
-                <div className="flex items-center gap-3 bg-lines text-charcoal/40 px-8 py-5 font-sans text-sm uppercase tracking-widest cursor-not-allowed shrink-0">
-                  <span className="material-symbols-outlined" data-icon="lock">lock</span>
-                  {dict.escritorioPage.limitReached}
-                </div>
+              {canCreatePerm && (
+                canCreate ? (
+                  <Link
+                    href={`/${lang}/escritorio/nuevo`}
+                    className="flex items-center gap-3 bg-charcoal text-parchment px-8 py-5 font-sans text-sm uppercase tracking-widest hover:bg-gold transition-all duration-300 hover:shadow-lg hover:-translate-y-1 shrink-0 group"
+                  >
+                    <span className="material-symbols-outlined transition-transform duration-500 group-hover:rotate-90" data-icon="add">add</span>
+                    {dict.escritorioPage.createPost}
+                  </Link>
+                ) : (
+                  <div className="flex items-center gap-3 bg-lines text-charcoal/40 px-8 py-5 font-sans text-sm uppercase tracking-widest cursor-not-allowed shrink-0">
+                    <span className="material-symbols-outlined" data-icon="lock">lock</span>
+                    {dict.escritorioPage.limitReached}
+                  </div>
+                )
               )}
             </div>
           </div>
@@ -176,85 +179,16 @@ export default async function EscritorioPage({ params: routeParams, searchParams
           </div>
           <div className="overflow-y-auto scrollbar-none pb-16" style={{ maxHeight: 'calc(100vh - 400px)' }}>
             <div className="space-y-12">
-                {displayedPublications.length > 0 ? displayedPublications.map((pub) => {
-                  const title = resolveLocalizedText(pub.title, lang);
-                  const subtitle = pub.subtitle ? resolveLocalizedText(pub.subtitle, lang) : null;
-                  const typeLabel = (dict.documentTypes as Record<string, string>)?.[pub.type] || pub.type;
-                  const slugOrId = pub.slug || pub.id;
-                  const readerHref = `/${lang}/articulo/${slugOrId}`;
-                  const editHref = `/${lang}/escritorio/editar/${slugOrId}`;
-                  const isPublished = pub.status === PUBLICATION_STATUSES.PUBLISHED;
-                  const titleHref = forApproval || isPublished ? readerHref : editHref;
-                  const actionHref = forApproval ? readerHref : editHref;
-
-                  return (
-                    <article className={`group ${pub.status === PUBLICATION_STATUSES.DRAFT ? 'opacity-80 hover:opacity-100 transition-opacity' : ''}`} key={pub.id}>
-                      <div className="flex gap-8">
-                        <div className="hidden sm:block w-32 h-32 shrink-0 border border-lines overflow-hidden relative">
-                          {pub.cover_image_url ? (
-                            <Image className="object-cover transition-all duration-700" src={pub.cover_image_url} alt={title || dict.escritorioPage.defaultCoverAlt} fill sizes="128px" />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center bg-lines text-charcoal/20">
-                              <span className="font-serif text-3xl">§</span>
-                            </div>
-                          )}
-                        </div>
-                        <div className="grow">
-                          <div className="flex items-center gap-4 mb-2">
-                            <span className="font-sans text-xs text-gold uppercase tracking-widest">{typeLabel}</span>
-                            <span className="w-1 h-1 bg-charcoal/20 rounded-full"></span>
-                            <FormattedDate
-                              date={pub.published_at || pub.created_at}
-                              lang={lang}
-                              format="short"
-                              className="font-sans text-xs text-charcoal/60"
-                            />
-                            {pub.status === PUBLICATION_STATUSES.DRAFT && (
-                              <>
-                                <span className="w-1 h-1 bg-charcoal/20 rounded-full"></span>
-                                <span className="px-2 py-0.5 bg-gold/10 text-gold text-[10px] font-bold uppercase tracking-widest rounded-sm border border-gold/20">{dict.escritorioPage.draft}</span>
-                              </>
-                            )}
-                            {pub.status === PUBLICATION_STATUSES.IN_REVIEW && (
-                              <>
-                                <span className="w-1 h-1 bg-charcoal/20 rounded-full"></span>
-                                <span className="px-2 py-0.5 bg-gold/10 text-gold text-[10px] font-bold uppercase tracking-widest rounded-sm border border-gold/20">{dict.escritorioPage.pending}</span>
-                              </>
-                            )}
-                            {forApproval && pub.author?.full_name && (
-                              <>
-                                <span className="w-1 h-1 bg-charcoal/20 rounded-full"></span>
-                                <span className="font-sans text-xs text-charcoal/60 font-semibold">{dict.escritorio.author} {pub.author.full_name}</span>
-                              </>
-                            )}
-                          </div>
-                          <Link href={titleHref}>
-                            <h4 className="font-serif text-2xl mb-3 group-hover:text-gold transition-colors cursor-pointer">{title}</h4>
-                          </Link>
-                          {subtitle && (
-                            <p className="font-sans text-base text-charcoal/60 line-clamp-2">
-                              {subtitle}
-                            </p>
-                          )}
-                          <div className="mt-4 flex items-center gap-6">
-                            <Link href={actionHref} className={`flex items-center gap-1 transition-colors cursor-pointer ${forApproval ? 'text-gold hover:text-charcoal' : 'text-charcoal/60 hover:text-gold'}`}>
-                              <span className="material-symbols-outlined text-sm" data-icon={forApproval ? 'visibility' : 'edit'}>{forApproval ? 'visibility' : 'edit'}</span>
-                              <span className={`font-sans text-xs ${forApproval ? 'font-bold uppercase tracking-widest' : ''}`}>{forApproval ? dict.escritorio.review : dict.escritorioPage.edit}</span>
-                            </Link>
-                            {isPublished && (
-                              <PinArticleButton id={pub.id} isPinned={pub.is_pinned || false} />
-                            )}
-                            {!forApproval && (
-                              canReview || !isPublished
-                            ) && (
-                              <DeleteArticleButton id={pub.id} titulo={title} />
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                }) : (
+                {displayedPublications.length > 0 ? displayedPublications.map((pub) => (
+                  <EscritorioPublicationRow
+                    key={pub.id}
+                    pub={pub}
+                    lang={lang}
+                    dict={dict}
+                    forApproval={forApproval}
+                    permissions={permissions}
+                  />
+                )) : (
                   <p className="font-sans text-charcoal/60">
                     {(forApproval || filtro === DESK_FILTERS.IN_REVIEW)
                       ? dict.escritorioPage.noPendingArticles

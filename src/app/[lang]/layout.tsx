@@ -7,9 +7,14 @@ import { AuthProvider } from "@/components/providers/AuthProvider";
 import SiteFooter from '@/components/layout/SiteFooter';
 import HeaderVisibilityWrapper from '@/components/layout/HeaderVisibilityWrapper';
 import PublicNavBar from '@/components/layout/PublicNavBar';
+import MaterialSymbolsLoader from '@/components/ui/MaterialSymbolsLoader';
 import { getDictionary } from '@/dictionaries';
-import { resolveLocale } from '@/i18n-config';
+import { i18n, resolveLocale } from '@/i18n-config';
 import { SITE_NAME } from "@/lib/constants";
+
+export function generateStaticParams() {
+  return i18n.locales.map((lang) => ({ lang }));
+}
 
 export async function generateMetadata({
   params,
@@ -24,8 +29,8 @@ export async function generateMetadata({
     title: SITE_NAME,
     description: dict.homepage.websiteDescription,
     icons: [
-      { rel: "icon", url: "/images/logo/screen.png" },
-      { rel: "apple-touch-icon", url: "/images/logo/screen.png" },
+      { rel: "icon", url: "/images/logo/favicon-48.png", sizes: "48x48", type: "image/png" },
+      { rel: "apple-touch-icon", url: "/images/logo/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
     ],
   };
 }
@@ -48,21 +53,22 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        {/* eslint-disable-next-line @next/next/no-page-custom-font, @next/next/google-font-display */}
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt" />
       </head>
       <body className="min-h-screen flex flex-col font-sans bg-parchment text-charcoal">
+        <MaterialSymbolsLoader />
         <ThemeProvider>
           <FeedbackProvider>
             <AuthProvider>
               <HeaderVisibilityWrapper>
                 <PublicNavBar />
               </HeaderVisibilityWrapper>
-              <main className="flex-grow flex flex-col relative">
+              <main className="flex-grow min-h-screen flex flex-col relative">
                 {children}
               </main>
-              <SiteFooter />
+              <SiteFooter lang={locale} />
             </AuthProvider>
           </FeedbackProvider>
         </ThemeProvider>

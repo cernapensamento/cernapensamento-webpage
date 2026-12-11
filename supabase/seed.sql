@@ -2,7 +2,7 @@
 -- Supabase Local Development Seed Script
 -- Auto-generated for Cerna Pensamento
 -- Contains:
---  1. Storage Setup (imagenes-articulos)
+--  1. Storage Setup (media — WebP-only, 5 MiB)
 --  2. Auth Users & Public Users (4 Main Founders + Admin + Fake Guest/Member/Reader)
 --  3. Canonical Tags and Tag Translations
 --  4. Initial Publications & Publication-Tags Junction
@@ -10,100 +10,19 @@
 
 SET search_path TO public, extensions, auth;
 
--- 1. Storage Setup
+-- 1. Storage Setup (matches 20261128120000_contract_storage_webp_only.sql)
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES (
   'media',
   'media',
-  true,
-  52428800,
-  ARRAY['image/webp', 'image/jpeg', 'image/png', 'image/gif', 'image/svg+xml']
-)
-ON CONFLICT (id) DO UPDATE SET
-  public = true,
-  file_size_limit = 52428800,
-  allowed_mime_types = ARRAY['image/webp', 'image/jpeg', 'image/png', 'image/gif', 'image/svg+xml'];
-
-INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-VALUES (
-  'imagenes-articulos',
-  'imagenes-articulos',
   true,
   5242880,
-  ARRAY['image/webp', 'image/jpeg', 'image/png']
+  ARRAY['image/webp']
 )
 ON CONFLICT (id) DO UPDATE SET
   public = true,
   file_size_limit = 5242880,
-  allowed_mime_types = ARRAY['image/webp', 'image/jpeg', 'image/png'];
-
-DO $$ BEGIN
-  CREATE POLICY "Public Access" ON storage.objects FOR SELECT USING (bucket_id IN ('media', 'imagenes-articulos'));
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-
-DO $$ BEGIN
-  CREATE POLICY "Users can upload own profile" ON storage.objects FOR INSERT TO authenticated
-  WITH CHECK (
-    bucket_id IN ('media', 'imagenes-articulos')
-    AND (
-      ((storage.foldername(name))[1] = 'profiles' AND (storage.foldername(name))[2] = (auth.uid())::text)
-      OR
-      ((storage.foldername(name))[1] = 'avatares' AND (storage.foldername(name))[2] = (auth.uid())::text)
-    )
-  );
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-
-DO $$ BEGIN
-  CREATE POLICY "Writers can upload publication images" ON storage.objects FOR INSERT TO authenticated
-  WITH CHECK (
-    bucket_id IN ('media', 'imagenes-articulos')
-    AND (
-      ((storage.foldername(name))[1] = 'publications' AND (storage.foldername(name))[2] IN ('covers', 'inline') AND (storage.foldername(name))[3] = (auth.uid())::text)
-      OR
-      ((storage.foldername(name))[1] IN ('portadas', 'contenido') AND (storage.foldername(name))[2] = (auth.uid())::text)
-    )
-    AND EXISTS (
-      SELECT 1 FROM public.users u
-      WHERE u.id = auth.uid() AND u.role IN ('guest', 'member', 'founder', 'admin')
-    )
-  );
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-
-DO $$ BEGIN
-  CREATE POLICY "Users or admins can delete images" ON storage.objects FOR DELETE TO authenticated
-  USING (
-    bucket_id IN ('media', 'imagenes-articulos')
-    AND (
-      ((storage.foldername(name))[1] = 'profiles' AND (storage.foldername(name))[2] = (auth.uid())::text)
-      OR
-      ((storage.foldername(name))[1] = 'avatares' AND (storage.foldername(name))[2] = (auth.uid())::text)
-      OR
-      ((storage.foldername(name))[1] = 'publications' AND (storage.foldername(name))[3] = (auth.uid())::text)
-      OR
-      ((storage.foldername(name))[1] IN ('portadas', 'contenido') AND (storage.foldername(name))[2] = (auth.uid())::text)
-      OR
-      EXISTS (SELECT 1 FROM public.users u WHERE u.id = auth.uid() AND u.role IN ('founder', 'admin'))
-    )
-  );
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-
-DO $$ BEGIN
-  CREATE POLICY "Users or admins can update images" ON storage.objects FOR UPDATE TO authenticated
-  USING (
-    bucket_id IN ('media', 'imagenes-articulos')
-    AND (
-      ((storage.foldername(name))[1] = 'profiles' AND (storage.foldername(name))[2] = (auth.uid())::text)
-      OR
-      ((storage.foldername(name))[1] = 'avatares' AND (storage.foldername(name))[2] = (auth.uid())::text)
-      OR
-      ((storage.foldername(name))[1] = 'publications' AND (storage.foldername(name))[3] = (auth.uid())::text)
-      OR
-      ((storage.foldername(name))[1] IN ('portadas', 'contenido') AND (storage.foldername(name))[2] = (auth.uid())::text)
-      OR
-      EXISTS (SELECT 1 FROM public.users u WHERE u.id = auth.uid() AND u.role IN ('founder', 'admin'))
-    )
-  );
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+  allowed_mime_types = ARRAY['image/webp'];
 
 -- 2. Auth Users & Public Users
 -- Local password for all test users: Password123!
@@ -122,7 +41,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'founder'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Diego Araújo'),
   now(),
   now()
@@ -130,19 +49,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'd1d1d1d1-d1d1-d1d1-d1d1-d1d1d1d1d1d1',
   'Diego Araújo',
   'diego-araujo',
-  'founder'::public.user_role,
   '/images/columnistas/diego.webp',
   '{"gl":"Estudante de Economía na USC, Premio Extraordinario de Bacharelato 2025 e gañador do Parlamento Xove 2026 xunto a Héctor González Prego. As súas columnas abordan a filosofía política, a economía austríaca e a liberdade.","es":"Estudiante de Economía en la USC, Premio Extraordinario de Bachillerato 2025 y ganador del Parlamento Xove 2026 junto a Héctor González Prego. Sus columnas abordan la filosofía política, la economía austríaca y la libertad."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -160,7 +77,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'founder'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Héctor González'),
   now(),
   now()
@@ -168,19 +85,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'd2d2d2d2-d2d2-d2d2-d2d2-d2d2d2d2d2d2',
   'Héctor González',
   'hector-gonzalez',
-  'founder'::public.user_role,
   '/images/columnistas/hector.webp',
   '{"gl":"Estudante de Física na USC e de Matemáticas na UNED, gañador do Parlamento Xove 2026. Os seus artigos procuran comprender o mundo a través de modelos científicos e matemáticos accesibles.","es":"Estudiante de Física en la USC y de Matemáticas en la UNED, ganador del Parlamento Xove 2026. Sus artículos buscan comprender el mundo a través de modelos científicos y matemáticos accesibles."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -198,7 +113,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'founder'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Denís Fernández'),
   now(),
   now()
@@ -206,19 +121,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'd3d3d3d3-d3d3-d3d3-d3d3-d3d3d3d3d3d3',
   'Denís Fernández',
   'denis-fernandez',
-  'founder'::public.user_role,
   '/images/columnistas/denis.webp',
   '{"gl":"Estuda o dobre grao en Dereito e ADE na Universidade Carlos III de Madrid. Os seus artigos analizan a realidade socioeconómica e xurídica dos retos que afronta a mocidade.","es":"Estudia el doble grado en Derecho y ADE en la Universidad Carlos III de Madrid. Sus artículos analizan la realidad socioeconómica y jurídica de los retos que afronta la juventud."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -236,7 +149,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'founder'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Anxo Pérez'),
   now(),
   now()
@@ -244,19 +157,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'd4d4d4d4-d4d4-d4d4-d4d4-d4d4d4d4d4d4',
   'Anxo Pérez',
   'anxo-perez',
-  'founder'::public.user_role,
   '/images/columnistas/anxo.webp',
   '{"gl":"Estudante de Lingua e Literatura Españolas na Universidade de Navarra. A súa escrita céntrase no problema da identidade, a tradición e o diálogo co pensamento europeo e galego.","es":"Estudiante de Lengua y Literatura Españolas en la Universidad de Navarra. Su escritura se centra en el problema de la identidad, la tradición y el diálogo con el pensamiento europeo y gallego."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -274,7 +185,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'admin'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Administrador Cerna'),
   now(),
   now()
@@ -282,19 +193,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   '89439c6c-d0f0-42ff-9734-f346dc023f68',
   'Administrador Cerna',
   'admin',
-  'admin'::public.user_role,
   NULL,
   '{"gl":"Conta de administración técnica e editorial de Cerna Pensamento.","es":"Cuenta de administración técnica y editorial de Cerna Pensamento."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -312,7 +221,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'guest'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Lucía Vázquez (Autora Convidada)'),
   now(),
   now()
@@ -320,19 +229,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'e1e1e1e1-e1e1-e1e1-e1e1-e1e1e1e1e1e1',
   'Lucía Vázquez (Autora Convidada)',
   'lucia-vazquez',
-  'guest'::public.user_role,
   NULL,
   '{"gl":"Investigadora en Filosofía Contemporánea e colaboradora convidada en Cerna.","es":"Investigadora en Filosofía Contemporánea y colaboradora invitada en Cerna."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -350,7 +257,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'member'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Martiño Rodríguez (Membro)'),
   now(),
   now()
@@ -358,19 +265,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'e2e2e2e2-e2e2-e2e2-e2e2-e2e2e2e2e2e2',
   'Martiño Rodríguez (Membro)',
   'martino-rodriguez',
-  'member'::public.user_role,
   NULL,
   '{"gl":"Membro da Asociación Cerna Pensamento con interese na historia das ideas e economía política.","es":"Miembro de la Asociación Cerna Pensamento con interés en la historia de las ideas y economía política."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -388,7 +293,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'reader'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Lector de Proba'),
   now(),
   now()
@@ -396,21 +301,44 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'e3e3e3e3-e3e3-e3e3-e3e3-e3e3e3e3e3e3',
   'Lector de Proba',
   'lector-proba',
-  'reader'::public.user_role,
   NULL,
   '{"gl":"Perfil lector rexistrado para probas locais de comentarios e lectura.","es":"Perfil lector registrado para pruebas locales de comentarios y lectura."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
+
+-- Assign canonical RBAC roles in public.user_roles (removing auto-assigned 'reader' for non-reader accounts)
+INSERT INTO public.user_roles (user_id, role_id)
+VALUES
+  ('d1d1d1d1-d1d1-d1d1-d1d1-d1d1d1d1d1d1', 'founder'),
+  ('d2d2d2d2-d2d2-d2d2-d2d2-d2d2d2d2d2d2', 'founder'),
+  ('d3d3d3d3-d3d3-d3d3-d3d3-d3d3d3d3d3d3', 'founder'),
+  ('d4d4d4d4-d4d4-d4d4-d4d4-d4d4d4d4d4d4', 'founder'),
+  ('89439c6c-d0f0-42ff-9734-f346dc023f68', 'admin'),
+  ('e1e1e1e1-e1e1-e1e1-e1e1-e1e1e1e1e1e1', 'guest'),
+  ('e2e2e2e2-e2e2-e2e2-e2e2-e2e2e2e2e2e2', 'member'),
+  ('e3e3e3e3-e3e3-e3e3-e3e3-e3e3e3e3e3e3', 'reader')
+ON CONFLICT (user_id, role_id) DO NOTHING;
+
+DELETE FROM public.user_roles
+WHERE role_id = 'reader'
+  AND user_id IN (
+    'd1d1d1d1-d1d1-d1d1-d1d1-d1d1d1d1d1d1',
+    'd2d2d2d2-d2d2-d2d2-d2d2-d2d2d2d2d2d2',
+    'd3d3d3d3-d3d3-d3d3-d3d3-d3d3d3d3d3d3',
+    'd4d4d4d4-d4d4-d4d4-d4d4-d4d4d4d4d4d4',
+    '89439c6c-d0f0-42ff-9734-f346dc023f68',
+    'e1e1e1e1-e1e1-e1e1-e1e1-e1e1e1e1e1e1',
+    'e2e2e2e2-e2e2-e2e2-e2e2-e2e2e2e2e2e2'
+  );
 
 -- 3. Canonical Tags and Tag Translations
 INSERT INTO public.tags (id, slug, created_at) VALUES ('07b716c4-87e4-430f-a29b-30a069352bcc', 'creacin', '2026-08-03T21:56:29.211475+00:00') ON CONFLICT (id) DO NOTHING;
@@ -746,7 +674,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'member'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Iria Miguéns'),
   now(),
   now()
@@ -754,19 +682,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1',
   'Iria Miguéns',
   'iria-miguens',
-  'member'::public.user_role,
   NULL,
   '{"gl": "Doutora en Filosofía Moral pola USC. Investiga sobre ética cívica, deliberación democrática e pensamento republicano clásico.", "es": "Doctora en Filosofía Moral por la USC. Investiga sobre ética cívica, deliberación democrática y pensamiento republicano clásico."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -784,7 +710,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'member'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Brais Castro'),
   now(),
   now()
@@ -792,19 +718,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2',
   'Brais Castro',
   'brais-castro',
-  'member'::public.user_role,
   NULL,
   '{"gl": "Graduado en Ciencias Políticas e da Administración. Especialista en teoría dos xogos aplicada á economía política e modelos de orde espontáneo.", "es": "Graduado en Ciencias Políticas y de la Administración. Especialista en teoría de juegos aplicada a la economía política y modelos de orden espontáneo."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -822,7 +746,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'member'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Carla Souto'),
   now(),
   now()
@@ -830,19 +754,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'a3a3a3a3-a3a3-a3a3-a3a3-a3a3a3a3a3a3',
   'Carla Souto',
   'carla-souto',
-  'member'::public.user_role,
   NULL,
   '{"gl": "Ensaísta e crítica literaria. Estuda a recepción do pensamento europeo de entreguerras na literatura galega contemporánea.", "es": "Ensayista y crítica literaria. Estudia la recepción del pensamiento europeo de entreguerras en la literatura gallega contemporánea."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -860,7 +782,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'member'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Xurxo Seoane'),
   now(),
   now()
@@ -868,19 +790,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'a4a4a4a4-a4a4-a4a4-a4a4-a4a4a4a4a4a4',
   'Xurxo Seoane',
   'xurxo-seoane',
-  'member'::public.user_role,
   NULL,
   '{"gl": "Historiador e investigador social centrado na historia económica de Galicia e na evolución institucional dos séculos XIX e XX.", "es": "Historiador e investigador social centrado en la historia económica de Galicia y en la evolución institucional de los siglos XIX y XX."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -898,7 +818,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'reader'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Antón Rivas'),
   now(),
   now()
@@ -906,19 +826,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'b1b1b1b1-0001-0000-0000-000000000001',
   'Antón Rivas',
   'anton-rivas',
-  'reader'::public.user_role,
   NULL,
   '{"gl": "Lector asiduo de ensaios de filosofía e economía política.", "es": "Lector asiduo de ensayos de filosofía y economía política."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -936,7 +854,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'reader'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Sabela Lourenzo'),
   now(),
   now()
@@ -944,19 +862,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'b1b1b1b1-0002-0000-0000-000000000002',
   'Sabela Lourenzo',
   'sabela-lourenzo',
-  'reader'::public.user_role,
   NULL,
   '{"gl": "Estudante de Filoloxía con interese na creación literaria e no debate cultural.", "es": "Estudiante de Filología con interés en la creación literaria y el debate cultural."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -974,7 +890,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'reader'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Roi Méndez'),
   now(),
   now()
@@ -982,19 +898,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'b1b1b1b1-0003-0000-0000-000000000003',
   'Roi Méndez',
   'roi-mendez',
-  'reader'::public.user_role,
   NULL,
   '{"gl": "Interesado na teoría económica, na liberdade individual e na historia de Galicia.", "es": "Interesado en la teoría económica, la libertad individual y la historia de Galicia."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -1012,7 +926,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'reader'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Uxía Taboada'),
   now(),
   now()
@@ -1020,19 +934,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'b1b1b1b1-0004-0000-0000-000000000004',
   'Uxía Taboada',
   'uxia-taboada',
-  'reader'::public.user_role,
   NULL,
   '{"gl": "Lectora entusiasta de poesía, ensaio humanístico e pensamento contemporáneo.", "es": "Lectora entusiasta de poesía, ensayo humanístico y pensamiento contemporáneo."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -1050,7 +962,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'reader'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Xabier Freire'),
   now(),
   now()
@@ -1058,19 +970,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'b1b1b1b1-0005-0000-0000-000000000005',
   'Xabier Freire',
   'xabier-freire',
-  'reader'::public.user_role,
   NULL,
   '{"gl": "Enxeñeiro de software afeccionado á epistemoloxía e á filosofía da ciencia.", "es": "Ingeniero de software aficionado a la epistemología y a la filosofía de la ciencia."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -1088,7 +998,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'reader'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Noa Domínguez'),
   now(),
   now()
@@ -1096,19 +1006,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'b1b1b1b1-0006-0000-0000-000000000006',
   'Noa Domínguez',
   'noa-dominguez',
-  'reader'::public.user_role,
   NULL,
   '{"gl": "Investigadora xurídica interesada nas liberdades civís e no dereito constitucional.", "es": "Investigadora jurídica interesada en las libertades civiles y el derecho constitucional."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -1126,7 +1034,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'reader'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Breogán Civeira'),
   now(),
   now()
@@ -1134,19 +1042,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'b1b1b1b1-0007-0000-0000-000000000007',
   'Breogán Civeira',
   'breogan-civeira',
-  'reader'::public.user_role,
   NULL,
   '{"gl": "Mestre de historia e seguidor dos debates sobre tradición e modernidade en Cerna.", "es": "Maestro de historia y seguidor de los debates sobre tradición y modernidad en Cerna."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -1164,7 +1070,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'reader'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Alba Carballo'),
   now(),
   now()
@@ -1172,19 +1078,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'b1b1b1b1-0008-0000-0000-000000000008',
   'Alba Carballo',
   'alba-carballo',
-  'reader'::public.user_role,
   NULL,
   '{"gl": "Socióloga e lectora interesada nas dinámicas comunitarias e no espazo público.", "es": "Socióloga y lectora interesada en las dinámicas comunitarias y el espacio público."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -1202,7 +1106,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'reader'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Mateo Salgado'),
   now(),
   now()
@@ -1210,19 +1114,17 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'b1b1b1b1-0009-0000-0000-000000000009',
   'Mateo Salgado',
   'mateo-salgado',
-  'reader'::public.user_role,
   NULL,
   '{"gl": "Estudante de Matemáticas e afeccionado á lóxica formal e á filosofía analítica.", "es": "Estudiante de Matemáticas y aficionado a la lógica formal y a la filosofía analítica."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
 
@@ -1240,7 +1142,7 @@ INSERT INTO auth.users (
   '',
   '',
   '',
-  jsonb_build_object('provider', 'email', 'providers', array['email'], 'user_role', 'reader'),
+  jsonb_build_object('provider', 'email', 'providers', array['email']),
   jsonb_build_object('full_name', 'Catuxa Prado'),
   now(),
   now()
@@ -1248,21 +1150,47 @@ INSERT INTO auth.users (
   email = EXCLUDED.email,
   raw_app_meta_data = EXCLUDED.raw_app_meta_data;
 
-INSERT INTO public.users (id, full_name, slug, role, avatar_url, bio, newsletter_subscribed)
+INSERT INTO public.users (id, full_name, slug, avatar_url, bio, newsletter_subscribed)
 VALUES (
   'b1b1b1b1-0010-0000-0000-000000000010',
   'Catuxa Prado',
   'catuxa-prado',
-  'reader'::public.user_role,
   NULL,
   '{"gl": "Arquitecta e divulgadora do patrimonio urbano e a historia da arte galega.", "es": "Arquitecta y divulgadora del patrimonio urbano y la historia del arte gallego."}'::jsonb,
   true
 ) ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   slug = EXCLUDED.slug,
-  role = EXCLUDED.role,
   avatar_url = EXCLUDED.avatar_url,
   bio = EXCLUDED.bio;
+
+-- Assign canonical RBAC roles for additional mock authors and readers
+INSERT INTO public.user_roles (user_id, role_id)
+VALUES
+  ('a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1', 'member'),
+  ('a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2', 'member'),
+  ('a3a3a3a3-a3a3-a3a3-a3a3-a3a3a3a3a3a3', 'member'),
+  ('a4a4a4a4-a4a4-a4a4-a4a4-a4a4a4a4a4a4', 'member'),
+  ('b1b1b1b1-0001-0000-0000-000000000001', 'reader'),
+  ('b1b1b1b1-0002-0000-0000-000000000002', 'reader'),
+  ('b1b1b1b1-0003-0000-0000-000000000003', 'reader'),
+  ('b1b1b1b1-0004-0000-0000-000000000004', 'reader'),
+  ('b1b1b1b1-0005-0000-0000-000000000005', 'reader'),
+  ('b1b1b1b1-0006-0000-0000-000000000006', 'reader'),
+  ('b1b1b1b1-0007-0000-0000-000000000007', 'reader'),
+  ('b1b1b1b1-0008-0000-0000-000000000008', 'reader'),
+  ('b1b1b1b1-0009-0000-0000-000000000009', 'reader'),
+  ('b1b1b1b1-0010-0000-0000-000000000010', 'reader')
+ON CONFLICT (user_id, role_id) DO NOTHING;
+
+DELETE FROM public.user_roles
+WHERE role_id = 'reader'
+  AND user_id IN (
+    'a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1',
+    'a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2',
+    'a3a3a3a3-a3a3-a3a3-a3a3-a3a3a3a3a3a3',
+    'a4a4a4a4-a4a4-a4a4-a4a4-a4a4a4a4a4a4'
+  );
 
 -- ============================================================================
 -- 7. Additional Mock Topic Tags and Tag Translations (20 New Topics)
@@ -1338,7 +1266,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0001-0000-0000-000000000001',
   'a-sociedade-aberta-e-os-seus-desafios',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/01-karl-popper.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0001-0000-0000-000000000001/cover-seed.webp',
   'published'::public.publication_status,
   'article'::public.publication_type,
   'gl',
@@ -1346,7 +1274,7 @@ INSERT INTO public.publications (
   'd1d1d1d1-d1d1-d1d1-d1d1-d1d1d1d1d1d1',
   '{"gl": "A sociedade aberta e os seus desafíos", "es": "La sociedad abierta y sus desafíos"}'::jsonb,
   '{"gl": "Reflexións arredor da vixencia do pensamento de Karl Popper", "es": "Reflexiones en torno a la vigencia del pensamiento de Karl Popper"}'::jsonb,
-  '{"gl": "<p>A defensa da sociedade aberta esixe unha vixilancia constante fronte a calquera tentación de impoñer receitas definitivas para o benestar colectivo. No canto de buscar deseños utópicos dirixidos dende arriba, a fortaleza dunha comunidade libre reside na súa capacidade para ensaiar solucións parciais, recoñecer os seus erros e manter aberta a posibilidade permanente da crítica e da corrección institucional.</p><figure class=\"image-figure w-full my-8\"><img src=\"http://127.0.0.1:54321/storage/v1/object/public/media/seed/02-le-penseur-by-rodin-kunsthalle-bielefeld-2014-04-10.webp\" alt=\"O Pensador de Rodin\" class=\"w-full object-cover\"><figcaption class=\"text-center text-base text-charcoal/60 italic mt-2\">O Pensador de Auguste Rodin: símbolo do espírito crítico da sociedade aberta.</figcaption></figure>", "es": "<p>La defensa de la sociedad abierta exige una vigilancia constante frente a cualquier tentación de imponer recetas definitivas para el bienestar colectivo. En lugar de buscar diseños utópicos dirigidos desde arriba, la fortaleza de una comunidad libre reside en su capacidad para ensayar soluciones parciales, reconocer sus errores y mantener abierta la posibilidad permanente de la crítica y de la corrección institucional.</p><figure class=\"image-figure w-full my-8\"><img src=\"http://127.0.0.1:54321/storage/v1/object/public/media/seed/02-le-penseur-by-rodin-kunsthalle-bielefeld-2014-04-10.webp\" alt=\"El Pensador de Rodin\" class=\"w-full object-cover\"><figcaption class=\"text-center text-base text-charcoal/60 italic mt-2\">El Pensador de Auguste Rodin: símbolo del espíritu crítico de la sociedad abierta.</figcaption></figure>"}'::jsonb,
+  '{"gl": "<p>A defensa da sociedade aberta esixe unha vixilancia constante fronte a calquera tentación de impoñer receitas definitivas para o benestar colectivo. No canto de buscar deseños utópicos dirixidos dende arriba, a fortaleza dunha comunidade libre reside na súa capacidade para ensaiar solucións parciais, recoñecer os seus erros e manter aberta a posibilidade permanente da crítica e da corrección institucional.</p><figure class=\"image-figure w-full my-8\"><img src=\"http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0001-0000-0000-000000000001/inline/02-le-penseur-by-rodin-kunsthalle-bielefeld-2014-04-10.webp\" alt=\"O Pensador de Rodin\" class=\"w-full object-cover\"><figcaption class=\"text-center text-base text-charcoal/60 italic mt-2\">O Pensador de Auguste Rodin: símbolo do espírito crítico da sociedade aberta.</figcaption></figure>", "es": "<p>La defensa de la sociedad abierta exige una vigilancia constante frente a cualquier tentación de imponer recetas definitivas para el bienestar colectivo. En lugar de buscar diseños utópicos dirigidos desde arriba, la fortaleza de una comunidad libre reside en su capacidad para ensayar soluciones parciales, reconocer sus errores y mantener abierta la posibilidad permanente de la crítica y de la corrección institucional.</p><figure class=\"image-figure w-full my-8\"><img src=\"http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0001-0000-0000-000000000001/inline/02-le-penseur-by-rodin-kunsthalle-bielefeld-2014-04-10.webp\" alt=\"El Pensador de Rodin\" class=\"w-full object-cover\"><figcaption class=\"text-center text-base text-charcoal/60 italic mt-2\">El Pensador de Auguste Rodin: símbolo del espíritu crítico de la sociedad abierta.</figcaption></figure>"}'::jsonb,
   now() - interval '28 days',
   now() - interval '28 days',
   now()
@@ -1357,7 +1285,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0002-0000-0000-000000000002',
   'o-calculo-economico-e-a-coordinacion-social',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/03-adam-smith-the-muir-portrait.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0002-0000-0000-000000000002/cover-seed.webp',
   'published'::public.publication_status,
   'essay'::public.publication_type,
   'es',
@@ -1376,7 +1304,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0003-0000-0000-000000000003',
   'a-beleza-oculta-dos-sistemas-complexos',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/04-ephesus-celsus-library-fa-ade.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0003-0000-0000-000000000003/cover-seed.webp',
   'published'::public.publication_status,
   'article'::public.publication_type,
   'gl',
@@ -1395,7 +1323,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0004-0000-0000-000000000004',
   'entropia-tempo-e-a-frecha-da-historia',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/05-foro-romano-musei-capitolini-roma.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0004-0000-0000-000000000004/cover-seed.webp',
   'published'::public.publication_status,
   'essay'::public.publication_type,
   'es',
@@ -1414,7 +1342,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0005-0000-0000-000000000005',
   'seguridade-xuridica-e-iniciativa-xuvenil',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/06-santiago-cathedral-2021-west-panorama.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0005-0000-0000-000000000005/cover-seed.webp',
   'published'::public.publication_status,
   'article'::public.publication_type,
   'gl',
@@ -1433,7 +1361,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0006-0000-0000-000000000006',
   'o-valor-dos-contratos-e-a-confianza-social',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/07-bust-of-cicero-1st-cent-bc-palazzo-nuovo-musei-capitolini-ro.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0006-0000-0000-000000000006/cover-seed.webp',
   'published'::public.publication_status,
   'essay'::public.publication_type,
   'es',
@@ -1452,7 +1380,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0007-0000-0000-000000000007',
   'a-palabra-poetica-como-resistencia',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/08-biblioth-que-de-l-assembl-e-nationale-lunon.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0007-0000-0000-000000000007/cover-seed.webp',
   'published'::public.publication_status,
   'essay'::public.publication_type,
   'gl',
@@ -1471,7 +1399,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0008-0000-0000-000000000008',
   'rosalia-de-castro-e-o-pensamento-do-desarraigo',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/09-rosal-a-castro-de-murgu-a-por-luis-sellier.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0008-0000-0000-000000000008/cover-seed.webp',
   'published'::public.publication_status,
   'article'::public.publication_type,
   'gl',
@@ -1479,7 +1407,7 @@ INSERT INTO public.publications (
   'd4d4d4d4-d4d4-d4d4-d4d4-d4d4d4d4d4d4',
   '{"gl": "Rosalía de Castro e o pensamento do desarraigo", "es": "Rosalía de Castro y el pensamiento del desarraigo"}'::jsonb,
   '{"gl": "Unha relectura existencial alén do folclorismo", "es": "Una relectura existencial más allá del folclorismo"}'::jsonb,
-  '{"gl": "<p>A obra de Rosalía de Castro contén unha reflexión metafísica sobre a soidade, a dor e a fenda ontolóxica da emigración que supera con fartura calquera redución costumista. Ao escoitar a súa voz desprovista de adornos tópicos, atopámonos cunha pensadora lúcida e desgarrada que soubo elevar a saudade galega a unha categoría filosófica de alcance universal.</p><figure class=\"image-figure w-full my-8\"><img src=\"http://127.0.0.1:54321/storage/v1/object/public/media/seed/10-pontevedra-13-praza-da-le-a-modified.webp\" alt=\"Praza da Leña en Pontevedra\" class=\"w-full object-cover\"><figcaption class=\"text-center text-base text-charcoal/60 italic mt-2\">A paisaxe urbana galega que acompañou a escrita rosaliana.</figcaption></figure>", "es": "<p>La obra de Rosalía de Castro encierra una reflexión metafísica sobre la soledad, el dolor y la grieta ontológica de la emigración que supera con creces cualquier reducción costumbrista. Al escuchar su voz desprovista de adornos tópicos, nos encontramos ante una pensadora lúcida y desgarrada que supo elevar la saudade gallega a una categoría filosófica de alcance universal.</p><figure class=\"image-figure w-full my-8\"><img src=\"http://127.0.0.1:54321/storage/v1/object/public/media/seed/10-pontevedra-13-praza-da-le-a-modified.webp\" alt=\"Plaza de la Leña en Pontevedra\" class=\"w-full object-cover\"><figcaption class=\"text-center text-base text-charcoal/60 italic mt-2\">El paisaje urbano gallego que acompañó la escritura rosaliana.</figcaption></figure>"}'::jsonb,
+  '{"gl": "<p>A obra de Rosalía de Castro contén unha reflexión metafísica sobre a soidade, a dor e a fenda ontolóxica da emigración que supera con fartura calquera redución costumista. Ao escoitar a súa voz desprovista de adornos tópicos, atopámonos cunha pensadora lúcida e desgarrada que soubo elevar a saudade galega a unha categoría filosófica de alcance universal.</p><figure class=\"image-figure w-full my-8\"><img src=\"http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0008-0000-0000-000000000008/inline/10-pontevedra-13-praza-da-le-a-modified.webp\" alt=\"Praza da Leña en Pontevedra\" class=\"w-full object-cover\"><figcaption class=\"text-center text-base text-charcoal/60 italic mt-2\">A paisaxe urbana galega que acompañou a escrita rosaliana.</figcaption></figure>", "es": "<p>La obra de Rosalía de Castro encierra una reflexión metafísica sobre la soledad, el dolor y la grieta ontológica de la emigración que supera con creces cualquier reducción costumbrista. Al escuchar su voz desprovista de adornos tópicos, nos encontramos ante una pensadora lúcida y desgarrada que supo elevar la saudade gallega a una categoría filosófica de alcance universal.</p><figure class=\"image-figure w-full my-8\"><img src=\"http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0008-0000-0000-000000000008/inline/10-pontevedra-13-praza-da-le-a-modified.webp\" alt=\"Plaza de la Leña en Pontevedra\" class=\"w-full object-cover\"><figcaption class=\"text-center text-base text-charcoal/60 italic mt-2\">El paisaje urbano gallego que acompañó la escritura rosaliana.</figcaption></figure>"}'::jsonb,
   now() - interval '17 days',
   now() - interval '17 days',
   now()
@@ -1490,7 +1418,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0009-0000-0000-000000000009',
   'a-vulnerabilidade-compartida-e-a-xustiza',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/11-plato-silanion-musei-capitolini-mc1377.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0009-0000-0000-000000000009/cover-seed.webp',
   'published'::public.publication_status,
   'essay'::public.publication_type,
   'gl',
@@ -1509,7 +1437,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0010-0000-0000-000000000010',
   'o-dialogo-como-practica-da-humildade',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/12-aristotle-altemps-inv8575.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0010-0000-0000-000000000010/cover-seed.webp',
   'published'::public.publication_status,
   'article'::public.publication_type,
   'es',
@@ -1528,7 +1456,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0011-0000-0000-000000000011',
   'os-montes-vecinais-e-a-propiedade-comunitaria',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/13-nobel-prize-2009-press-conference-kva-30.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0011-0000-0000-000000000011/cover-seed.webp',
   'published'::public.publication_status,
   'essay'::public.publication_type,
   'gl',
@@ -1547,7 +1475,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0012-0000-0000-000000000012',
   'a-cidade-a-escala-humana',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/14-roman-bridge-ourense-spain.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0012-0000-0000-000000000012/cover-seed.webp',
   'published'::public.publication_status,
   'article'::public.publication_type,
   'gl',
@@ -1566,7 +1494,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0013-0000-0000-000000000013',
   'as-virtudes-civicas-no-seculo-xxi',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/15-the-parthenon-in-athens.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0013-0000-0000-000000000013/cover-seed.webp',
   'published'::public.publication_status,
   'essay'::public.publication_type,
   'gl',
@@ -1585,7 +1513,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0014-0000-0000-000000000014',
   'o-republicanismo-clasico-e-a-liberdade-sen-dominacion',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/16-john-stuart-mill-by-london-stereoscopic-company-c1870.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0014-0000-0000-000000000014/cover-seed.webp',
   'published'::public.publication_status,
   'article'::public.publication_type,
   'es',
@@ -1604,7 +1532,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0015-0000-0000-000000000015',
   'cooperacion-evolutiva-e-estratexias-resilientes',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/17-david-hume-ramsay.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0015-0000-0000-000000000015/cover-seed.webp',
   'published'::public.publication_status,
   'essay'::public.publication_type,
   'gl',
@@ -1623,7 +1551,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0016-0000-0000-000000000016',
   'incentivos-perversos-na-politica-publica',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/18-casa-consistorial-de-la-ciudad-de-lugo-edited.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0016-0000-0000-000000000016/cover-seed.webp',
   'published'::public.publication_status,
   'article'::public.publication_type,
   'es',
@@ -1642,7 +1570,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0017-0000-0000-000000000017',
   'a-novela-europea-e-o-desencanto-do-mundo',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/19-thomas-mann-1929.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0017-0000-0000-000000000017/cover-seed.webp',
   'published'::public.publication_status,
   'essay'::public.publication_type,
   'gl',
@@ -1661,7 +1589,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0018-0000-0000-000000000018',
   'o-ensaio-como-forma-de-hospitalidade-intelectual',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/20-portrait-of-michel-de-montaigne-circa-unknown.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0018-0000-0000-000000000018/cover-seed.webp',
   'published'::public.publication_status,
   'article'::public.publication_type,
   'es',
@@ -1680,7 +1608,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0019-0000-0000-000000000019',
   'o-porto-da-coruna-e-as-rutas-do-atlantico',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/21-torre-de-h-rcules-2023.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0019-0000-0000-000000000019/cover-seed.webp',
   'published'::public.publication_status,
   'essay'::public.publication_type,
   'gl',
@@ -1688,7 +1616,7 @@ INSERT INTO public.publications (
   'a4a4a4a4-a4a4-a4a4-a4a4-a4a4a4a4a4a4',
   '{"gl": "O porto da Coruña e as rutas do Atlántico", "es": "El puerto de A Coruña y las rutas del Atlántico"}'::jsonb,
   '{"gl": "Comercio marítimo, ilustración e apertura exterior no século XVIII", "es": "Comercio marítimo, ilustración y apertura exterior en el siglo XVIII"}'::jsonb,
-  '{"gl": "<p>A apertura do porto da Coruña ao comercio directo coas colonias americanas a finais do século XVIII supuxo un verdadeiro catalizador de modernización mercantil e renovación das ideas en Galicia. Aquela puxante burguesía ilustrada demostrou que o progreso económico galego estivo sempre estreitamente vencellado á súa proxección atlántica e á súa capacidade para competir nos mercados internacionais.</p><figure class=\"image-figure w-full my-8\"><img src=\"http://127.0.0.1:54321/storage/v1/object/public/media/seed/22-ayuntamiento-la-coru-a-espa-a-2015-09-25-dd-44.webp\" alt=\"Praza de María Pita na Coruña\" class=\"w-full object-cover\"><figcaption class=\"text-center text-base text-charcoal/60 italic mt-2\">A Coruña: praza de María Pita e a tradición marítimo-comercial galega.</figcaption></figure>", "es": "<p>La apertura del puerto de A Coruña al comercio directo con las colonias americanas a finales del siglo XVIII supuso un verdadero catalizador de modernización mercantil y renovación de las ideas en Galicia. Aquella pujante burguesía ilustrada demostró que el progreso económico gallego estuvo siempre estrechamente vinculado a su proyección atlántica y a su capacidad para competir en los mercados internacionales.</p><figure class=\"image-figure w-full my-8\"><img src=\"http://127.0.0.1:54321/storage/v1/object/public/media/seed/22-ayuntamiento-la-coru-a-espa-a-2015-09-25-dd-44.webp\" alt=\"Plaza de María Pita en A Coruña\" class=\"w-full object-cover\"><figcaption class=\"text-center text-base text-charcoal/60 italic mt-2\">A Coruña: plaza de María Pita y la tradición marítimo-comercial gallega.</figcaption></figure>"}'::jsonb,
+  '{"gl": "<p>A apertura do porto da Coruña ao comercio directo coas colonias americanas a finais do século XVIII supuxo un verdadeiro catalizador de modernización mercantil e renovación das ideas en Galicia. Aquela puxante burguesía ilustrada demostrou que o progreso económico galego estivo sempre estreitamente vencellado á súa proxección atlántica e á súa capacidade para competir nos mercados internacionais.</p><figure class=\"image-figure w-full my-8\"><img src=\"http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0019-0000-0000-000000000019/inline/22-ayuntamiento-la-coru-a-espa-a-2015-09-25-dd-44.webp\" alt=\"Praza de María Pita na Coruña\" class=\"w-full object-cover\"><figcaption class=\"text-center text-base text-charcoal/60 italic mt-2\">A Coruña: praza de María Pita e a tradición marítimo-comercial galega.</figcaption></figure>", "es": "<p>La apertura del puerto de A Coruña al comercio directo con las colonias americanas a finales del siglo XVIII supuso un verdadero catalizador de modernización mercantil y renovación de las ideas en Galicia. Aquella pujante burguesía ilustrada demostró que el progreso económico gallego estuvo siempre estrechamente vinculado a su proyección atlántica y a su capacidad para competir en los mercados internacionales.</p><figure class=\"image-figure w-full my-8\"><img src=\"http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0019-0000-0000-000000000019/inline/22-ayuntamiento-la-coru-a-espa-a-2015-09-25-dd-44.webp\" alt=\"Plaza de María Pita en A Coruña\" class=\"w-full object-cover\"><figcaption class=\"text-center text-base text-charcoal/60 italic mt-2\">A Coruña: plaza de María Pita y la tradición marítimo-comercial gallega.</figcaption></figure>"}'::jsonb,
   now() - interval '2 days',
   now() - interval '2 days',
   now()
@@ -1699,7 +1627,7 @@ INSERT INTO public.publications (
 ) VALUES (
   'd1000001-0020-0000-0000-000000000020',
   'as-raices-institucionais-do-atraso-e-do-crecemento',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/23-les-salons-au-xviiie-si-cle-histoire-image.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/d1000001-0020-0000-0000-000000000020/cover-seed.webp',
   'published'::public.publication_status,
   'article'::public.publication_type,
   'es',
@@ -1902,7 +1830,7 @@ INSERT INTO public.publications (
 (
   'e1000001-0001-0000-0000-000000000001',
   'cerna-presenta-o-seu-manifesto-editorial-en-compostela',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/24-unsplash-photo-1541963463532-d68292c34b19.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/e1000001-0001-0000-0000-000000000001/cover-seed.webp',
   'published'::public.publication_status,
   'news'::public.publication_type,
   'gl',
@@ -1918,7 +1846,7 @@ INSERT INTO public.publications (
 (
   'e1000001-0002-0000-0000-000000000002',
   'convocatoria-aberta-artigos-ensaio-outono',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/25-unsplash-photo-1455390582262-044cdead277a.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/e1000001-0002-0000-0000-000000000002/cover-seed.webp',
   'published'::public.publication_status,
   'news'::public.publication_type,
   'gl',
@@ -1934,7 +1862,7 @@ INSERT INTO public.publications (
 (
   'e1000001-0003-0000-0000-000000000003',
   'coloquio-sobre-a-filosofia-politica-e-a-liberdade',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/26-unsplash-photo-1471107340929-a87cd0f5b5f3.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/e1000001-0003-0000-0000-000000000003/cover-seed.webp',
   'published'::public.publication_status,
   'news'::public.publication_type,
   'gl',
@@ -1950,7 +1878,7 @@ INSERT INTO public.publications (
 (
   'e1000001-0004-0000-0000-000000000004',
   'nova-edicion-dixital-do-boletin-cerna',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/27-unsplash-photo-1505373877841-8d25f7d46678.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/e1000001-0004-0000-0000-000000000004/cover-seed.webp',
   'published'::public.publication_status,
   'news'::public.publication_type,
   'gl',
@@ -1966,7 +1894,7 @@ INSERT INTO public.publications (
 (
   'e1000001-0005-0000-0000-000000000005',
   'acordo-de-colaboracion-con-asociacions-culturais-europeas',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/28-unsplash-photo-1526778548025-fa2f459cd5c1.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/e1000001-0005-0000-0000-000000000005/cover-seed.webp',
   'published'::public.publication_status,
   'news'::public.publication_type,
   'gl',
@@ -1982,7 +1910,7 @@ INSERT INTO public.publications (
 (
   'e1000001-0006-0000-0000-000000000006',
   'publicacion-dos-estatutos-sociais-e-codigo-de-etica-editorial',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/29-unsplash-photo-1450133064473-71024230f91b.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/e1000001-0006-0000-0000-000000000006/cover-seed.webp',
   'published'::public.publication_status,
   'news'::public.publication_type,
   'gl',
@@ -1998,7 +1926,7 @@ INSERT INTO public.publications (
 (
   'e1000001-0007-0000-0000-000000000007',
   'inauguracion-do-ciclo-de-seminarios-sobre-a-orde-espontanea',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/30-unsplash-photo-1497633762265-9d179a990aa6.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/e1000001-0007-0000-0000-000000000007/cover-seed.webp',
   'published'::public.publication_status,
   'news'::public.publication_type,
   'gl',
@@ -2014,7 +1942,7 @@ INSERT INTO public.publications (
 (
   'e1000001-0008-0000-0000-000000000008',
   'lanzamento-do-novo-portal-web-e-lector-editorial',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/31-unsplash-photo-1460925895917-afdab827c52f.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/e1000001-0008-0000-0000-000000000008/cover-seed.webp',
   'published'::public.publication_status,
   'news'::public.publication_type,
   'gl',
@@ -2030,7 +1958,7 @@ INSERT INTO public.publications (
 (
   'e1000001-0009-0000-0000-000000000009',
   'mesa-redonda-ciencia-etica-e-futuro-da-intelixencia-artificial',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/32-unsplash-photo-1507413245164-6160d8298b31.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/e1000001-0009-0000-0000-000000000009/cover-seed.webp',
   'published'::public.publication_status,
   'news'::public.publication_type,
   'gl',
@@ -2046,7 +1974,7 @@ INSERT INTO public.publications (
 (
   'e1000001-0010-0000-0000-000000000010',
   'apertura-do-fondo-documental-e-hemeroteca-historica',
-  'http://127.0.0.1:54321/storage/v1/object/public/media/seed/33-unsplash-photo-1461360370896-922624d12aa1.webp',
+  'http://127.0.0.1:54321/storage/v1/object/public/media/publications/e1000001-0010-0000-0000-000000000010/cover-seed.webp',
   'published'::public.publication_status,
   'news'::public.publication_type,
   'gl',

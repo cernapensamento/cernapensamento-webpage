@@ -15,7 +15,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
-      include: ['src/lib/**', 'src/app/api/**', 'src/components/**'],
+      include: ['src/lib/**', 'src/actions/**', 'src/app/api/**', 'src/components/**'],
       exclude: ['**/*.test.*', '**/types.ts', '**/*.d.ts'],
     },
     projects: [
@@ -29,7 +29,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
-          include: ['src/lib/**/*.test.ts', 'src/app/**/*.test.ts', 'src/actions/**/*.test.ts'],
+          include: ['src/lib/**/*.test.ts', 'src/app/**/*.test.ts', 'src/actions/**/*.test.ts', 'src/proxy.test.ts'],
         },
       },
       {
@@ -42,7 +42,7 @@ export default defineConfig({
         test: {
           name: 'components',
           environment: 'jsdom',
-          include: ['src/components/**/*.test.tsx'],
+          include: ['src/components/**/*.test.tsx', 'src/app/**/*.test.tsx'],
           setupFiles: ['./vitest.setup.ts'],
         },
       },
@@ -57,6 +57,7 @@ export default defineConfig({
           name: 'db',
           environment: 'node',
           include: ['src/lib/db/__rls__/**/*.test.ts'],
+          fileParallelism: false,
         },
       },
     ],

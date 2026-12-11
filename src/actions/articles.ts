@@ -1,24 +1,32 @@
 "use server";
 
 import { revalidatePath } from 'next/cache';
+import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getAuthenticatedUser } from '@/lib/auth';
+import { createClient as createServerSupabaseClient } from '@/lib/supabase/server';
 import { getDictionary } from '@/dictionaries';
 import { i18n, isSupportedLocale, type Locale } from '@/i18n-config';
-import { resolveLocalizedText } from '@/lib/i18n/resolveLocalizedText';
+import {
+  hasMeaningfulHtmlContent,
+  type PublicationLanguageMode,
+} from '@/lib/i18n/publicationLanguage';
 import {
   updatePublicationStatus,
   getPublicationCards,
   getPublicationById,
+  getPublicationAssetsForCleanup,
+  deletePublication,
   createPublication,
   updatePublication,
   syncPublicationTagsBySlugs,
   formatDbError,
   normalizePublicationType,
-  canPublishDirectly,
-  isReaderRole,
+  canEditPublication,
+  hasPermission,
+  hasAnyPermission,
+  PERMISSIONS,
   PUBLICATION_COLS,
   PUBLICATION_STATUSES,
-  USER_ROLES,
   EDITOR_ACTIONS,
   isPublishAction,
   type PublicationStatus,
@@ -28,13 +36,18 @@ import {
   type PublicationStatusValue,
   type EditorAction,
   type LocalizedString,
-  type UserRole,
 } from '@/lib/db';
 import {
   generatePublicationSlug,
   updatePublicationSlugIfNeeded,
 } from '@/lib/utils/slug';
 import { stripIndex } from '@/lib/editor/generateIndex';
+import {
+  cleanupPublicationImages,
+  sweepPublicationStorageFolder,
+  extractBucketAndPathFromUrl,
+  STORAGE_BUCKET,
+} from '@/lib/storage';
 
 export interface SaveArticleInput {
   id?: string;
@@ -45,6 +58,7 @@ export interface SaveArticleInput {
   tags?: string[];
   type?: PublicationTypeValue | string;
   original_language?: Locale | string;
+  language_mode?: PublicationLanguageMode;
   show_index?: boolean;
   action: EditorAction;
   lang?: Locale | string;
@@ -93,63 +107,73 @@ function revalidateArticlePaths(slug: string, oldSlug?: string | null) {
   }
 }
 
-/**
- * Builds localized title payload guaranteeing a non-empty title for all configured locales.
- */
-async function buildTitlePayload(inputTitle?: LocalizedString): Promise<Record<string, string>> {
-  const dictPromises = i18n.locales.map(async (loc) => {
-    const d = await getDictionary(loc);
-    return [loc, d.articleEditor.noTitle] as const;
-  });
-  const fallbackEntries = await Promise.all(dictPromises);
-  const fallbackTitles: Record<string, string> = Object.fromEntries(fallbackEntries);
+function resolveLanguageMode(raw?: PublicationLanguageMode): PublicationLanguageMode {
+  return raw === 'monolingual' ? 'monolingual' : 'bilingual';
+}
 
+function getLocaleDisplayName(loc: Locale, edDict: { galician: string; spanish: string }): string {
+  return loc === 'gl' ? edDict.galician : edDict.spanish;
+}
+
+/**
+ * Builds localized title payload containing only non-empty trimmed titles for active locales.
+ * Never injects placeholder strings such as "Sen Título" / "Sin Título".
+ */
+function buildTitlePayload(
+  inputTitle: LocalizedString | undefined,
+  activeLocales: readonly Locale[]
+): Record<string, string> {
   const payload: Record<string, string> = {};
-  if (inputTitle) {
-    for (const [k, v] of Object.entries(inputTitle)) {
-      if (typeof v === 'string' && v.trim()) {
-        payload[k] = v.trim();
-      }
+  if (!inputTitle) return payload;
+
+  for (const loc of activeLocales) {
+    const val = inputTitle[loc];
+    if (typeof val === 'string' && val.trim().length > 0) {
+      payload[loc] = val.trim();
     }
   }
-
-  for (const loc of i18n.locales) {
-    payload[loc] = payload[loc] || fallbackTitles[loc] || fallbackTitles[i18n.defaultLocale];
-  }
-
   return payload;
 }
 
-function buildSubtitlePayload(subtitle?: LocalizedString | null): LocalizedString | null {
+function buildSubtitlePayload(
+  subtitle: LocalizedString | null | undefined,
+  activeLocales: readonly Locale[]
+): LocalizedString | null {
   if (!subtitle) return null;
-  const hasText = Object.values(subtitle).some((v) => Boolean(v && v.trim().length > 0));
-  if (!hasText) return null;
 
   const result: Record<string, string> = {};
-  for (const loc of i18n.locales) {
-    result[loc] = subtitle[loc] || '';
+  for (const loc of activeLocales) {
+    const val = subtitle[loc];
+    if (typeof val === 'string' && val.trim().length > 0) {
+      result[loc] = val.trim();
+    }
   }
-  return { ...result, ...subtitle };
+
+  return Object.keys(result).length > 0 ? result : null;
 }
 
-function buildContentPayload(content?: LocalizedString): LocalizedString {
+function buildContentPayload(
+  content: LocalizedString | undefined,
+  activeLocales: readonly Locale[]
+): Record<string, string> {
   const result: Record<string, string> = {};
-  for (const loc of i18n.locales) {
-    result[loc] = stripIndex(content?.[loc] || '');
-  }
-  if (content) {
-    for (const [k, v] of Object.entries(content)) {
-      if (typeof v === 'string') {
-        result[k] = stripIndex(v);
+  if (!content) return result;
+
+  for (const loc of activeLocales) {
+    const raw = content[loc];
+    if (typeof raw === 'string') {
+      const cleaned = stripIndex(raw);
+      if (hasMeaningfulHtmlContent(cleaned)) {
+        result[loc] = cleaned;
       }
     }
   }
   return result;
 }
 
-function resolveTargetStatus(action: EditorAction, canDirectPublish: boolean): PublicationStatusValue {
+function resolveTargetStatus(action: EditorAction): PublicationStatusValue {
   if (isPublishAction(action)) {
-    return canDirectPublish ? PUBLICATION_STATUSES.PUBLISHED : PUBLICATION_STATUSES.DRAFT;
+    return PUBLICATION_STATUSES.PUBLISHED;
   }
   if (action === EDITOR_ACTIONS.SUBMIT_APPROVAL) {
     return PUBLICATION_STATUSES.IN_REVIEW;
@@ -165,7 +189,7 @@ async function syncTagsSafe(publicationId: string, tags: string[]): Promise<void
 }
 
 /**
- * Server Action for creating and editing publications with authoritative role checks,
+ * Server Action for creating and editing publications with atomic permission checks,
  * transactional tag synchronization, and Next.js bilingual cache revalidation.
  */
 export async function saveArticleAction(
@@ -176,58 +200,124 @@ export async function saveArticleAction(
   const edDict = dict.articleEditor;
 
   try {
-    const { user, profile } = await getAuthenticatedUser();
+    const { user, profile, permissions } = await getAuthenticatedUser();
     if (!user || !profile) {
       return { success: false, error: edDict.unauthorized };
     }
 
-    const userRole: UserRole = profile.role || USER_ROLES.READER;
-    if (isReaderRole(userRole)) {
-      return { success: false, error: edDict.insufficientRole };
+    const canCreate = hasPermission(permissions, PERMISSIONS.PUBLICATIONS_CREATE);
+    const canPublish = hasPermission(permissions, PERMISSIONS.PUBLICATIONS_PUBLISH);
+    const canReview = hasPermission(permissions, PERMISSIONS.PUBLICATIONS_REVIEW);
+    const canUpdateAny = hasPermission(permissions, PERMISSIONS.PUBLICATIONS_UPDATE_ANY);
+    const canMutateExisting = hasAnyPermission(permissions, [
+      PERMISSIONS.PUBLICATIONS_UPDATE_OWN,
+      PERMISSIONS.PUBLICATIONS_UPDATE_ANY,
+      PERMISSIONS.PUBLICATIONS_PUBLISH,
+      PERMISSIONS.PUBLICATIONS_REVIEW,
+    ]);
+
+    let existing: Awaited<ReturnType<typeof getPublicationById>> = null;
+    if (input.id) {
+      if (!canMutateExisting) {
+        return { success: false, error: edDict.insufficientRole };
+      }
+
+      existing = await getPublicationById(input.id);
+      if (!existing) {
+        return { success: false, error: edDict.publicationNotFound };
+      }
+
+      if (!canEditPublication(permissions, existing, user.id)) {
+        return { success: false, error: edDict.notAuthorOrPrivileged };
+      }
+
+      const isInReview = existing.status === PUBLICATION_STATUSES.IN_REVIEW;
+      const isAlreadyPublished = existing.status === PUBLICATION_STATUSES.PUBLISHED;
+      if (isPublishAction(input.action)) {
+        const canPublishThis =
+          isAlreadyPublished ||
+          (input.action === EDITOR_ACTIONS.APPROVE
+            ? canPublish || (isInReview && canReview)
+            : canPublish);
+        if (!canPublishThis) {
+          return { success: false, error: edDict.onlyPrivilegedCanPublish };
+        }
+      } else if (
+        input.action === EDITOR_ACTIONS.REJECT &&
+        (!isInReview || (!canReview && !canUpdateAny))
+      ) {
+        return { success: false, error: edDict.onlyPrivilegedCanPublish };
+      }
+    } else {
+      if (!canCreate) {
+        return { success: false, error: edDict.insufficientRole };
+      }
+      if (isPublishAction(input.action) && !canPublish) {
+        return { success: false, error: edDict.onlyPrivilegedCanPublish };
+      }
     }
 
-    const canDirectPublish = canPublishDirectly(userRole);
-    if (isPublishAction(input.action) && !canDirectPublish) {
-      return { success: false, error: edDict.onlyPrivilegedCanPublish };
-    }
-
-    const targetStatus = resolveTargetStatus(input.action, canDirectPublish);
+    const targetStatus = resolveTargetStatus(input.action);
+    const languageMode = resolveLanguageMode(input.language_mode);
     const origLang = resolveLocale(input.original_language);
-    const currentTitle =
-      resolveLocalizedText(input.title, origLang) ||
-      Object.values(input.title || {}).find((v) => Boolean(v?.trim())) ||
-      '';
+    const activeLocales: readonly Locale[] =
+      languageMode === 'monolingual' ? [origLang] : i18n.locales;
     const pubType = normalizePublicationType(input.type);
 
-    const titlePayload = await buildTitlePayload(input.title);
-    const subtitlePayload = buildSubtitlePayload(input.subtitle);
-    const contentPayload = buildContentPayload(input.content);
+    const titlePayload = buildTitlePayload(input.title, activeLocales);
+    const subtitlePayload = buildSubtitlePayload(input.subtitle, activeLocales);
+    const contentPayload = buildContentPayload(input.content, activeLocales);
+
+    if (targetStatus === PUBLICATION_STATUSES.DRAFT) {
+      const hasAnyDraftData = activeLocales.some(
+        (loc) => Boolean(titlePayload[loc]) || Boolean(contentPayload[loc])
+      );
+      if (!hasAnyDraftData) {
+        return { success: false, error: edDict.validationEmptyDraft };
+      }
+    } else {
+      const incompleteLocales = activeLocales.filter(
+        (loc) => !titlePayload[loc] || !contentPayload[loc]
+      );
+      if (incompleteLocales.length > 0) {
+        if (languageMode === 'monolingual') {
+          const langName = getLocaleDisplayName(origLang, edDict);
+          return {
+            success: false,
+            error: edDict.validationMissingMonolingual.replace('{language}', langName),
+          };
+        }
+        const missingNames = incompleteLocales
+          .map((loc) => getLocaleDisplayName(loc, edDict))
+          .join(', ');
+        return {
+          success: false,
+          error: edDict.validationMissingBilingual.replace('{languages}', missingNames),
+        };
+      }
+    }
+
+    const currentTitle =
+      titlePayload[origLang] ||
+      Object.values(titlePayload)[0] ||
+      '';
     const showIndex = Boolean(input.show_index);
 
     let finalId: string;
     let finalSlug: string;
     let oldSlug: string | null = null;
 
-    if (input.id) {
+    if (input.id && existing) {
       // --- UPDATE EXISTING PUBLICATION ---
-      const existing = await getPublicationById(input.id);
-      if (!existing) {
-        return { success: false, error: edDict.publicationNotFound };
-      }
-
-      const isAuthor = existing.author.id === user.id;
-      if (!isAuthor && !canDirectPublish) {
-        return { success: false, error: edDict.notAuthorOrPrivileged };
-      }
-
       const isDraft = existing.status === PUBLICATION_STATUSES.DRAFT;
       finalSlug = updatePublicationSlugIfNeeded(currentTitle, existing.slug, isDraft);
       oldSlug = existing.slug;
       finalId = input.id;
 
+      const wasAlreadyPublished = existing.status === PUBLICATION_STATUSES.PUBLISHED;
       const targetPublishedAt =
         targetStatus === PUBLICATION_STATUSES.PUBLISHED
-          ? existing.published_at || new Date().toISOString()
+          ? (wasAlreadyPublished && existing.published_at) || new Date().toISOString()
           : null;
 
       const updatePayload = {
@@ -322,7 +412,7 @@ export async function fetchMoreArticlesAction(
 
 /**
  * Updates the publication status (e.g. approve to published, or reject to draft)
- * with role-gated editorial checks and bilingual path revalidation.
+ * with atomic permission checks and bilingual path revalidation.
  */
 export async function updateArticleState(
   publicationId: string,
@@ -334,19 +424,41 @@ export async function updateArticleState(
   const edDict = dict.articleEditor;
 
   try {
-    const { user, role } = await getAuthenticatedUser();
+    const { user, permissions } = await getAuthenticatedUser();
 
-    if (!user || !role) {
+    if (!user) {
       return { success: false, error: edDict.unauthorized };
-    }
-
-    if (!canPublishDirectly(role)) {
-      return { success: false, error: edDict.onlyPrivilegedCanPublish };
     }
 
     const validStatuses = Object.values(PUBLICATION_STATUSES) as string[];
     if (!validStatuses.includes(newState)) {
       return { success: false, error: edDict.statusUpdateError };
+    }
+
+    const canReview = hasPermission(permissions, PERMISSIONS.PUBLICATIONS_REVIEW);
+    const canPublish = hasPermission(permissions, PERMISSIONS.PUBLICATIONS_PUBLISH);
+    const canUpdateAny = hasPermission(permissions, PERMISSIONS.PUBLICATIONS_UPDATE_ANY);
+
+    if (!canReview && !canPublish && !canUpdateAny) {
+      return { success: false, error: edDict.onlyPrivilegedCanPublish };
+    }
+
+    const existing = await getPublicationById(publicationId);
+    if (!existing) {
+      return { success: false, error: edDict.publicationNotFound };
+    }
+
+    const isAuthor = existing.author.id === user.id;
+    const isInReview = existing.status === PUBLICATION_STATUSES.IN_REVIEW;
+    const canTransition =
+      newState === PUBLICATION_STATUSES.PUBLISHED
+        ? (isAuthor && canPublish) ||
+          (canUpdateAny && canPublish) ||
+          (isInReview && canReview)
+        : canUpdateAny || (isInReview && canReview) || (isAuthor && canPublish);
+
+    if (!canTransition) {
+      return { success: false, error: edDict.onlyPrivilegedCanPublish };
     }
 
     const { success, error } = await updatePublicationStatus(
@@ -368,6 +480,199 @@ export async function updateArticleState(
     return { success: true };
   } catch (err: unknown) {
     console.error('[Action:updateArticleState] Unexpected error:', formatDbError(err));
+    const message = err instanceof Error ? err.message : edDict.serverError;
+    return { success: false, error: message };
+  }
+}
+
+export interface DeleteArticleResult {
+  success: boolean;
+  error?: string;
+}
+
+function createStorageSweepClient(fallback: SupabaseClient): SupabaseClient {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceKey) {
+    return fallback;
+  }
+  return createSupabaseClient(supabaseUrl, serviceKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+}
+
+const INLINE_IMG_TAG_REGEX = /<img\b[^>]*\ssrc=(["'])([^"']+)\1[^>]*>/gi;
+
+function isOwnedPublicationAssetUrl(
+  url: string,
+  publicationId: string,
+  authorId: string | null
+): boolean {
+  const safePubId = publicationId.trim();
+  if (!safePubId) return false;
+
+  const extracted = extractBucketAndPathFromUrl(url);
+  if (!extracted) return false;
+
+  const { bucket, path } = extracted;
+  if (path.includes('..') || bucket !== STORAGE_BUCKET) return false;
+
+  const segments = path.split('/').filter(Boolean);
+  if (segments.length === 0) return false;
+
+  // Canonical entity-grouped paths under publications/{publicationId}/... in primary bucket
+  if (
+    segments.length >= 3 &&
+    segments[0] === 'publications' &&
+    segments[1] === safePubId &&
+    safePubId !== 'covers' &&
+    safePubId !== 'inline'
+  ) {
+    return true;
+  }
+
+  // Legacy author-scoped paths under media require strict author_id match
+  if (!authorId) {
+    return false;
+  }
+
+  // publications/covers/{authorId}/... or publications/inline/{authorId}/...
+  if (
+    segments.length >= 4 &&
+    segments[0] === 'publications' &&
+    (segments[1] === 'covers' || segments[1] === 'inline') &&
+    segments[2] === authorId
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function filterOwnedPublicationInlineHtml(
+  html: string | null | undefined,
+  publicationId: string,
+  authorId: string | null
+): string | null {
+  if (!html || typeof html !== 'string') return null;
+
+  let hasOwnedImg = false;
+  const filtered = html.replace(INLINE_IMG_TAG_REGEX, (fullTag, _quote: string, src: string) => {
+    if (isOwnedPublicationAssetUrl(src, publicationId, authorId)) {
+      hasOwnedImg = true;
+      return fullTag;
+    }
+    return '';
+  });
+
+  return hasOwnedImg ? filtered : null;
+}
+
+/**
+ * Deletes a publication using the caller's authenticated Supabase SSR client first
+ * (preserving PostgreSQL RLS so writers cannot delete published articles or others' drafts),
+ * and only after DB deletion succeeds sweeps the entire `publications/{publicationId}/`
+ * storage folder plus any owned legacy asset references, then revalidates localized paths.
+ */
+export async function deleteArticleAction(
+  publicationId: string,
+  lang: Locale | string = i18n.defaultLocale
+): Promise<DeleteArticleResult> {
+  const locale = resolveLocale(lang);
+  const dict = await getDictionary(locale);
+  const edDict = dict.articleEditor;
+
+  try {
+    const { user, profile, permissions } = await getAuthenticatedUser();
+    if (!user || !profile) {
+      return { success: false, error: edDict.unauthorized };
+    }
+
+    const canDeleteAny = hasPermission(permissions, PERMISSIONS.PUBLICATIONS_DELETE_ANY);
+    const canDeleteOwn = hasPermission(permissions, PERMISSIONS.PUBLICATIONS_DELETE_OWN);
+    if (!canDeleteAny && !canDeleteOwn) {
+      return { success: false, error: edDict.insufficientRole };
+    }
+
+    const supabase = await createServerSupabaseClient();
+    const pubAssets = await getPublicationAssetsForCleanup(publicationId, supabase);
+
+    if (!canDeleteAny) {
+      if (pubAssets?.author_id && pubAssets.author_id !== user.id) {
+        return { success: false, error: edDict.notAuthorOrPrivileged };
+      }
+
+      const existing = await getPublicationById(publicationId, { client: supabase });
+      if (existing) {
+        if (existing.author.id !== user.id) {
+          return { success: false, error: edDict.notAuthorOrPrivileged };
+        }
+        if (existing.status === PUBLICATION_STATUSES.PUBLISHED) {
+          return { success: false, error: edDict.insufficientRole };
+        }
+      }
+    }
+
+    const { success, error } = await deletePublication(publicationId, supabase);
+    if (!success || error) {
+      console.warn('[Action:deleteArticle] Failed to delete publication:', formatDbError(error));
+      const errMsg = error ? formatDbError(error) : '';
+      return {
+        success: false,
+        error: errMsg || dict.dashboard.deleteError,
+      };
+    }
+
+    const storageClient = createStorageSweepClient(supabase);
+    try {
+      await sweepPublicationStorageFolder(storageClient, publicationId);
+    } catch (sweepErr: unknown) {
+      console.error('[Action:deleteArticle] Failed to sweep publication folder:', formatDbError(sweepErr));
+    }
+
+    if (pubAssets) {
+      const safeCoverUrl =
+        pubAssets.cover_image_url &&
+        isOwnedPublicationAssetUrl(pubAssets.cover_image_url, publicationId, pubAssets.author_id)
+          ? pubAssets.cover_image_url
+          : null;
+      const safeContentGl = filterOwnedPublicationInlineHtml(
+        pubAssets.content?.gl,
+        publicationId,
+        pubAssets.author_id
+      );
+      const safeContentEs = filterOwnedPublicationInlineHtml(
+        pubAssets.content?.es,
+        publicationId,
+        pubAssets.author_id
+      );
+
+      if (safeCoverUrl || safeContentGl || safeContentEs) {
+        try {
+          await cleanupPublicationImages(storageClient, {
+            coverUrl: safeCoverUrl,
+            contentGl: safeContentGl,
+            contentEs: safeContentEs,
+          });
+        } catch (cleanupErr: unknown) {
+          console.error('[Action:deleteArticle] Failed to cleanup publication images:', formatDbError(cleanupErr));
+        }
+      }
+    }
+
+    for (const loc of i18n.locales) {
+      revalidatePath(`/${loc}`);
+      revalidatePath(`/${loc}/articulos`);
+      revalidatePath(`/${loc}/escritorio`);
+    }
+
+    return { success: true };
+  } catch (err: unknown) {
+    console.error('[Action:deleteArticle] Unexpected error:', formatDbError(err));
     const message = err instanceof Error ? err.message : edDict.serverError;
     return { success: false, error: message };
   }

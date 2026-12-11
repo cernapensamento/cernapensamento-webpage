@@ -5,15 +5,17 @@ import Link from 'next/link';
 import Image from 'next/image';
 import RevealOnScroll from '@/components/ui/RevealOnScroll';
 import type { Columnist } from '@/lib/columnists';
-import type { LocalizedString, TagItem } from '@/lib/db/types';
+import type { LocalizedString, TagItem, UserRole } from '@/lib/db/types';
 import {
   PUBLICATION_TYPES,
   normalizePublicationType,
-  resolveRoleLabel,
+  resolvePublicAuthorBadge,
 } from '@/lib/db/schema';
 import { getDictionaryClient } from '@/dictionaries/client';
 import FormattedDate from '@/components/ui/FormattedDate';
+import { AlternateLocaleBadge } from '@/components/ui/AlternateLocaleBadge';
 import {
+  resolveAlternateLocaleBadge,
   resolvePublicationCover,
   resolvePublicationDate,
   resolvePublicationHref,
@@ -27,6 +29,8 @@ export interface ArticleData {
   slug?: string | null;
   type?: string;
   tipo?: string;
+  original_language?: string | null;
+  idioma_original?: string | null;
   title?: LocalizedString;
   subtitle?: LocalizedString | null;
   titulo_es?: string;
@@ -62,8 +66,7 @@ interface AuthorProfileViewProps {
     full_name?: string;
     bio?: string | LocalizedString | null;
     avatar_url?: string | null;
-    rol?: string | null;
-    role?: string | null;
+    roles?: readonly (UserRole | string)[] | null;
     slug?: string | null;
   };
   columnist?: Columnist;
@@ -154,6 +157,7 @@ function FeaturedAuthorWork({
   const dateStr = resolvePublicationDate(article);
   const imageUrl = resolvePublicationCover(article);
   const href = resolvePublicationHref(article, lang);
+  const alternateLocaleBadge = resolveAlternateLocaleBadge(article, lang);
   const articleTopics = article.tags
     ? article.tags.map((t) => t.slug)
     : article.tematicas || [];
@@ -189,6 +193,7 @@ function FeaturedAuthorWork({
               <span className="px-2.5 py-1 text-[11px] font-semibold text-gold bg-gold/10 rounded uppercase tracking-widest">
                 {getTypeLabel(rawType)}
               </span>
+              <AlternateLocaleBadge label={alternateLocaleBadge} />
               <FormattedDate
                 date={dateStr}
                 lang={lang}
@@ -270,6 +275,7 @@ function AuthorArchiveCard({
   const dateStr = resolvePublicationDate(article);
   const imageUrl = resolvePublicationCover(article);
   const href = resolvePublicationHref(article, lang);
+  const alternateLocaleBadge = resolveAlternateLocaleBadge(article, lang);
   const articleTopics = article.tags
     ? article.tags.map((t) => t.slug)
     : article.tematicas || [];
@@ -300,6 +306,7 @@ function AuthorArchiveCard({
           <span className="text-xs font-semibold text-gold uppercase tracking-widest">
             {getTypeLabel(rawType)}
           </span>
+          <AlternateLocaleBadge label={alternateLocaleBadge} />
         </div>
 
         <Link href={href}>
@@ -458,13 +465,9 @@ export default function AuthorProfileView({
   const tThumbnailAlt = apDict.thumbnailAlt;
   const resolvedRoleLabel =
     roleLabel ||
-    resolveRoleLabel(autor.role || autor.rol, {
-      admin: apDict.editorialBoard,
+    resolvePublicAuthorBadge(autor.roles, {
       founder: apDict.foundingMember,
-      writer: apDict.foundingMember,
-      member: apDict.cernaContributor,
-      guest: apDict.cernaContributor,
-      reader: apDict.cernaContributor,
+      contributor: apDict.cernaContributor,
     });
 
   const getTypeLabel = (rawType?: string) =>
@@ -560,10 +563,14 @@ export default function AuthorProfileView({
               
               {/* Eyebrow & Stats Strip */}
               <div className="flex flex-wrap items-center gap-3 text-xs uppercase tracking-widest mb-3">
-                <span className="font-semibold text-gold px-2.5 py-0.5 rounded bg-gold/10">
-                  {resolvedRoleLabel}
-                </span>
-                <span className="text-charcoal/30">•</span>
+                {resolvedRoleLabel && (
+                  <>
+                    <span className="font-semibold text-gold px-2.5 py-0.5 rounded bg-gold/10">
+                      {resolvedRoleLabel}
+                    </span>
+                    <span className="text-charcoal/30">•</span>
+                  </>
+                )}
                 <span className="font-sans text-charcoal/60 font-medium">
                   {worksCountLabel}
                 </span>

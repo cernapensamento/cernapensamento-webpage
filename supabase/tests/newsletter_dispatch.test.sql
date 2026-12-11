@@ -4,7 +4,7 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path = public, extensions;
 SELECT no_plan();
-SET LOCAL app.settings.webhook_secret = 'synthetic-newsletter-test-secret';
+SELECT set_config('app.settings.webhook_secret', U&'\0009synthetic-newsletter-test-secret\00A0', true);
 SET LOCAL app.settings.site_url = 'https://newsletter.example.test';
 
 INSERT INTO auth.users (id, email, raw_user_meta_data)
@@ -13,6 +13,9 @@ VALUES ('10000000-0000-0000-0000-000000000001', 'newsletter-test@example.test',
 INSERT INTO public.users (id, full_name)
 VALUES ('10000000-0000-0000-0000-000000000001', 'Newsletter Test')
 ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.user_roles (user_id, role_id)
+VALUES ('10000000-0000-0000-0000-000000000001', 'founder')
+ON CONFLICT (user_id, role_id) DO NOTHING;
 
 CREATE FUNCTION pg_temp.new_publication(label text) RETURNS uuid LANGUAGE plpgsql AS $$
 DECLARE

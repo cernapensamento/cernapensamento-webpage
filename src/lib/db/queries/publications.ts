@@ -6,7 +6,7 @@
 
 import { resolveClient } from '../resolveClient';
 import type { SupabaseClient, PostgrestError } from '@supabase/supabase-js';
-import { sanitizeStorageUrl } from '@/lib/storage/paths';
+import { i18n } from '@/i18n-config';
 import {
   DB_TABLES,
   PUBLICATION_COLS,
@@ -53,6 +53,7 @@ interface RawPublicationCard {
   cover_image_url: string | null;
   type: PublicationType;
   status: PublicationStatus;
+  original_language?: string | null;
   is_pinned: boolean | null;
   created_at: string;
   updated_at: string;
@@ -87,10 +88,9 @@ const PUBLICATION_DETAIL_SELECT = `
 ` as const;
 
 /**
- * Rewrites the former Supabase image hostname to the current one, or returns
- * null for an empty URL. Delegates to sanitizeStorageUrl.
+ * Returns the image URL or null when empty.
  */
-const cleanImageUrl = sanitizeStorageUrl;
+const cleanImageUrl = (url?: string | null): string | null => url || null;
 
 /**
  * Normalizes raw PostgREST publication_tags join into a clean TagItem array.
@@ -272,7 +272,10 @@ export async function getPublicationBySlug(
       show_index: activeData.show_index ?? false,
       created_at: activeData.created_at,
       updated_at: activeData.updated_at,
-      published_at: activeData.published_at ?? activeData.created_at,
+      published_at:
+        activeData.status === PUBLICATION_STATUSES.PUBLISHED
+          ? activeData.published_at ?? activeData.created_at
+          : activeData.published_at ?? null,
       author: normalizedAuthor,
       tags: normalizeTags(activeData.publication_tags, options?.lang),
     };
@@ -327,6 +330,7 @@ async function runPublicationCardsQuery(
     PUBLICATION_COLS.COVER_IMAGE_URL,
     PUBLICATION_COLS.TYPE,
     PUBLICATION_COLS.STATUS,
+    PUBLICATION_COLS.ORIGINAL_LANGUAGE,
     PUBLICATION_COLS.IS_PINNED,
     PUBLICATION_COLS.CREATED_AT,
     PUBLICATION_COLS.UPDATED_AT,
@@ -512,10 +516,14 @@ export async function getPublicationCards(
       cover_image_url: cleanImageUrl(row.cover_image_url),
       type: row.type,
       status: row.status,
+      original_language: row.original_language || i18n.defaultLocale,
       is_pinned: row.is_pinned ?? false,
       created_at: row.created_at,
       updated_at: row.updated_at,
-      published_at: row.published_at ?? row.created_at,
+      published_at:
+        row.status === PUBLICATION_STATUSES.PUBLISHED
+          ? row.published_at ?? row.created_at
+          : row.published_at ?? null,
       author: row.author || {
         id: row.author_id,
         full_name: 'Anónimo',
@@ -661,12 +669,12 @@ export async function updatePublicationStatus(
 export async function getPublicationAssetsForCleanup(
   id: string,
   client?: SupabaseClient
-): Promise<{ cover_image_url: string | null; content: LocalizedString | null } | null> {
+): Promise<{ author_id: string | null; cover_image_url: string | null; content: LocalizedString | null } | null> {
   try {
     const supabase = await resolveClient(client);
     const { data, error } = await supabase
       .from(DB_TABLES.PUBLICATIONS)
-      .select(`${PUBLICATION_COLS.COVER_IMAGE_URL}, ${PUBLICATION_COLS.CONTENT}`)
+      .select(`${PUBLICATION_COLS.AUTHOR_ID}, ${PUBLICATION_COLS.COVER_IMAGE_URL}, ${PUBLICATION_COLS.CONTENT}`)
       .eq(PUBLICATION_COLS.ID, id)
       .single();
 
@@ -675,6 +683,7 @@ export async function getPublicationAssetsForCleanup(
     }
 
     return {
+      author_id: (data.author_id as string | null) ?? null,
       cover_image_url: (data.cover_image_url as string | null) ?? null,
       content: (data.content as LocalizedString | null) ?? null,
     };
@@ -768,6 +777,7 @@ async function runDashboardPublicationsQuery(
     PUBLICATION_COLS.COVER_IMAGE_URL,
     PUBLICATION_COLS.TYPE,
     PUBLICATION_COLS.STATUS,
+    PUBLICATION_COLS.ORIGINAL_LANGUAGE,
     PUBLICATION_COLS.IS_PINNED,
     PUBLICATION_COLS.CREATED_AT,
     PUBLICATION_COLS.UPDATED_AT,
