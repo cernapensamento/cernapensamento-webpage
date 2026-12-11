@@ -4,6 +4,8 @@ import {
   createCollectionMetadata,
 } from '@/components/features/EditorialCollectionPage';
 
+export const revalidate = 86400;
+
 interface Props {
   params: Promise<{ lang: string }>;
 }

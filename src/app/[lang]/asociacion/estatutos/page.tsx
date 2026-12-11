@@ -5,6 +5,8 @@ import { resolveLocale } from '@/i18n-config';
 import { LegalDocumentMarkdownRenderer } from '@/components/ui/LegalDocumentMarkdownRenderer';
 import { getDocument } from '@/lib/content';
 
+export const revalidate = 86400;
+
 interface Props {
   params: Promise<{ lang: string }>;
 }

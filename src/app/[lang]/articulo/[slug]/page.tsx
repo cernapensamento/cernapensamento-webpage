@@ -52,7 +52,7 @@ export async function generateMetadata({ params }: Props) {
   };
 }
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 export default async function ArticuloPage({ params }: Props) {
   const { lang, slug } = await params;
