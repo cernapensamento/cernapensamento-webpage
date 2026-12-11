@@ -24,6 +24,24 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  {
+    files: ["src/components/layout/**/*.{ts,tsx}", "src/app/\\[lang\\]/layout.tsx"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "next/headers",
+              message:
+                "Pass `lang` from route params instead of importing `next/headers` in root layout chrome; calling headers() or cookies() opts every public route out of ISR.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

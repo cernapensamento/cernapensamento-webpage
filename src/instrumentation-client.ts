@@ -1,30 +1,97 @@
 // This file configures the initialization of Sentry on the client.
-// The added config here will be used whenever a users loads a page in their browser.
+// Dynamically imports @sentry/nextjs on first user interaction, runtime error,
+// or error-boundary capture so Sentry + Replay never block initial load or TBT.
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/
 
-import * as Sentry from "@sentry/nextjs";
+let sentryModule: typeof import("@sentry/nextjs") | null = null;
+let initPromise: Promise<typeof import("@sentry/nextjs") | null> | null = null;
 
-Sentry.init({
-  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+export function initSentryClient(): Promise<typeof import("@sentry/nextjs") | null> {
+  if (sentryModule) return Promise.resolve(sentryModule);
+  if (initPromise) return initPromise;
 
-  // Add optional integrations for additional features
-  integrations: [Sentry.replayIntegration()],
+  initPromise = import("@sentry/nextjs")
+    .then((Sentry) => {
+      sentryModule = Sentry;
+      Sentry.init({
+        dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+        tracesSampleRate: 0.1,
+        enableLogs: true,
+        replaysSessionSampleRate: 0.0,
+        replaysOnErrorSampleRate: 1.0,
+        dataCollection: {},
+      });
 
-  // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
-  tracesSampleRate: 0.1,
-  // Enable logs to be sent to Sentry
-  enableLogs: true,
+      void Sentry.lazyLoadIntegration("replayIntegration")
+        .then((replayIntegration) => {
+          Sentry.addIntegration(replayIntegration());
+        })
+        .catch(() => {
+          // Non-critical: ignore if Replay fails to load on restricted networks
+        });
 
-  // Define how likely Replay events are sampled.
-  // This sets the sample rate to be 10%. You may want this to be 100% while
-  // in development and sample at a lower rate in production
-  replaysSessionSampleRate: 0.0, // Disabled for healthy sessions to save free tier quota
+      return Sentry;
+    })
+    .catch(() => {
+      // Clear failed state so a subsequent interaction or error can retry
+      initPromise = null;
+      if (typeof window !== "undefined") {
+        registerTriggers();
+      }
+      return null;
+    });
 
-  // Define how likely Replay events are sampled when an error occurs.
-  replaysOnErrorSampleRate: 1.0,
+  return initPromise;
+}
 
-  // Preserve the SDK defaults for user and request context collection.
-  dataCollection: {},
-});
+function handleInteractionTrigger() {
+  removeTriggers();
+  void initSentryClient();
+}
 
-export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
+function handleErrorTrigger(event: ErrorEvent) {
+  removeTriggers();
+  const captured = event.error ?? (event.message ? new Error(event.message) : null);
+  void initSentryClient().then((Sentry) => {
+    if (Sentry && captured) {
+      Sentry.captureException(captured);
+    }
+  });
+}
+
+function handleRejectionTrigger(event: PromiseRejectionEvent) {
+  removeTriggers();
+  const captured = event.reason;
+  void initSentryClient().then((Sentry) => {
+    if (Sentry && captured !== undefined) {
+      Sentry.captureException(captured);
+    }
+  });
+}
+
+function registerTriggers() {
+  window.addEventListener("pointerdown", handleInteractionTrigger, { once: true, passive: true });
+  window.addEventListener("keydown", handleInteractionTrigger, { once: true, passive: true });
+  window.addEventListener("error", handleErrorTrigger, { once: true });
+  window.addEventListener("unhandledrejection", handleRejectionTrigger, { once: true });
+}
+
+function removeTriggers() {
+  window.removeEventListener("pointerdown", handleInteractionTrigger);
+  window.removeEventListener("keydown", handleInteractionTrigger);
+  window.removeEventListener("error", handleErrorTrigger);
+  window.removeEventListener("unhandledrejection", handleRejectionTrigger);
+}
+
+if (typeof window !== "undefined") {
+  registerTriggers();
+}
+
+export function onRouterTransitionStart(
+  url: string,
+  navigationType: "push" | "replace" | "traverse"
+) {
+  if (sentryModule) {
+    sentryModule.captureRouterTransitionStart(url, navigationType);
+  }
+}
