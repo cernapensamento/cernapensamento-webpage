@@ -9,7 +9,7 @@
 **Cerna Pensamento** ([cernapensamento.org](https://cernapensamento.org)) is a bilingual (**Galician `gl` default** and **Spanish `es`**) digital cultural journal and essay magazine dedicated to political philosophy, Austrian economics, social sciences, literary criticism, poetry, and narrative.
 
 The platform serves three primary audiences:
-1. **Public Readers & AI Agents:** Server-rendered and ISR-cached literary reading experience (`revalidate = 60`), server-generated PDF editions (`pdf-lib`), dark/light editorial themes, interactive table of contents, KaTeX math typesetting, comments, and structured discovery endpoints (`/llms.txt`, `/agent-instructions.md`, `/api/markdown`).
+1. **Public Readers & AI Agents:** Server-rendered and ISR-cached literary reading experience (`revalidate = 3600` for content routes, `86400` for static pages), server-generated PDF editions (`pdf-lib`), dark/light editorial themes, interactive table of contents, KaTeX math typesetting, comments, and structured discovery endpoints (`/llms.txt`, `/agent-instructions.md`, `/api/markdown`).
 2. **Contributors & Editorial Board (`guest`, `member`, `founder`, `admin`):** Authenticated desk (`/escritorio`) powered by a rich TipTap 3 WYSIWYG editor, bilingual Gemini translation assistant, WebP client-side image compression, publication quotas, and an editorial approval workflow (`draft` → `in_review` → `published` / `rejected`).
 3. **Operations & Automated Dispatch:** Perimeter edge middleware (`src/proxy.ts`), Upstash Redis dual-tier rate limiting, Resend transactional email + batch newsletter dispatch via PostgreSQL `pg_net`/`pg_cron` retry bookkeeping (`newsletter_dispatches`), and Sentry error observability.
 
@@ -44,7 +44,7 @@ graph TB
 
     subgraph Edge["Next.js Perimeter & Server"]
         Proxy["src/proxy.ts<br/>i18n · Aliases · Rate Limit · Auth · Markdown"]
-        Pages["ISR Public Pages (60s) &<br/>Authenticated /escritorio"]
+        Pages["ISR Public Pages (1h / 24h) &<br/>Authenticated /escritorio"]
         API["Route Handlers (/api/*) &<br/>Server Actions (src/actions/)"]
     end
 

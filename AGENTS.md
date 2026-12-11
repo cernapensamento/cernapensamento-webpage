@@ -178,7 +178,7 @@ cerna/
 * **Never Query Heavy Content on Listings (Egress Bandwidth Guardrail):**  
   On the homepage (`page.tsx`), archive (`articulos/page.tsx`), news, author profiles, and dashboard lists, **never select full article content** (`content`). Select only the metadata needed for cards (`id, slug, title, subtitle, cover_image_url, type, created_at, users(full_name)`).
 * **Decouple Auth from Public Reader SSR:**  
-  Public article pages (`/articulo/[slug]`) must not call `getAuthenticatedUser()` / `cookies()` during initial server render. Doing so disables static caching/ISR and triggers dynamic SSR on every bot/crawler hit. Keep reader rendering cached (ISR `revalidate = 60` or on-demand revalidation) and handle user-specific review actions on the client.
+  Public article pages (`/articulo/[slug]`) must not call `getAuthenticatedUser()` / `cookies()` during initial server render. Doing so disables static caching/ISR and triggers dynamic SSR on every bot/crawler hit. Keep reader rendering cached (ISR `revalidate = 3600` or on-demand revalidation) and handle user-specific review actions on the client.
 * **Storage Bucket Rules:**  
   * Use the primary public bucket: `media` (with `imagenes-articulos` recognized for legacy assets).
   * Standard canonical paths (via `@/lib/storage`):

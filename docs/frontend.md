@@ -32,17 +32,17 @@ All public and private pages live under `src/app/[lang]/`.
 
 | Route (`/[lang]/...`) | Purpose | Rendering / Auth Strategy |
 | :--- | :--- | :--- |
-| `/` (`page.tsx`) | Editorial homepage: hero, intro, pinned articles, recent mosaic, association & news, columnists, tags, contact/FAQ + JSON-LD | Public SSR / ISR (`revalidate = 60`), metadata-only DB projection |
-| `/articulos` | Searchable archive with tag and publication-type filters + load more pagination | Public SSR (`dynamic`) / client filter bar + `fetchMoreArticlesAction` |
-| `/articulo/[slug]` | Full publication reader, KaTeX math, interactive TOC (`show_index`), PDF export link, comments, client review bar | Public ISR (`revalidate = 60`), zero server `cookies()`/`getAuthenticatedUser()` calls |
-| `/noticias` | Editorial news mosaic listing (`NewsMosaicGrid`) | Public listing |
-| `/autores` | Directory of contributors and editorial founders (`AuthorsDirectory`) | Public listing |
-| `/autor/[slug]` | Individual author profile, bilingual bio, avatar, and published works (`AuthorProfileView`) | Public SSR |
-| `/asociacion` | Institutional overview and manifesto | Public page (`asociacion/layout.tsx`) |
-| `/asociacion/estatutos` | Association statutes (`EstatutosCard` + markdown in `src/content/estatutos/`) | Public static/SSR |
-| `/asociacion/coleccion-*` | Dedicated collection charters (`coleccion-articulos`, `coleccion-ensayos`, `coleccion-narrativa`, `coleccion-poesia`) | Public collection pages via `EditorialCollectionPage` |
-| `/contacto` *(alias `/contact`)* | Contact & article submission inquiry form (`ContactForm`) with PDF upload | Public page; posts to `/api/contact` |
-| `/privacidad` *(alias `/privacy`)* | Bilingual privacy notice (`src/content/privacidad/`) | Public static/SSR |
+| `/` (`page.tsx`) | Editorial homepage: hero, intro, pinned articles, recent mosaic, association & news, columnists, tags, contact/FAQ + JSON-LD | Public SSR / ISR (`revalidate = 3600`), metadata-only DB projection |
+| `/articulos` | Searchable archive with tag and publication-type filters + load more pagination | Public SSR (`dynamic` via `searchParams`; `revalidate = 3600`) / client filter bar + `fetchMoreArticlesAction` |
+| `/articulo/[slug]` | Full publication reader, KaTeX math, interactive TOC (`show_index`), PDF export link, comments, client review bar | Public ISR (`revalidate = 3600`), zero server `cookies()`/`getAuthenticatedUser()` calls |
+| `/noticias` | Editorial news mosaic listing (`NewsMosaicGrid`) | Public ISR (`revalidate = 3600`) |
+| `/autores` | Directory of contributors and editorial founders (`AuthorsDirectory`) | Public ISR (`revalidate = 3600`) |
+| `/autor/[slug]` | Individual author profile, bilingual bio, avatar, and published works (`AuthorProfileView`) | Public ISR (`revalidate = 3600`) |
+| `/asociacion` | Institutional overview and manifesto | Public ISR (`revalidate = 86400`, `asociacion/layout.tsx`) |
+| `/asociacion/estatutos` | Association statutes (`EstatutosCard` + markdown in `src/content/estatutos/`) | Public static / ISR (`revalidate = 86400`) |
+| `/asociacion/coleccion-*` | Dedicated collection charters (`coleccion-articulos`, `coleccion-ensayos`, `coleccion-narrativa`, `coleccion-poesia`) | Public collection pages via `EditorialCollectionPage` (`revalidate = 86400`) |
+| `/contacto` *(alias `/contact`)* | Contact & article submission inquiry form (`ContactForm`) with PDF upload | Public ISR (`revalidate = 86400`); posts to `/api/contact` |
+| `/privacidad` *(alias `/privacy`)* | Bilingual privacy notice (`src/content/privacidad/`) | Public static / ISR (`revalidate = 86400`) |
 | `/about` | Redirect/alias routed at edge (`src/proxy.ts` → `/asociacion`) or fallback page | Public redirect/page |
 | `/login` | Sign-in / registration (Email + Password and Google OAuth 2.0) | Public auth entry; authenticated users redirect to `/escritorio` |
 | `/recuperar-password` | Request password reset email | Public auth recovery (chrome hidden) |
@@ -100,5 +100,5 @@ Components are partitioned strictly by domain responsibility:
 
 ## 6. Performance & Caching Guardrails
 
-- **Public Reader Decoupling (`articulo/[slug]/page.tsx`):** Does **not** call `cookies()` or `getAuthenticatedUser()` on the server, preserving full Next.js ISR caching (`export const revalidate = 60`). Editorial moderation actions render strictly on the client via `ReviewActionBar`.
+- **Public Reader Decoupling (`articulo/[slug]/page.tsx`):** Does **not** call `cookies()` or `getAuthenticatedUser()` on the server, preserving full Next.js ISR caching (`export const revalidate = 3600`). Editorial moderation actions render strictly on the client via `ReviewActionBar`.
 - **Listing Projection Hygiene:** Homepage, archive, news, and author directory queries omit the heavy `content` JSONB column, transferring only card metadata (`id, slug, title, subtitle, cover_image_url, type, is_pinned, published_at, created_at, users(...)`) to stay well within egress budgets.
