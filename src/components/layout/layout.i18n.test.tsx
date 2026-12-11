@@ -11,7 +11,6 @@ import { USER_ROLES, resolvePermissionsForRoles } from '@/lib/db/schema';
 import type { AuthProfile } from '@/lib/db/types';
 
 let mockPathname = '/gl/articulos';
-let mockHeaderLocale: string | null = 'gl';
 let mockAuthState: {
   user: { email?: string; user_metadata?: Record<string, unknown> } | null;
   profile: AuthProfile | null;
@@ -25,12 +24,6 @@ let mockAuthState: {
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
   usePathname: () => mockPathname,
-}));
-
-vi.mock('next/headers', () => ({
-  headers: async () => ({
-    get: (name: string) => (name === 'x-locale' ? mockHeaderLocale : null),
-  }),
 }));
 
 vi.mock('next/link', () => ({
@@ -76,7 +69,6 @@ describe('Layout components i18n and columnist canonicalization', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockPathname = '/gl/articulos';
-    mockHeaderLocale = 'gl';
     mockAuthState = {
       user: null,
       profile: null,
@@ -163,10 +155,9 @@ describe('Layout components i18n and columnist canonicalization', () => {
     );
   });
 
-  it('SiteFooter resolves locale from headers and falls back cleanly to i18n.defaultLocale', async () => {
-    mockHeaderLocale = 'es';
+  it('SiteFooter resolves locale from props and falls back cleanly to i18n.defaultLocale', async () => {
     mockPathname = '/es/articulos';
-    const esElement = await SiteFooter();
+    const esElement = await SiteFooter({ lang: 'es' });
     const { unmount } = render(esElement);
 
     expect(screen.getByText('PUBLICACIONES')).toBeInTheDocument();
@@ -175,9 +166,8 @@ describe('Layout components i18n and columnist canonicalization', () => {
     expect(screen.getByRole('link', { name: 'Contacto por Correo' })).toBeInTheDocument();
     unmount();
 
-    mockHeaderLocale = 'unknown-locale';
     mockPathname = '/gl/articulos';
-    const fallbackElement = await SiteFooter();
+    const fallbackElement = await SiteFooter({ lang: 'unknown-locale' });
     render(fallbackElement);
 
     expect(screen.getByText('PUBLICACIÓNS')).toBeInTheDocument();
