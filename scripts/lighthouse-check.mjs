@@ -35,13 +35,16 @@ execFileSync(
 );
 
 const r = JSON.parse(readFileSync(outPath, 'utf8'));
-const score = Math.round((r.categories.performance.score || 0) * 100);
+const rawScore = r.categories.performance.score || 0;
+const score = Math.round(rawScore * 100);
 const fcp = Math.round(r.audits['first-contentful-paint']?.numericValue || 0);
 const lcp = Math.round(r.audits['largest-contentful-paint']?.numericValue || 0);
 const tbt = Math.round(r.audits['total-blocking-time']?.numericValue || 0);
-const cls = Number((r.audits['cumulative-layout-shift']?.numericValue || 0).toFixed(4));
+const rawCls = r.audits['cumulative-layout-shift']?.numericValue || 0;
+const cls = Number(rawCls.toFixed(4));
 const si = Math.round(r.audits['speed-index']?.numericValue || 0);
-const totalKiB = Math.round((r.audits['total-byte-weight']?.numericValue || 0) / 1024);
+const rawTotalBytes = r.audits['total-byte-weight']?.numericValue || 0;
+const totalKiB = Math.round(rawTotalBytes / 1024);
 
 console.log(`\n=== Lighthouse Mobile: ${r.finalDisplayedUrl} ===`);
 console.log(
@@ -50,9 +53,9 @@ console.log(
 console.log(`Full JSON report: ${outPath}`);
 
 const failures = [];
-if (score < 85) failures.push(`Performance ${score} < 85`);
-if (cls > 0.1) failures.push(`CLS ${cls} > 0.1`);
-if (totalKiB > 1500) failures.push(`Payload ${totalKiB} KiB > 1500 KiB`);
+if (rawScore < 0.85) failures.push(`Performance ${score} < 85`);
+if (rawCls > 0.1) failures.push(`CLS ${cls} > 0.1`);
+if (rawTotalBytes > 1500 * 1024) failures.push(`Payload ${totalKiB} KiB > 1500 KiB`);
 
 if (failures.length > 0) {
   console.error('\nFAILED budgets:', failures.join(' | '));

@@ -25,7 +25,7 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ["src/components/layout/**/*.{ts,tsx}", "src/app/[lang]/layout.tsx"],
+    files: ["src/components/layout/**/*.{ts,tsx}", "src/app/\\[lang\\]/layout.tsx"],
     ignores: ["**/*.test.{ts,tsx}"],
     rules: {
       "no-restricted-imports": [

@@ -18,9 +18,17 @@ if (!fs.existsSync(prerenderManifestPath)) {
   const manifest = JSON.parse(fs.readFileSync(prerenderManifestPath, 'utf8'));
   const routes = manifest.routes || {};
   for (const localeRoute of ['/gl', '/es']) {
-    if (!routes[localeRoute]) {
+    const routeEntry = routes[localeRoute];
+    if (!routeEntry) {
       errors.push(
         `Route ${localeRoute} is missing from prerender-manifest.json. A root layout or homepage component likely called headers() or cookies(), breaking ISR.`
+      );
+    } else if (
+      typeof routeEntry.initialRevalidateSeconds !== 'number' ||
+      routeEntry.initialRevalidateSeconds <= 0
+    ) {
+      errors.push(
+        `Route ${localeRoute} has initialRevalidateSeconds=${String(routeEntry.initialRevalidateSeconds)} instead of a positive ISR revalidate interval.`
       );
     }
   }
