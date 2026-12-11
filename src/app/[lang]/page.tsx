@@ -15,7 +15,7 @@ import { getOpenGraphLocale, i18n, resolveLocale } from '@/i18n-config';
 import { SITE_FULL_NAME, SITE_URL } from '@/lib/constants';
 import { getAllTagsWithTranslations } from '@/lib/db';
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 interface PageProps {
   params: Promise<{ lang: string }>;

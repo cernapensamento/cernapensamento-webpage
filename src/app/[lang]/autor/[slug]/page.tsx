@@ -9,7 +9,7 @@ import AuthorProfileView from '@/components/features/AuthorProfileView';
 import { getUserBySlugOrId, getAuthorProfileBySlugOrId } from '@/lib/db';
 import { USER_ROLES } from '@/lib/db/schema';
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 interface PageProps {
   params: Promise<{ slug: string; lang: string }>;
