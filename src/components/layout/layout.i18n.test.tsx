@@ -98,7 +98,7 @@ describe('Layout components i18n and columnist canonicalization', () => {
     });
   });
 
-  it('PublicNavBar renders canonical COLUMNISTS (Denís Fernández) with founderBios and localized nav labels', async () => {
+  it('PublicNavBar renders full Cerna logo and canonical COLUMNISTS without sub-menu subtitles or arrows', async () => {
     const user = userEvent.setup();
     render(
       <ThemeProvider>
@@ -106,13 +106,18 @@ describe('Layout components i18n and columnist canonicalization', () => {
       </ThemeProvider>
     );
 
+    const logoImages = screen.getAllByAltText('Cerna');
+    expect(logoImages.some((img) => img.getAttribute('src') === '/images/logo/cernawhite.webp')).toBe(true);
+    expect(logoImages.some((img) => img.getAttribute('src') === '/images/logo/cernablack.webp')).toBe(true);
+
     const autoresToggle = screen.getByRole('button', { name: 'Autores' });
     await user.hover(autoresToggle);
 
     expect(screen.getByText('Denís Fernández')).toBeInTheDocument();
-    expect(screen.getByText('Análise institucional e cultural.')).toBeInTheDocument();
     expect(screen.getByText('Diego Araújo')).toBeInTheDocument();
-    expect(screen.getByText('Economía, teoría do valor e filosofía política.')).toBeInTheDocument();
+    expect(screen.queryByText('Análise institucional e cultural.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Economía, teoría do valor e filosofía política.')).not.toBeInTheDocument();
+    expect(screen.queryByText('→')).not.toBeInTheDocument();
   });
 
   it('PublicNavBar uses localized userMenuAria, profileAvatarAlt, accountLabel, defaultUser, and resolveRoleLabel', async () => {
