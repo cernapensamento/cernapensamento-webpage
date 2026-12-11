@@ -42,6 +42,37 @@ Do not create `docs/issues/`, `docs/reports/`, `docs/CODEMAPS/`, or standalone p
 3. **DAL & Egress:** Import schema identifiers from `@/lib/db/schema` (zero magic strings). Never select full `content` in listing, archive, author, sitemap, or dashboard queries.
 4. **Sanitization & Storage:** Render publication HTML in strict order (`stripIndex` → `renderMathInHtml` → `renderHeadingAnchors` → `sanitizeArticleHtml`) with editor nodes whitelisted in `ARTICLE_SANITIZER_CONFIG`. Upload via `uploadStorageImage()` (WebP) and clean up covers/inline images across all locale keys via `cleanupPublicationImages()`.
 
+### 4.3. Data Access Layer (DAL) & Supabase Guardrails
+* **Zero Magic Strings:**  
+  Never hardcode table names, column names, statuses, or roles in application code. Always import identifiers from `@/lib/db/schema`:
+  - Tables: `DB_TABLES.PUBLICATIONS`, `DB_TABLES.USERS`, `DB_TABLES.COMMENTS`, `DB_TABLES.TAGS`, `DB_TABLES.TAG_TRANSLATIONS`, `DB_TABLES.PUBLICATION_TAGS`.
+  - Columns: `PUBLICATION_COLS`, `USER_COLS`, `COMMENT_COLS`, `TAG_COLS`, `PUBLICATION_TAG_COLS`.
+  - Enums: `USER_ROLES`, `PUBLICATION_STATUSES`, `PUBLICATION_TYPES`, `EDITOR_ACTIONS`, `GUEST_PUBLICATION_LIMITS`.
+* **Standard Schema Tables:**
+  - `publications` (formerly `articulos`): id, slug, title, subtitle, content, cover_image_url, status, type, original_language, is_pinned, show_index, published_at, newsletter_sent_at, author_id, created_at, updated_at.
+  - `users` (formerly `perfiles`): id, full_name, slug, bio, avatar_url, newsletter_subscribed, role.
+  - `comments` (formerly `comentarios`): id, publication_id, author_id, content, updated_at.
+  - `tags` & `tag_translations`: taxonomy tables with localized names connected to publications via `publication_tags`.
+  - `newsletter_dispatches`: database-internal retry bookkeeping table used by PostgreSQL triggers (`trigger_publication_published_newsletter`), `pg_net`, and `pg_cron` (`reconcile_newsletter_dispatches()`).
+* **Editorial Roles & Permissions:**
+  - Roles: `reader`, `guest`, `member`, `founder`, `admin`.
+  - Direct Publishing: Only `founder` and `admin` can directly publish (`status = 'published'`).
+  - Editorial Review: Submissions from `member` and `guest` enter review (`status = 'in_review'`).
+  - Approval Authority: `founder` and `admin` have rights to review, approve, or reject submissions in review.
+  - Readers: `reader` is read-only and redirected away from writer desk tools to `/escritorio/perfil`.
+* **Never Query Heavy Content on Listings (Egress Bandwidth Guardrail):**  
+  On the homepage (`page.tsx`), archive (`articulos/page.tsx`), news, author profiles, and dashboard lists, **never select full article content** (`content`). Select only the metadata needed for cards (`id, slug, title, subtitle, cover_image_url, type, created_at, users(full_name)`).
+* **Decouple Auth from Public Reader SSR:**  
+  Public article pages (`/articulo/[slug]`) must not call `getAuthenticatedUser()` / `cookies()` during initial server render. Doing so disables static caching/ISR and triggers dynamic SSR on every bot/crawler hit. Keep reader rendering cached (ISR `revalidate = 3600` or on-demand revalidation) and handle user-specific review actions on the client.
+* **Storage Bucket Rules:**  
+  * Use the primary public bucket: `media` (with `imagenes-articulos` recognized for legacy assets).
+  * Standard canonical paths (via `@/lib/storage`):
+    * Profile avatars: `profiles/{userId}/avatar-{timestamp}-{slug}.webp` (max 512x512)
+    * Article covers: `publications/covers/{userId}/cover-{timestamp}-{slug}.webp` (max 1600x1200)
+    * In-article images: `publications/inline/{userId}/{name}-{timestamp}-{slug}.webp` (max 1400x1400)
+    * Legacy compatibility: `avatares/`, `portadas/`, and `contenido/` remain recognized for deletion/cleanup.
+  * Client-side WebP compression and dimension limits must always be enforced via `uploadStorageImage()` before uploading to avoid exhausting bandwidth egress quotas.
+  * Orphan prevention: Article covers and inline images must be purged via `cleanupPublicationImages()` when a publication is deleted.
 Full review standards are in `CODING_STANDARDS.md`.
 
 ## Git Lifecycle & Verification Protocol

@@ -6,7 +6,7 @@ import { getDictionary } from '@/dictionaries';
 import { resolveLocale } from '@/i18n-config';
 import { SITE_NAME } from '@/lib/constants';
 
-export const revalidate = 60;
+export const revalidate = 86400;
 
 interface Props {
   params: Promise<{ lang: string }>;

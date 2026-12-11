@@ -7,6 +7,8 @@ import { SITE_NAME } from '@/lib/constants';
 import { EstatutosCard } from '@/components/estatutos/EstatutosCard';
 import RevealOnScroll from '@/components/ui/RevealOnScroll';
 
+export const revalidate = 86400;
+
 interface Props {
   params: Promise<{ lang: string }>;
 }

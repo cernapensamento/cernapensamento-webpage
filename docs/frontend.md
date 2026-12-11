@@ -100,5 +100,5 @@ Components are partitioned strictly by domain responsibility:
 
 ## 6. Performance & Caching Guardrails
 
-- **Public Reader Decoupling (`articulo/[slug]/page.tsx`):** Does **not** call `cookies()` or `getAuthenticatedUser()` on the server, preserving full Next.js ISR caching (`export const revalidate = 60`). Editorial moderation actions render strictly on the client via `ReviewActionBar`.
+- **Public Reader Decoupling (`articulo/[slug]/page.tsx`):** Does **not** call `cookies()` or `getAuthenticatedUser()` on the server, preserving full Next.js ISR caching (`export const revalidate = 3600`). Editorial moderation actions render strictly on the client via `ReviewActionBar`.
 - **Listing Projection Hygiene:** Homepage, archive, news, and author directory queries omit the heavy `content` JSONB column, transferring only card metadata (`id, slug, title, subtitle, cover_image_url, type, is_pinned, published_at, created_at, users(...)`) to stay well within egress budgets.
