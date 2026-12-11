@@ -1,30 +1,57 @@
 // This file configures the initialization of Sentry on the client.
-// The added config here will be used whenever a users loads a page in their browser.
+// Dynamically imports @sentry/nextjs on first user interaction or runtime error
+// so Sentry + Replay never inflate the critical-path JS bundle or block mobile TBT.
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/
 
-import * as Sentry from "@sentry/nextjs";
+let sentryModule: typeof import("@sentry/nextjs") | null = null;
+let initPromise: Promise<typeof import("@sentry/nextjs")> | null = null;
 
-Sentry.init({
-  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+function initSentryClient(): Promise<typeof import("@sentry/nextjs")> {
+  if (initPromise) return initPromise;
+  initPromise = import("@sentry/nextjs").then((Sentry) => {
+    sentryModule = Sentry;
+    Sentry.init({
+      dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+      tracesSampleRate: 0.1,
+      enableLogs: true,
+      replaysSessionSampleRate: 0.0,
+      replaysOnErrorSampleRate: 1.0,
+      dataCollection: {},
+    });
 
-  // Add optional integrations for additional features
-  integrations: [Sentry.replayIntegration()],
+    void Sentry.lazyLoadIntegration("replayIntegration")
+      .then((replayIntegration) => {
+        Sentry.addIntegration(replayIntegration());
+      })
+      .catch(() => {
+        // Non-critical: ignore if Replay fails to load on restricted networks
+      });
 
-  // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
-  tracesSampleRate: 0.1,
-  // Enable logs to be sent to Sentry
-  enableLogs: true,
+    return Sentry;
+  });
+  return initPromise;
+}
 
-  // Define how likely Replay events are sampled.
-  // This sets the sample rate to be 10%. You may want this to be 100% while
-  // in development and sample at a lower rate in production
-  replaysSessionSampleRate: 0.0, // Disabled for healthy sessions to save free tier quota
+if (typeof window !== "undefined") {
+  const triggerInit = () => {
+    window.removeEventListener("pointerdown", triggerInit);
+    window.removeEventListener("keydown", triggerInit);
+    window.removeEventListener("error", triggerInit);
+    window.removeEventListener("unhandledrejection", triggerInit);
+    void initSentryClient();
+  };
 
-  // Define how likely Replay events are sampled when an error occurs.
-  replaysOnErrorSampleRate: 1.0,
+  window.addEventListener("pointerdown", triggerInit, { once: true, passive: true });
+  window.addEventListener("keydown", triggerInit, { once: true, passive: true });
+  window.addEventListener("error", triggerInit, { once: true });
+  window.addEventListener("unhandledrejection", triggerInit, { once: true });
+}
 
-  // Preserve the SDK defaults for user and request context collection.
-  dataCollection: {},
-});
-
-export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
+export function onRouterTransitionStart(
+  url: string,
+  navigationType: "push" | "replace" | "traverse"
+) {
+  if (sentryModule) {
+    sentryModule.captureRouterTransitionStart(url, navigationType);
+  }
+}
