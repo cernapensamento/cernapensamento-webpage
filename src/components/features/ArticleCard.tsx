@@ -97,17 +97,6 @@ function CardTagBadges({
   );
 }
 
-function ForwardArrow() {
-  return (
-    <span
-      className="material-symbols-outlined text-base transition-transform duration-300 group-hover:translate-x-1"
-      aria-hidden="true"
-    >
-      arrow_forward
-    </span>
-  );
-}
-
 export default function ArticleCard({
   articulo,
   lang,
@@ -149,12 +138,6 @@ export default function ArticleCard({
     articlesDict?.by ||
     (dict as Record<string, string> | undefined)?.by ||
     fallbackDict.articles.by;
-  const readLabel =
-    mosaicDict?.readArticle ||
-    articlesDict?.readArticle ||
-    dict?.readArticle ||
-    fallbackDict.articles.readArticle;
-  const readShortLabel = articlesDict?.readShort || fallbackDict.articles.readShort;
 
   const rawDate = resolvePublicationDate(articulo);
   const coverUrl = resolvePublicationCover(articulo);
@@ -177,19 +160,17 @@ export default function ArticleCard({
         </span>
 
         <div className="relative z-10">
-          {/* Category & Date Header */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 mb-4">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <CardTagBadges labels={displayLabels} />
-              <AlternateLocaleBadge label={alternateLocaleBadge} />
+          {/* Date Header */}
+          {rawDate && (
+            <div className="flex items-center justify-end mb-4">
+              <FormattedDate
+                date={rawDate}
+                lang={lang}
+                format="short"
+                className="text-xs font-sans text-charcoal/50"
+              />
             </div>
-            <FormattedDate
-              date={rawDate}
-              lang={lang}
-              format="short"
-              className="text-xs font-sans text-charcoal/50"
-            />
-          </div>
+          )}
 
           {/* Headline */}
           <Link href={href} className="block">
@@ -200,25 +181,28 @@ export default function ArticleCard({
 
           {/* Excerpt */}
           {excerpt && (
-            <p className="font-sans text-base text-charcoal/75 leading-relaxed line-clamp-4 mb-6">
+            <p className="font-sans text-base text-charcoal/75 leading-relaxed line-clamp-4 mb-5">
               {excerpt}
             </p>
+          )}
+
+          {/* Tags & Locale Badge below subtitle */}
+          {(displayLabels.length > 0 || alternateLocaleBadge) && (
+            <div className="flex flex-wrap items-center gap-1.5 mb-6">
+              <CardTagBadges labels={displayLabels} />
+              <AlternateLocaleBadge label={alternateLocaleBadge} />
+            </div>
           )}
         </div>
 
         {/* Author Footer */}
-        <div className="pt-6 border-t border-lines flex items-center justify-between relative z-10 mt-auto">
+        <div className="pt-6 border-t border-lines flex items-center relative z-10 mt-auto">
           <div className="flex items-center gap-3">
             <AuthorAvatar avatar={authorAvatar} name={authorName} />
             <span className="text-xs font-bold text-charcoal uppercase tracking-wider">
               {authorName}
             </span>
           </div>
-
-          <Link href={href} className="text-xs font-bold uppercase tracking-widest text-charcoal/60 group-hover:text-gold transition-all flex items-center gap-1.5">
-            <span>{readShortLabel}</span>
-            <ForwardArrow />
-          </Link>
         </div>
       </article>
     );
@@ -267,23 +251,18 @@ export default function ArticleCard({
             {(displayLabels.length > 0 || alternateLocaleBadge) && (
               <div className="mb-8 flex flex-wrap items-center gap-2">
                 <CardTagBadges labels={displayLabels} size="md" hoverBorder />
-                <AlternateLocaleBadge label={alternateLocaleBadge} />
+                <AlternateLocaleBadge label={alternateLocaleBadge} size="md" />
               </div>
             )}
           </div>
 
-          <div className="pt-6 border-t border-lines dark:border-white/10 flex items-center justify-between relative z-10 mt-6">
+          <div className="pt-6 border-t border-lines dark:border-white/10 flex items-center relative z-10 mt-6">
             <div className="flex items-center gap-3.5">
               <AuthorAvatar avatar={authorAvatar} name={authorName} size="md" />
               <span className="text-xs font-bold text-charcoal dark:text-white uppercase tracking-wider">
                 {byLabel} {authorName}
               </span>
             </div>
-
-            <Link href={href} className="text-xs font-bold uppercase tracking-widest text-charcoal/80 dark:text-white/80 group-hover:text-gold transition-all flex items-center gap-1.5">
-              <span>{readLabel}</span>
-              <ForwardArrow />
-            </Link>
           </div>
         </article>
       );
@@ -334,23 +313,18 @@ export default function ArticleCard({
             {(displayLabels.length > 0 || alternateLocaleBadge) && (
               <div className="mb-6 flex flex-wrap items-center gap-2">
                 <CardTagBadges labels={displayLabels} size="md" hoverBorder />
-                <AlternateLocaleBadge label={alternateLocaleBadge} />
+                <AlternateLocaleBadge label={alternateLocaleBadge} size="md" />
               </div>
             )}
           </div>
 
-          <div className="pt-5 border-t border-lines dark:border-white/10 flex items-center justify-between">
+          <div className="pt-5 border-t border-lines dark:border-white/10 flex items-center">
             <div className="flex items-center gap-3">
               <AuthorAvatar avatar={authorAvatar} name={authorName} />
               <span className="text-xs font-bold text-charcoal dark:text-white uppercase tracking-wider">
                 {byLabel} {authorName}
               </span>
             </div>
-
-            <Link href={href} className="text-xs font-bold uppercase tracking-widest text-charcoal/70 dark:text-white/75 group-hover:text-gold transition-all flex items-center gap-1.5">
-              <span>{readLabel}</span>
-              <ForwardArrow />
-            </Link>
           </div>
         </div>
       </article>
@@ -378,22 +352,17 @@ export default function ArticleCard({
             </Link>
           )}
 
-          {/* Header metadata */}
-          <div className="flex flex-wrap items-center gap-2.5 mb-3">
-            <CardTagBadges labels={displayLabels} />
-            <AlternateLocaleBadge label={alternateLocaleBadge} />
-            {rawDate && (
-              <>
-                <span className="text-charcoal/30 select-none">•</span>
-                <FormattedDate
-                  date={rawDate}
-                  lang={lang}
-                  format="short"
-                  className="text-xs font-sans text-charcoal/50"
-                />
-              </>
-            )}
-          </div>
+          {/* Date Header */}
+          {rawDate && (
+            <div className="flex items-center gap-2 mb-3">
+              <FormattedDate
+                date={rawDate}
+                lang={lang}
+                format="short"
+                className="text-xs font-sans text-charcoal/50"
+              />
+            </div>
+          )}
 
           {/* Headline */}
           <Link href={href} className="block">
@@ -404,25 +373,28 @@ export default function ArticleCard({
 
           {/* Excerpt */}
           {excerpt && (
-            <p className="font-sans text-base text-charcoal/75 leading-relaxed line-clamp-3 mb-6">
+            <p className="font-sans text-base text-charcoal/75 leading-relaxed line-clamp-3 mb-4">
               {excerpt}
             </p>
+          )}
+
+          {/* Tags & Locale Badge below subtitle */}
+          {(displayLabels.length > 0 || alternateLocaleBadge) && (
+            <div className="flex flex-wrap items-center gap-1.5 mb-6">
+              <CardTagBadges labels={displayLabels} />
+              <AlternateLocaleBadge label={alternateLocaleBadge} />
+            </div>
           )}
         </div>
 
         {/* Footer */}
-        <div className="pt-5 border-t border-lines flex flex-wrap items-center justify-between gap-3 mt-auto">
+        <div className="pt-5 border-t border-lines flex flex-wrap items-center gap-3 mt-auto">
           <div className="flex items-center gap-3">
             <AuthorAvatar avatar={authorAvatar} name={authorName} />
             <span className="text-xs font-bold text-charcoal uppercase tracking-wider">
               {byLabel} {authorName}
             </span>
           </div>
-
-          <Link href={href} className="text-xs font-bold uppercase tracking-widest text-charcoal/70 group-hover:text-gold transition-all flex items-center gap-1.5 shrink-0">
-            <span>{readLabel}</span>
-            <ForwardArrow />
-          </Link>
         </div>
       </article>
     );
@@ -446,17 +418,17 @@ export default function ArticleCard({
           </Link>
         )}
         <div className="flex flex-col flex-1 min-w-0">
+          <Link href={href}>
+            <h4 className="font-serif text-base sm:text-lg text-charcoal group-hover:text-gold transition-colors duration-200 line-clamp-2 leading-snug mb-1">
+              {titulo}
+            </h4>
+          </Link>
           <div className="flex flex-wrap items-center gap-2 mb-1">
             <span className="text-[10px] font-bold text-gold uppercase tracking-[0.18em]">
               {typeLabel}
             </span>
             <AlternateLocaleBadge label={alternateLocaleBadge} />
           </div>
-          <Link href={href}>
-            <h4 className="font-serif text-base sm:text-lg text-charcoal group-hover:text-gold transition-colors duration-200 line-clamp-2 leading-snug mb-1">
-              {titulo}
-            </h4>
-          </Link>
           <div className="flex items-center gap-2 text-xs text-charcoal/50 mt-auto">
             <span>{authorName}</span>
             {rawDate && (
@@ -494,19 +466,17 @@ export default function ArticleCard({
         )}
       </Link>
 
-      {/* Meta Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <CardTagBadges labels={displayLabels} />
-          <AlternateLocaleBadge label={alternateLocaleBadge} />
+      {/* Date Header */}
+      {rawDate && (
+        <div className="flex items-center justify-end mb-2">
+          <FormattedDate
+            date={rawDate}
+            lang={lang}
+            format="short"
+            className="text-xs font-sans text-charcoal/50"
+          />
         </div>
-        <FormattedDate
-          date={rawDate}
-          lang={lang}
-          format="short"
-          className="text-xs font-sans text-charcoal/50"
-        />
-      </div>
+      )}
 
       {/* Title */}
       <Link href={href} className="block mb-2">
@@ -517,18 +487,23 @@ export default function ArticleCard({
 
       {/* Excerpt */}
       {excerpt && (
-        <p className="font-sans text-sm sm:text-base text-charcoal/70 line-clamp-3 mb-4 leading-relaxed">
+        <p className="font-sans text-sm sm:text-base text-charcoal/70 line-clamp-3 mb-3 leading-relaxed">
           {excerpt}
         </p>
       )}
 
+      {/* Tags & Locale Badge below subtitle */}
+      {(displayLabels.length > 0 || alternateLocaleBadge) && (
+        <div className="flex flex-wrap items-center gap-1.5 mb-4">
+          <CardTagBadges labels={displayLabels} />
+          <AlternateLocaleBadge label={alternateLocaleBadge} />
+        </div>
+      )}
+
       {/* Author Footer */}
-      <div className="mt-auto pt-3 border-t border-lines/70 flex items-center justify-between">
+      <div className="mt-auto pt-3 border-t border-lines/70 flex items-center">
         <span className="text-xs font-bold text-charcoal uppercase tracking-wider">
           {authorName}
-        </span>
-        <span aria-hidden="true" className="text-xs text-charcoal/40 group-hover:text-gold transition-all">
-          <ForwardArrow />
         </span>
       </div>
     </article>

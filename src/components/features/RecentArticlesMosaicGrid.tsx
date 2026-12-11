@@ -70,7 +70,6 @@ function RecentArticleCard({
   const hasCover = Boolean(coverUrl);
   const { name: authorName } = resolvePublicationAuthor(item, '');
   const byLabel = dict?.mosaic?.by || dict?.articles?.by || fallbackDict.mosaic.by;
-  const readLabel = dict?.mosaic?.readArticle || dict?.articles?.readArticle || dict?.readArticle || fallbackDict.mosaic.readArticle;
   const href = resolvePublicationHref(item, lang);
 
   if (variant === 'large') {
@@ -98,31 +97,18 @@ function RecentArticleCard({
         )}
 
         <div className="relative z-10 flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {labels.map((lbl) => (
-                <span
-                  key={lbl}
-                  className={`font-mono text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.18em] px-2.5 py-1 border ${
-                    hasCover
-                      ? 'bg-parchment/90 dark:bg-black/60 backdrop-blur-sm border-lines dark:border-white/20 text-charcoal/80 dark:text-[#c4c1ba]'
-                      : 'bg-surface dark:bg-white/[0.04] border-lines dark:border-white/15 text-charcoal/80 dark:text-[#c4c1ba]'
-                  }`}
-                >
-                  {lbl}
-                </span>
-              ))}
-              <AlternateLocaleBadge label={alternateLocaleBadge} />
+          {rawDate && (
+            <div className="flex items-center justify-end">
+              <FormattedDate
+                date={rawDate}
+                lang={lang}
+                format="short"
+                className={`font-mono text-[11px] uppercase tracking-wider ${
+                  hasCover ? 'text-charcoal/70 dark:text-white/80' : 'text-charcoal/60'
+                }`}
+              />
             </div>
-            <FormattedDate
-              date={rawDate}
-              lang={lang}
-              format="short"
-              className={`font-mono text-[11px] uppercase tracking-wider ${
-                hasCover ? 'text-charcoal/70 dark:text-white/80' : 'text-charcoal/60'
-              }`}
-            />
-          </div>
+          )}
 
           <h3
             className={`font-serif text-2xl sm:text-3xl md:text-4xl font-bold leading-tight group-hover:text-gold transition-colors duration-300 line-clamp-3 ${
@@ -142,22 +128,31 @@ function RecentArticleCard({
             </p>
           )}
 
+          {(labels.length > 0 || alternateLocaleBadge) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {labels.map((lbl) => (
+                <span
+                  key={lbl}
+                  className={`font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.18em] px-2.5 py-1 border ${
+                    hasCover
+                      ? 'bg-parchment/90 dark:bg-black/60 backdrop-blur-sm border-lines dark:border-white/20 text-charcoal/80 dark:text-[#c4c1ba]'
+                      : 'bg-surface dark:bg-white/[0.04] border-lines dark:border-white/15 text-charcoal/80 dark:text-[#c4c1ba]'
+                  }`}
+                >
+                  {lbl}
+                </span>
+              ))}
+              <AlternateLocaleBadge label={alternateLocaleBadge} />
+            </div>
+          )}
+
           <div
-            className={`mt-2 pt-3 border-t flex items-center justify-between ${
+            className={`mt-2 pt-3 border-t flex items-center ${
               hasCover ? 'border-lines dark:border-white/20' : 'border-lines'
             }`}
           >
             <span className={`font-sans text-xs ${hasCover ? 'text-charcoal/70 dark:text-white/75' : 'text-charcoal/60'}`}>
               {authorName ? `${byLabel} ${authorName}` : ''}
-            </span>
-            <span className="inline-flex items-center gap-1.5 font-sans text-xs font-bold uppercase tracking-[0.16em] text-gold">
-              <span>{readLabel}</span>
-              <span
-                className="material-symbols-outlined text-base transition-transform duration-300 group-hover:translate-x-1"
-                aria-hidden="true"
-              >
-                arrow_forward
-              </span>
             </span>
           </div>
         </div>
@@ -186,25 +181,16 @@ function RecentArticleCard({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {labels.map((lbl) => (
-                <span
-                  key={lbl}
-                  className="font-mono text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.18em] text-charcoal/80 dark:text-[#c4c1ba] bg-surface dark:bg-white/[0.04] border border-lines dark:border-white/15 px-2.5 py-1"
-                >
-                  {lbl}
-                </span>
-              ))}
-              <AlternateLocaleBadge label={alternateLocaleBadge} />
+          {rawDate && (
+            <div className="flex items-center justify-end">
+              <FormattedDate
+                date={rawDate}
+                lang={lang}
+                format="short"
+                className="font-mono text-[10px] uppercase tracking-wider text-charcoal/60"
+              />
             </div>
-            <FormattedDate
-              date={rawDate}
-              lang={lang}
-              format="short"
-              className="font-mono text-[10px] uppercase tracking-wider text-charcoal/60"
-            />
-          </div>
+          )}
 
           <h3 className="font-serif text-xl sm:text-2xl font-bold leading-snug text-charcoal group-hover:text-gold transition-colors duration-300 line-clamp-3">
             {title}
@@ -215,17 +201,25 @@ function RecentArticleCard({
               {subtitle}
             </p>
           )}
+
+          {(labels.length > 0 || alternateLocaleBadge) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {labels.map((lbl) => (
+                <span
+                  key={lbl}
+                  className="font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.18em] text-charcoal/80 dark:text-[#c4c1ba] bg-surface dark:bg-white/[0.04] border border-lines dark:border-white/15 px-2.5 py-1"
+                >
+                  {lbl}
+                </span>
+              ))}
+              <AlternateLocaleBadge label={alternateLocaleBadge} />
+            </div>
+          )}
         </div>
 
-        <div className="pt-4 mt-4 border-t border-lines flex items-center justify-between">
+        <div className="pt-4 mt-4 border-t border-lines flex items-center">
           <span className="font-sans text-[11px] truncate text-charcoal/60">
             {authorName}
-          </span>
-          <span
-            className="material-symbols-outlined text-base text-gold transition-transform duration-300 group-hover:translate-x-1"
-            aria-hidden="true"
-          >
-            arrow_forward
           </span>
         </div>
       </Link>
@@ -259,32 +253,18 @@ function RecentArticleCard({
 
         <div className="relative z-10 flex flex-col justify-between h-full">
           <div>
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              {showLabels ? (
-                <div className="flex flex-wrap items-center gap-1">
-                  {labels.map((lbl) => (
-                    <span
-                      key={lbl}
-                      className={`font-mono text-[8px] sm:text-[9px] font-bold uppercase tracking-[0.18em] px-2 py-0.5 border ${
-                        hasCover
-                          ? 'bg-parchment/90 dark:bg-black/60 backdrop-blur-sm border-lines dark:border-white/20 text-charcoal/90 dark:text-[#e0deda]'
-                          : 'bg-surface dark:bg-white/[0.04] border-lines dark:border-white/15 text-charcoal/80 dark:text-[#c4c1ba]'
-                      }`}
-                    >
-                      {lbl}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-              <FormattedDate
-                date={rawDate}
-                lang={lang}
-                format="short"
-                className={`font-mono text-[10px] uppercase tracking-wider ${
-                  hasCover ? 'text-charcoal/70 dark:text-white/80' : 'text-charcoal/60'
-                } ${!showLabels ? 'ml-auto' : ''}`}
-              />
-            </div>
+            {rawDate && (
+              <div className="flex items-center justify-end">
+                <FormattedDate
+                  date={rawDate}
+                  lang={lang}
+                  format="short"
+                  className={`font-mono text-[10px] uppercase tracking-wider ${
+                    hasCover ? 'text-charcoal/70 dark:text-white/80' : 'text-charcoal/60'
+                  }`}
+                />
+              </div>
+            )}
 
             <h3
               className={`font-serif text-base sm:text-lg font-bold leading-snug group-hover:text-gold transition-colors duration-300 line-clamp-2 mt-2 ${
@@ -293,21 +273,32 @@ function RecentArticleCard({
             >
               {title}
             </h3>
+
+            {showLabels && labels.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1 mt-2">
+                {labels.map((lbl) => (
+                  <span
+                    key={lbl}
+                    className={`font-mono text-[8px] sm:text-[9px] font-bold uppercase tracking-[0.18em] px-2 py-0.5 border ${
+                      hasCover
+                        ? 'bg-parchment/90 dark:bg-black/60 backdrop-blur-sm border-lines dark:border-white/20 text-charcoal/90 dark:text-[#e0deda]'
+                        : 'bg-surface dark:bg-white/[0.04] border-lines dark:border-white/15 text-charcoal/80 dark:text-[#c4c1ba]'
+                    }`}
+                  >
+                    {lbl}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           <div
-            className={`pt-2 flex items-center justify-between text-[11px] border-t mt-3 ${
+            className={`pt-2 flex items-center text-[11px] border-t mt-3 ${
               hasCover ? 'border-lines dark:border-white/20' : 'border-lines'
             }`}
           >
             <span className={`font-sans truncate ${hasCover ? 'text-charcoal/70 dark:text-white/75' : 'text-charcoal/60'}`}>
               {authorName}
-            </span>
-            <span
-              className="material-symbols-outlined text-base text-gold transition-transform duration-300 group-hover:translate-x-1"
-              aria-hidden="true"
-            >
-              arrow_forward
             </span>
           </div>
         </div>
@@ -326,7 +317,22 @@ function RecentArticleCard({
       <div className="flex gap-4 items-stretch h-full">
         <div className="flex-1 flex flex-col justify-between">
           <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
+            {rawDate && (
+              <div className="flex items-center justify-end">
+                <FormattedDate
+                  date={rawDate}
+                  lang={lang}
+                  format="short"
+                  className="font-mono text-[10px] uppercase tracking-wider text-charcoal/60"
+                />
+              </div>
+            )}
+
+            <h3 className="font-serif text-base sm:text-lg font-bold leading-snug text-charcoal group-hover:text-gold transition-colors duration-300 line-clamp-2">
+              {title}
+            </h3>
+
+            {labels.length > 0 && (
               <div className="flex flex-wrap items-center gap-1">
                 {labels.map((lbl) => (
                   <span
@@ -337,28 +343,12 @@ function RecentArticleCard({
                   </span>
                 ))}
               </div>
-              <FormattedDate
-                date={rawDate}
-                lang={lang}
-                format="short"
-                className="font-mono text-[10px] uppercase tracking-wider text-charcoal/60"
-              />
-            </div>
-
-            <h3 className="font-serif text-base sm:text-lg font-bold leading-snug text-charcoal group-hover:text-gold transition-colors duration-300 line-clamp-2">
-              {title}
-            </h3>
+            )}
           </div>
 
-          <div className="pt-2 flex items-center justify-between text-[11px]">
+          <div className="pt-2 flex items-center text-[11px]">
             <span className="font-sans truncate text-charcoal/60">
               {authorName}
-            </span>
-            <span
-              className="material-symbols-outlined text-base text-gold transition-transform duration-300 group-hover:translate-x-1"
-              aria-hidden="true"
-            >
-              arrow_forward
             </span>
           </div>
         </div>

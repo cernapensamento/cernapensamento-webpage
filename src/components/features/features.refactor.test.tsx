@@ -221,7 +221,8 @@ describe('ArticleCard & mosaic grids i18n and localization', () => {
       <ArticleCard articulo={sampleArticle} lang="es" variant="lead" />
     );
     expect(screen.getByText('Teoría monetaria ES')).toBeInTheDocument();
-    expect(screen.getByText(esDict.articles.readArticle)).toBeInTheDocument();
+    expect(screen.queryByText(esDict.articles.readArticle)).not.toBeInTheDocument();
+    expect(screen.queryByText('arrow_forward')).not.toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Teoría monetaria ES/i })[0]).toHaveAttribute(
       'href',
       '/es/articulo/teoria-monetaria'
@@ -255,9 +256,12 @@ describe('ArticleCard & mosaic grids i18n and localization', () => {
     );
   });
 
-  it('renders RecentArticlesMosaicGrid items without hardcoded strings or binary lang checks', () => {
+  it('renders RecentArticlesMosaicGrid items without hardcoded strings, read CTAs, or arrows', () => {
+    const esDict = getDictionaryClient('es');
     render(<RecentArticlesMosaicGrid articulos={[sampleArticle]} lang="es" />);
     expect(screen.getByText('Teoría monetaria ES')).toBeInTheDocument();
+    expect(screen.queryByText(esDict.mosaic.readArticle)).not.toBeInTheDocument();
+    expect(screen.queryByText('arrow_forward')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Teoría monetaria ES/i })).toHaveAttribute(
       'href',
       '/es/articulo/teoria-monetaria'
