@@ -11,8 +11,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "postbuild": "node scripts/verify-sharp-trace.mjs",
+    "postbuild": "node scripts/verify-sharp-trace.mjs && node scripts/verify-perf-budgets.mjs",
     "verify:sharp-trace": "node scripts/verify-sharp-trace.mjs",
+    "verify:perf-budgets": "node scripts/verify-perf-budgets.mjs",
+    "perf:lighthouse": "node scripts/lighthouse-check.mjs",
     "start": "next start",
     "lint": "eslint --max-warnings=0",
     "typecheck": "tsc --noEmit",
