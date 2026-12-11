@@ -70,6 +70,9 @@ jobs:
     name: Supabase Migrations, pgTAP & RLS Tests
     runs-on: ubuntu-latest
     steps:
+      - name: Reserve Supabase local ports from ephemeral range
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
