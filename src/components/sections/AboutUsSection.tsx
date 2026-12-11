@@ -99,15 +99,15 @@ export default function AboutUsSection({ lang, dict }: AboutUsSectionProps) {
                         src="/images/logo/screen.webp"
                         alt="C"
                         fill
+                        sizes="(max-width: 640px) 80px, 112px"
                         className="object-contain block dark:hidden drop-shadow-sm"
-                        unoptimized
                       />
                       <Image
                         src="/images/logo/screen_black.webp"
                         alt="C"
                         fill
+                        sizes="(max-width: 640px) 80px, 112px"
                         className="object-contain hidden dark:block drop-shadow-sm"
-                        unoptimized
                       />
                     </span>
                     <span className="font-serif font-bold tracking-wider text-charcoal text-xl sm:text-2xl">ERNA</span>

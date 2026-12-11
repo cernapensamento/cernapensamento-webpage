@@ -217,20 +217,18 @@ export default function PublicNavBar() {
             <Image
               src="/images/logo/cernawhite.webp"
               alt={SITE_NAME}
-              width={430}
-              height={159}
-              className="h-7 sm:h-9 md:h-10 w-auto object-contain block dark:hidden"
-              priority
-              unoptimized
+              width={48}
+              height={48}
+              sizes="44px"
+              className="h-9 w-9 md:h-11 md:w-11 object-contain block dark:hidden"
             />
             <Image
               src="/images/logo/cernablack.webp"
               alt={SITE_NAME}
-              width={429}
-              height={157}
-              className="h-7 sm:h-9 md:h-10 w-auto object-contain hidden dark:block"
-              priority
-              unoptimized
+              width={48}
+              height={48}
+              sizes="44px"
+              className="h-9 w-9 md:h-11 md:w-11 object-contain hidden dark:block"
             />
           </Link>
         </div>
