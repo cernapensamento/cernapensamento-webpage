@@ -2,15 +2,16 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { SITE_NAME } from '@/lib/constants';
 import { PUBLICATION_TYPES } from '@/lib/db/schema';
-import { headers } from 'next/headers';
 import { getDictionary } from '@/dictionaries';
 import { i18n, isSupportedLocale, type Locale } from '@/i18n-config';
 import FooterVisibilityWrapper from './FooterVisibilityWrapper';
 import SocialLinks from '@/components/ui/SocialLinks';
 
-export default async function SiteFooter() {
-  const headersList = await headers();
-  const rawLocale = headersList.get('x-locale');
+interface SiteFooterProps {
+  lang?: string;
+}
+
+export default async function SiteFooter({ lang: rawLocale }: SiteFooterProps = {}) {
   const lang: Locale = isSupportedLocale(rawLocale) ? rawLocale : i18n.defaultLocale;
   const dict = await getDictionary(lang);
   const currentYear = new Date().getFullYear();

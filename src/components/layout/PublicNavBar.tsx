@@ -231,18 +231,16 @@ export default function PublicNavBar() {
               alt={SITE_NAME}
               width={48}
               height={48}
+              sizes="44px"
               className="h-9 w-9 md:h-11 md:w-11 object-contain block dark:hidden"
-              priority
-              unoptimized
             />
             <Image
               src="/images/logo/screen_black.webp"
               alt={SITE_NAME}
               width={48}
               height={48}
+              sizes="44px"
               className="h-9 w-9 md:h-11 md:w-11 object-contain hidden dark:block"
-              priority
-              unoptimized
             />
           </Link>
         </div>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import * as Sentry from '@sentry/nextjs';
+import { initSentryClient } from '@/instrumentation-client';
 import { LiteraryError } from '@/components/errors/LiteraryError';
 import { ERROR_CODES } from '@/lib/constants';
 
@@ -13,7 +13,13 @@ export default function Error({
   reset: () => void;
 }) {
   useEffect(() => {
-    Sentry.captureException(error);
+    void initSentryClient()
+      .then((Sentry) => {
+        Sentry?.captureException(error);
+      })
+      .catch(() => {
+        // Non-critical: console.error below still records the failure
+      });
     console.error(error);
   }, [error]);
 

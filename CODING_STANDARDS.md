@@ -43,3 +43,9 @@ Review-time standards enforced by `/code-review` (Standards axis) alongside dete
 
 - **Extract shared UI primitives:** When identical badge, pill, button, or card-decoration markup is needed in 2+ views, extract a shared component under `src/components/ui/` instead of duplicating inline spans.
 - **Semantic Tailwind v4 tokens:** Use `bg-parchment`, `bg-surface`, `text-charcoal`, `text-charcoal/60`, `text-gold`, `border-lines`, `font-serif`, and `font-sans` so light and dark modes stay consistent.
+
+## Performance & Media Hygiene
+
+- **Paint above-the-fold hero content on SSR:** Render hero headlines, primary CTAs, and LCP media visible in initial HTML; reserve `RevealOnScroll` (`opacity: 0` on SSR) for below-the-fold sections.
+- **Preload only the active theme's media:** Render `priority` / `fetchPriority="high"` only on the active theme's asset rather than both `dark:hidden` and `hidden dark:block` siblings, and prefer compact MP4/WebP over multi-megabyte GIFs.
+- **Defer non-critical client SDKs:** Dynamically import heavy client-only observability integrations (such as `@sentry/nextjs` and Session Replay) on interaction or error so they stay out of the critical-path JS bundle.

@@ -1,8 +1,6 @@
-import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import HeroIntroSection from '@/components/sections/HeroIntroSection';
-import ArticlesMosaicLoader from '@/components/sections/ArticlesMosaicLoader';
-import ArticlesMosaicSkeleton from '@/components/sections/ArticlesMosaicSkeleton';
+import ArticlesMosaicSection from '@/components/sections/ArticlesMosaicSection';
 import OpenPublishingSection from '@/components/sections/OpenPublishingSection';
 import ColumnistsSection from '@/components/sections/ColumnistsSection';
 import AboutUsSection from '@/components/sections/AboutUsSection';
@@ -17,6 +15,8 @@ import {
   createPublicAnonClient,
   getAllTagsWithTranslations,
   getColumnists,
+  getPinnedPublications,
+  getPublicationCards,
 } from '@/lib/db';
 
 export const revalidate = 60;
@@ -74,11 +74,15 @@ export default async function HomePage({ params }: PageProps) {
   const { lang } = await params;
   const locale = resolveLocale(lang);
   const publicClient = createPublicAnonClient();
-  const [dict, tags, columnists] = await Promise.all([
+  const [dict, tags, columnists, pinnedArticles, allArticles] = await Promise.all([
     getDictionary(locale),
     getAllTagsWithTranslations({ lang: locale, client: publicClient }),
     getColumnists(publicClient),
+    getPinnedPublications(20, publicClient, locale),
+    getPublicationCards({ limit: 24, lang: locale, client: publicClient }),
   ]);
+  const pinnedIds = new Set(pinnedArticles.map((p) => p.id));
+  const regularArticles = allArticles.filter((a) => !pinnedIds.has(a.id));
 
   // Schema.org JSON-LD Structured Data (Organization + NewsMediaOrganization + Periodical + WebSite)
   const jsonLd = {
@@ -153,39 +157,54 @@ export default async function HomePage({ params }: PageProps) {
         className="flex-grow w-full bg-surface border-b border-lines py-16 sm:py-24"
       >
         <div className="max-w-[1120px] mx-auto px-5 md:px-16">
-          <Suspense fallback={<ArticlesMosaicSkeleton />}>
-            <ArticlesMosaicLoader lang={locale} dict={dict} />
-          </Suspense>
+          <ArticlesMosaicSection
+            articulos={regularArticles}
+            pinnedArticulos={pinnedArticles}
+            lang={locale}
+            dict={dict}
+          />
         </div>
       </section>
 
       {/* 3. OPEN PUBLISHING SECTION (White / Black: bg-parchment) */}
-      <OpenPublishingSection lang={locale} dict={dict.openPublishing} />
+      <div className="below-fold-section">
+        <OpenPublishingSection lang={locale} dict={dict.openPublishing} />
+      </div>
 
       {/* 4. ABOUT US SECTION (Grey / Dark-Grey: bg-surface) */}
-      <AboutUsSection lang={locale} dict={dict.about} />
+      <div className="below-fold-section">
+        <AboutUsSection lang={locale} dict={dict.about} />
+      </div>
 
       {/* 5. TAGS MARQUEE SECTION (White / Black: bg-parchment) */}
-      <RevealOnScroll delayMs={50}>
-        <TagsSection lang={locale} dict={dict.tags} tags={tags} />
-      </RevealOnScroll>
+      <div className="below-fold-section">
+        <RevealOnScroll delayMs={50}>
+          <TagsSection lang={locale} dict={dict.tags} tags={tags} />
+        </RevealOnScroll>
+      </div>
 
       {/* 6. COLUMNISTS / AUTHORS SECTION (Grey / Dark-Grey: bg-surface) */}
-      <RevealOnScroll delayMs={50}>
-        <ColumnistsSection
-          lang={locale}
-          dict={{ columnists: dict.columnists, authors: dict.authors }}
-          columnists={columnists}
-        />
-      </RevealOnScroll>
+      <div className="below-fold-section">
+        <RevealOnScroll delayMs={50}>
+          <ColumnistsSection
+            lang={locale}
+            dict={{ columnists: dict.columnists, authors: dict.authors }}
+            columnists={columnists}
+          />
+        </RevealOnScroll>
+      </div>
 
       {/* 7. FAQ SECTION (White / Black: bg-parchment) */}
-      <RevealOnScroll delayMs={50}>
-        <FAQSection dict={dict.faq} lang={locale} />
-      </RevealOnScroll>
+      <div className="below-fold-section">
+        <RevealOnScroll delayMs={50}>
+          <FAQSection dict={dict.faq} lang={locale} />
+        </RevealOnScroll>
+      </div>
 
       {/* 8. CONTACT SECTION (Grey / Dark-Grey: bg-surface) */}
-      <ContactSection lang={locale} dict={dict.contact} />
+      <div className="below-fold-section">
+        <ContactSection lang={locale} dict={dict.contact} />
+      </div>
     </>
   );
 }
