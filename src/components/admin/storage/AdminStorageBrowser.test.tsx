@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { getDictionaryClient } from '@/dictionaries/client';
 import AdminStorageBrowser from './AdminStorageBrowser';
 import type {
   StorageAdapterCapabilities,
@@ -186,5 +187,39 @@ describe('AdminStorageBrowser', () => {
     // Back to start link renders when cursor is active
     const backLink = screen.getByRole('link', { name: /Volver al inicio/i });
     expect(backLink).toHaveAttribute('href', '/es/admin/storage');
+  });
+
+  it('hides Preview button for non-image files and omits Missing Entity badge for unknown status', () => {
+    const nonImageItem = {
+      ...SAMPLE_ITEMS[0],
+      id: 'obj-pdf-1',
+      path: 'publications/22222222-2222-4222-8222-222222222222/doc.pdf',
+      filename: 'doc.pdf',
+      mimeType: 'application/pdf',
+      resolvedEntity: {
+        kind: 'publication' as const,
+        id: '22222222-2222-4222-8222-222222222222',
+        status: 'unknown' as const,
+      },
+    };
+
+    render(
+      <AdminStorageBrowser
+        lang="gl"
+        stats={SAMPLE_STATS}
+        items={[nonImageItem]}
+        capabilities={{ supportsSort: true, supportsSearch: true }}
+        activePrefix={undefined}
+        activeSort="newest"
+        currentCursor={null}
+        nextCursor={null}
+        hasMore={false}
+      />
+    );
+
+    const glDict = getDictionaryClient('gl');
+    expect(screen.queryByRole('button', { name: glDict.admin.storage.actions.preview })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: glDict.admin.storage.actions.open })).toBeInTheDocument();
+    expect(screen.queryByText(glDict.admin.storage.missingEntity)).not.toBeInTheDocument();
   });
 });

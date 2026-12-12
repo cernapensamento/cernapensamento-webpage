@@ -379,7 +379,7 @@ export default function AdminStorageBrowser({
                       {formatDate(item.createdAt, lang)}
                     </td>
                     <td className="py-3 px-3 align-middle max-w-[200px]">
-                      {!entity ? (
+                      {!entity || entity.status === 'unknown' ? (
                         <span className="text-charcoal/40">—</span>
                       ) : entity.status === 'missing' ? (
                         <span
@@ -408,13 +408,15 @@ export default function AdminStorageBrowser({
                     </td>
                     <td className="py-3 px-3 align-middle whitespace-nowrap text-right">
                       <div className="inline-flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setPreviewItem(item)}
-                          className="px-2.5 py-1 text-[11px] font-sans font-semibold border border-lines bg-surface text-charcoal hover:border-gold hover:text-gold transition-colors cursor-pointer"
-                        >
-                          {storageDict.actions.preview}
-                        </button>
+                        {item.mimeType?.startsWith('image/') && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewItem(item)}
+                            className="px-2.5 py-1 text-[11px] font-sans font-semibold border border-lines bg-surface text-charcoal hover:border-gold hover:text-gold transition-colors cursor-pointer"
+                          >
+                            {storageDict.actions.preview}
+                          </button>
+                        )}
                         <a
                           href={item.publicUrl}
                           target="_blank"

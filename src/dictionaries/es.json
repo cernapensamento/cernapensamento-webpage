@@ -1347,7 +1347,7 @@
     },
     "storage": {
       "title": "Almacenamiento de medios",
-      "subtitle": "Vista del depósito canónico `media`. Las miniaturas no se cargan por defecto para preservar el consumo de salida.",
+      "subtitle": "Vista del depósito canónico media. Las miniaturas no se cargan por defecto para preservar el consumo de salida.",
       "summary": {
         "totalObjects": "Elementos totales",
         "totalSize": "Espacio usado",

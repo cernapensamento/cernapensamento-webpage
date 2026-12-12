@@ -3,7 +3,7 @@
 import React, { useEffect, useId } from 'react';
 import { getDictionaryClient } from '@/dictionaries/client';
 import type { Locale } from '@/i18n-config';
-import { formatStorageBytes, type StorageObjectWithEntity } from '@/lib/admin/storage';
+import { formatStorageBytes, type StorageObjectWithEntity } from '@/lib/admin';
 
 export interface StoragePreviewModalProps {
   item: StorageObjectWithEntity | null;
@@ -33,6 +33,8 @@ export default function StoragePreviewModal({ item, lang, onClose }: StoragePrev
   }, [item, onClose]);
 
   if (!item) return null;
+
+  const isImage = Boolean(item.mimeType?.startsWith('image/'));
 
   return (
     <div
@@ -68,12 +70,23 @@ export default function StoragePreviewModal({ item, lang, onClose }: StoragePrev
         </div>
 
         <div className="border border-lines bg-surface flex items-center justify-center p-4 min-h-[200px]">
-          {/* eslint-disable-next-line @next/next/no-img-element -- On-demand raw preview of dynamic storage URLs without Next Image proxy overhead */}
-          <img
-            src={item.publicUrl}
-            alt={item.filename}
-            className="max-h-[52vh] max-w-full object-contain"
-          />
+          {isImage ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element -- On-demand raw preview of dynamic storage URLs without Next Image proxy overhead */}
+              <img
+                src={item.publicUrl}
+                alt={item.filename}
+                className="max-h-[52vh] max-w-full object-contain"
+              />
+            </>
+          ) : (
+            <div className="flex flex-col items-center gap-2 text-charcoal/60 py-6">
+              <span className="material-symbols-outlined text-[40px]" aria-hidden="true">
+                inventory_2
+              </span>
+              <span className="font-mono text-xs">{item.mimeType ?? item.filename}</span>
+            </div>
+          )}
         </div>
 
         <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 border border-lines bg-surface p-4 text-xs font-sans">

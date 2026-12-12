@@ -7,13 +7,16 @@ import {
   ADMIN_QUERY_KEYS,
   ADMIN_SECTIONS,
   canAccessAdminSection,
-  createSupabaseStorageAdminAdapter,
+  decodeStorageCursor,
   parseAdminSearchParams,
-  resolveStorageEntities,
   STORAGE_PREFIX_FILTERS,
   STORAGE_SORT_OPTIONS,
   type RawSearchParams,
 } from '@/lib/admin';
+import {
+  createSupabaseStorageAdminAdapter,
+  resolveStorageEntities,
+} from '@/lib/admin/storage';
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied';
 import AdminStorageBrowser from '@/components/admin/storage/AdminStorageBrowser';
 
@@ -48,6 +51,10 @@ export default async function AdminStoragePage({ params, searchParams }: AdminSt
   const activePrefix = parsed.filters[ADMIN_QUERY_KEYS.PREFIX];
   const activeSort = adapter.capabilities.supportsSort ? parsed.sort : undefined;
   const activeSearch = adapter.capabilities.supportsSearch && parsed.q ? parsed.q : undefined;
+  const validCursor =
+    parsed.cursor && decodeStorageCursor(parsed.cursor, activeSort ?? 'newest')
+      ? parsed.cursor
+      : null;
 
   const [stats, listing] = await Promise.all([
     adapter.getStorageStats(),
@@ -55,7 +62,7 @@ export default async function AdminStoragePage({ params, searchParams }: AdminSt
       prefix: activePrefix,
       search: activeSearch,
       sort: activeSort,
-      cursor: parsed.cursor,
+      cursor: validCursor,
       pageSize: ADMIN_PAGE_SIZES.STORAGE,
     }),
   ]);
@@ -70,7 +77,7 @@ export default async function AdminStoragePage({ params, searchParams }: AdminSt
       capabilities={adapter.capabilities}
       activePrefix={activePrefix}
       activeSort={activeSort}
-      currentCursor={parsed.cursor}
+      currentCursor={validCursor}
       nextCursor={listing.nextCursor}
       hasMore={listing.hasMore}
     />

@@ -95,12 +95,12 @@ describe('AdminStoragePage (/[lang]/admin/storage)', () => {
     });
     render(element);
 
-    // Invalid prefix & sort fall back safely
+    // Invalid prefix, sort & cursor fall back safely
     expect(mockListStorageObjects).toHaveBeenCalledWith(
       expect.objectContaining({
         prefix: undefined,
         sort: 'newest',
-        cursor: 'bad-cursor',
+        cursor: null,
         pageSize: 25,
       })
     );

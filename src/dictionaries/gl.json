@@ -1125,7 +1125,7 @@
       "newsletter": {
         "sent": "Enviada",
         "pending": "Pendente / Reintentando {attempts}/{max}",
-        "failed": "Fallida {attempts}/{max}",
+        "failed": "Fallada {attempts}/{max}",
         "notSent": "Non enviada",
         "detailsAria": "Ver detalles de envío da newsletter",
         "attemptsLabel": "Intentos",
@@ -1347,7 +1347,7 @@
     },
     "storage": {
       "title": "Almacenamento de medios",
-      "subtitle": "Vista do depósito canónico `media`. As miniaturas non se cargan por defecto para preservar o consumo de saída.",
+      "subtitle": "Vista do depósito canónico media. As miniaturas non se cargan por defecto para preservar o consumo de saída.",
       "summary": {
         "totalObjects": "Elementos totais",
         "totalSize": "Espazo empregado",

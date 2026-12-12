@@ -46,6 +46,8 @@ export async function resolveStorageEntities(
 
   const usersMap = new Map<string, UserSummaryRow>();
   const publicationsMap = new Map<string, PublicationSummaryRow>();
+  let usersQueryFailed = false;
+  let publicationsQueryFailed = false;
 
   const queries: Promise<void>[] = [];
 
@@ -57,7 +59,12 @@ export async function resolveStorageEntities(
           .from(DB_TABLES.USERS)
           .select(`${USER_COLS.ID}, ${USER_COLS.FULL_NAME}, ${USER_COLS.SLUG}`)
           .in(USER_COLS.ID, ids)
-      ).then(({ data }) => {
+      ).then(({ data, error }) => {
+        if (error) {
+          usersQueryFailed = true;
+          console.warn('[Storage:entityResolver] Failed to resolve users:', error.message);
+          return;
+        }
         if (!Array.isArray(data)) return;
         for (const row of data as unknown as UserSummaryRow[]) {
           if (row?.id) usersMap.set(row.id.toLowerCase(), row);
@@ -76,7 +83,12 @@ export async function resolveStorageEntities(
             `${PUBLICATION_COLS.ID}, ${PUBLICATION_COLS.TITLE}, ${PUBLICATION_COLS.SLUG}, ${PUBLICATION_COLS.ORIGINAL_LANGUAGE}`
           )
           .in(PUBLICATION_COLS.ID, ids)
-      ).then(({ data }) => {
+      ).then(({ data, error }) => {
+        if (error) {
+          publicationsQueryFailed = true;
+          console.warn('[Storage:entityResolver] Failed to resolve publications:', error.message);
+          return;
+        }
         if (!Array.isArray(data)) return;
         for (const row of data as unknown as PublicationSummaryRow[]) {
           if (row?.id) publicationsMap.set(row.id.toLowerCase(), row);
@@ -95,6 +107,16 @@ export async function resolveStorageEntities(
     }
 
     if (item.entityRef.kind === 'user') {
+      if (usersQueryFailed) {
+        return {
+          ...item,
+          resolvedEntity: {
+            kind: 'user',
+            id: item.entityRef.id,
+            status: 'unknown',
+          },
+        };
+      }
       const user = usersMap.get(item.entityRef.id);
       const resolvedEntity: ResolvedStorageEntity = user
         ? {
@@ -110,6 +132,17 @@ export async function resolveStorageEntities(
             status: 'missing',
           };
       return { ...item, resolvedEntity };
+    }
+
+    if (publicationsQueryFailed) {
+      return {
+        ...item,
+        resolvedEntity: {
+          kind: 'publication',
+          id: item.entityRef.id,
+          status: 'unknown',
+        },
+      };
     }
 
     const publication = publicationsMap.get(item.entityRef.id);

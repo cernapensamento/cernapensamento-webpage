@@ -364,4 +364,37 @@ describe('resolveStorageEntities', () => {
     expect(fromMock).not.toHaveBeenCalled();
     expect(resolved[0].resolvedEntity).toBeNull();
   });
+
+  it('marks entities as status: unknown instead of missing when batch DB queries error', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const mockClient = {
+      from: vi.fn(() => ({
+        select: vi.fn(() => ({
+          in: vi.fn().mockResolvedValue({
+            data: null,
+            error: { message: 'connection timeout' },
+          }),
+        })),
+      })),
+    } as unknown as SupabaseClient;
+
+    const items: StorageObjectItem[] = [
+      makeItem(`users/${USER_UUID_1}/avatar-1.webp`, OBJ_UUID_1),
+      makeItem(`publications/${PUB_UUID_1}/cover-1.webp`, OBJ_UUID_2),
+    ];
+
+    const resolved = await resolveStorageEntities(mockClient, items, 'gl');
+
+    expect(resolved[0].resolvedEntity).toEqual({
+      kind: 'user',
+      id: USER_UUID_1,
+      status: 'unknown',
+    });
+    expect(resolved[1].resolvedEntity).toEqual({
+      kind: 'publication',
+      id: PUB_UUID_1,
+      status: 'unknown',
+    });
+    warnSpy.mockRestore();
+  });
 });

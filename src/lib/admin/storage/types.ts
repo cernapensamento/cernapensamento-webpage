@@ -47,7 +47,7 @@ export interface ParsedStorageEntityRef {
 export interface ResolvedStorageEntity {
   readonly kind: 'user' | 'publication';
   readonly id: string;
-  readonly status: 'found' | 'missing';
+  readonly status: 'found' | 'missing' | 'unknown';
   readonly label?: string;
   readonly slug?: string;
 }
