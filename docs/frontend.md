@@ -22,9 +22,9 @@ All public and private pages live under `src/app/[lang]/`.
 
 > **Chrome Visibility Rules:** Both `HeaderVisibilityWrapper` and `FooterVisibilityWrapper` render navigation and footer chrome across public routes **and** `/escritorio`, hiding chrome only on dedicated password recovery screens (`/actualizar-password` and `/recuperar-password`).
 
-### Authenticated Workspace Layout (`src/app/[lang]/escritorio/layout.tsx`)
-- Enforces server-side session checks (`getAuthenticatedUser()`) before rendering the dashboard shell (`EscritorioShell`).
-- Unauthenticated requests redirect to `/${lang}/login`; authenticated users lacking `desk:access` (such as `reader` or zero-role accounts) are redirected away from writer desk routes (`/escritorio`, `/escritorio/nuevo`, `/escritorio/editar`) toward `/escritorio/perfil` (in coordination with edge gating in `src/proxy.ts`).
+### Authenticated Workspace Layouts (`escritorio/layout.tsx` & `admin/layout.tsx`)
+- **Author Desk (`src/app/[lang]/escritorio/layout.tsx`):** Enforces server-side session checks (`getAuthenticatedUser()`) before rendering `EscritorioShell`. Unauthenticated requests redirect to `/${lang}/login`; authenticated users lacking `desk:access` (such as `reader` or zero-role accounts) are redirected away from writer desk routes (`/escritorio`, `/escritorio/nuevo`, `/escritorio/editar`) toward `/escritorio/perfil` (in coordination with edge gating in `src/proxy.ts`).
+- **Admin Panel (`src/app/[lang]/admin/layout.tsx`, ADR 0004):** Renders inside the existing `PublicNavBar` and `SiteFooter` chrome via `AdminShell` (`max-w-[1280px]` container, editorial header band, horizontally scrollable sub-nav tabs). Enforces `admin:access` on the server and returns `notFound()` (404) for authenticated users who lack it. Individual section routes enforce their section-entry permissions and render `AdminAccessDenied` (in-shell 403) on direct hits without permission.
 
 ---
 
@@ -51,6 +51,12 @@ All public and private pages live under `src/app/[lang]/`.
 | `/escritorio/nuevo` | Create new publication (`ArticleEditor` + metadata/bilingual sidebar + `ai:translate`) | Protected (`desk:access` + `publications:create`; Guest quota guard) |
 | `/escritorio/editar/[slug]` | Edit existing publication (`EditarArticuloForm` + `ArticleEditor`) | Protected (`desk:access` + `publications:update_any`, `publications:review` on `in_review`, `publications:publish` on own `published`, or `publications:update_own` on own unpublished) |
 | `/escritorio/perfil` | User profile editor (bilingual bio, avatar WebP upload, newsletter subscription, assigned role badges) | Protected (all authenticated users, including `reader` and zero-role) |
+| `/admin` | Permission-aware `307` landing redirect to first permitted section in canonical order (`publications` → `users` → `tags` → `comments` → `storage`), or `AdminEmptySectionsState` | Protected (`admin:access` in layout; `notFound()` if missing) |
+| `/admin/publications` & `/admin/publications/[slug]/edit` | Publications operational table (metadata only, inline status/pin/author/newsletter status, hard-delete) and shared TipTap editor inside Admin shell | Protected (`publications:read_all`; mutations gated per atomic permission) |
+| `/admin/users` | Paginated user directory (`admin_list_users` RPC), inline expandable auth/publication details, Role grant/revoke, protected account deletion | Protected (`users:read`; Role/delete mutations gated by `users:assign_role`, `users:revoke_role`, `users:delete`) |
+| `/admin/tags` | Bilingual Tag CRUD (`gl` + `es`), editable kebab-case slugs, live publication usage counts | Protected (`tags:create` OR `tags:update` OR `tags:delete`) |
+| `/admin/comments` | Cross-publication comment moderation table (search, filter, inline expand, hard-delete) | Protected (`comments:delete_any`) |
+| `/admin/storage` | Read-only `media` storage browser behind `StorageAdminAdapter` (summary metrics, `?cursor=` pagination, capability-gated search/sort, current-page entity resolution, zero eager `<img>` thumbnails with on-demand Preview modal) | Protected (`storage:read`; ADR 0005) |
 | `/bad-request`, `/unauthorized`, `/forbidden`, `/not-found`, `error.tsx` | Localized literary error screens rendered via `LiteraryError.tsx` | Error / HTTP status boundaries |
 
 ---
@@ -82,6 +88,7 @@ Components are partitioned strictly by domain responsibility:
 - **`sections/`:** Modular homepage bands (`FeaturedArticleHero.tsx`, `HeroIntroSection.tsx`, `HeroAnimatedLogo.tsx`, `PinnedArticlesPanel.tsx`, `ArticlesMosaicSection.tsx` + skeleton/loader, `OpenPublishingSection.tsx`, `ColumnistsSection.tsx`, `TagsSection.tsx`, `ContactSection.tsx`, `FAQSection.tsx`, `AboutUsSection.tsx`, plus `sectionArticleHelpers.ts`).
 - **`features/`:** Reusable domain widgets (`ArticleCard.tsx`, `ArticleTableOfContents.tsx`, `ArticleScrollManager.tsx`, `ArticleDownload.tsx`, `ArticlesFilterBar.tsx`, `ArticlesArchiveList.tsx`, `CommentsSection.tsx`, `AuthorProfileView.tsx`, `AuthorsDirectory.tsx`, `EditorialCollectionPage.tsx`, `NewsMosaicGrid.tsx`, `ProfileDashboard.tsx`, `RecentArticlesMosaicGrid.tsx`).
 - **`escritorio/`:** `ArticleEditor.tsx` (TipTap 3), `EscritorioShell.tsx`, `ReviewActionBar.tsx`, `TagManager.tsx`, `TableControls.tsx`, `PinArticleButton.tsx`, `DeleteArticleButton.tsx`.
+- **`admin/`:** `AdminShell.tsx`, `AdminSubNav.tsx`, `AdminAccessDenied.tsx`, `AdminEmptySectionsState.tsx`, `AdminConfirmModal.tsx`, `AdminSearchBar.tsx`, `useAdminSearchParam.ts`, plus section components including `storage/AdminStorageBrowser.tsx` and `storage/StoragePreviewModal.tsx`.
 - **`forms/`:** `EditarArticuloForm.tsx`, `ContactForm.tsx`, `CommentForm.tsx`, `PasswordForm.tsx`.
 - **`ui/` & `errors/`:** `ThemeToggle.tsx`, `LanguageToggle.tsx`, `SocialLinks.tsx`, `MarkdownRenderer.tsx`, `LegalDocumentMarkdownRenderer.tsx`, `FormattedDate.tsx`, `ConfirmDialog.tsx`, `PromptDialog.tsx`, `Toast.tsx`, `FeedbackProvider.tsx`, `RevealOnScroll.tsx`, `BackButton.tsx`, `ArticleSkeleton.tsx`, `UnderConstructionBlock.tsx`, `LiteraryError.tsx`.
 

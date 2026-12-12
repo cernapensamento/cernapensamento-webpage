@@ -1132,6 +1132,62 @@
         "updateFailed": "Non se puido actualizar a etiqueta.",
         "deleteFailed": "Non se puido eliminar a etiqueta."
       }
+    },
+    "storage": {
+      "title": "Almacenamento de medios",
+      "subtitle": "Vista de só lectura do depósito canónico `media`. As miniaturas non se cargan por defecto para preservar o consumo de saída.",
+      "readOnlyBadge": "Só lectura",
+      "summary": {
+        "totalObjects": "Obxectos totais",
+        "totalSize": "Tamaño total",
+        "usersCategory": "Avatares (users/*)",
+        "publicationsCategory": "Publicacións (publications/*)",
+        "legacyCategory": "Outros / Legado",
+        "objectsUnit": "ficheiros"
+      },
+      "filters": {
+        "prefixLabel": "Prefixo",
+        "prefixAll": "Todos os prefixos",
+        "prefixUsers": "Avatares (users/)",
+        "prefixPublications": "Publicacións (publications/)",
+        "prefixOrphans": "Orfos (_orphans/)",
+        "searchPlaceholder": "Buscar por nome ou ruta...",
+        "sortLabel": "Ordenar por",
+        "sortNewest": "Máis recentes",
+        "sortLargest": "Máis grandes"
+      },
+      "table": {
+        "caption": "Obxectos no depósito media",
+        "colType": "Tipo",
+        "colPath": "Ruta / Ficheiro",
+        "colCategory": "Categoría",
+        "colSize": "Tamaño",
+        "colMime": "MIME",
+        "colCreated": "Creado",
+        "colEntity": "Entidade",
+        "colActions": "Accións"
+      },
+      "categories": {
+        "user_avatar": "Avatar",
+        "publication_cover": "Portada",
+        "publication_inline": "Imaxe en texto",
+        "publication_asset": "Recurso",
+        "orphan": "Orfo",
+        "legacy": "Legado"
+      },
+      "missingEntity": "Entidade ausente",
+      "actions": {
+        "preview": "Previsualizar",
+        "open": "Abrir"
+      },
+      "previewModal": {
+        "eyebrow": "Previsualización baixo demanda",
+        "openInNewTab": "Abrir nunha nova lapela",
+        "sizeLabel": "Tamaño",
+        "mimeLabel": "Tipo MIME",
+        "pathLabel": "Ruta"
+      },
+      "empty": "Non hai obxectos de almacenamento que coincidan cos filtros actuais."
     }
   }
 }
