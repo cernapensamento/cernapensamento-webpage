@@ -267,3 +267,33 @@ export interface GuestPublicationQuota {
   yearlyLimit: number;
   canCreate: boolean;
 }
+
+/**
+ * Admin Panel user listing item returned by the `admin_list_users` RPC.
+ * Includes auth metadata, assigned roles, and per-status publication/comment counts
+ * in a single round-trip (zero extra queries on inline row expand).
+ */
+export interface AdminUserListItem {
+  id: string;
+  full_name: string;
+  slug: string | null;
+  avatar_url: string | null;
+  newsletter_subscribed: boolean;
+  email: string;
+  created_at: string;
+  last_sign_in_at: string | null;
+  email_confirmed_at: string | null;
+  roles: UserRole[];
+  draft_count: number;
+  in_review_count: number;
+  published_count: number;
+  comments_count: number;
+}
+
+export interface AdminUsersPageResult {
+  items: AdminUserListItem[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
