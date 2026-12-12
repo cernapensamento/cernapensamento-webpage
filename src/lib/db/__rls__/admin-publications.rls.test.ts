@@ -106,6 +106,14 @@ describe.skipIf(!isDbTestEnabled)(
       expect(adminDispatch?.[0]?.publication_id).toBe(publishedId);
       expect(adminDispatch?.[0]?.attempts).toBe(1);
 
+      // Selecting request_id is rejected at the PostgreSQL column-privilege boundary
+      const { error: requestIdErr } = await adminClient
+        .from('newsletter_dispatches')
+        .select('publication_id, request_id')
+        .eq('publication_id', publishedId);
+      expect(requestIdErr).not.toBeNull();
+      expect(requestIdErr?.code).toBe('42501');
+
       // Founder (no publications:read_all) sees 0 newsletter_dispatches rows
       const { data: founderDispatch, error: founderDispErr } = await founderClient
         .from('newsletter_dispatches')

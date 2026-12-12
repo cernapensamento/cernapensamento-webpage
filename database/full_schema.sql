@@ -162,6 +162,47 @@ $_$;
 ALTER FUNCTION "public"."admin_get_storage_stats"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_is_last_admin"("target_user_id" "uuid") RETURNS boolean
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  v_is_admin boolean;
+  v_admin_count bigint;
+BEGIN
+  IF NOT public.has_permission('users:delete') THEN
+    RAISE EXCEPTION 'Permission denied: users:delete required'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF target_user_id IS NULL THEN
+    RETURN false;
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.user_roles AS ur
+    WHERE ur.user_id = target_user_id
+      AND ur.role_id = 'admin'
+  ) INTO v_is_admin;
+
+  IF NOT v_is_admin THEN
+    RETURN false;
+  END IF;
+
+  SELECT COUNT(*)::bigint
+  INTO v_admin_count
+  FROM public.user_roles AS ur
+  WHERE ur.role_id = 'admin';
+
+  RETURN v_admin_count <= 1;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."admin_is_last_admin"("target_user_id" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."admin_list_storage_objects"("p_prefix" "text" DEFAULT NULL::"text", "p_search" "text" DEFAULT NULL::"text", "p_sort" "text" DEFAULT 'newest'::"text", "p_cursor_created_at" timestamp with time zone DEFAULT NULL::timestamp with time zone, "p_cursor_size" bigint DEFAULT NULL::bigint, "p_cursor_id" "uuid" DEFAULT NULL::"uuid", "p_limit" integer DEFAULT 25) RETURNS TABLE("id" "uuid", "name" "text", "size_bytes" bigint, "mime_type" "text", "created_at" timestamp with time zone, "updated_at" timestamp with time zone)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -1713,28 +1754,30 @@ GRANT USAGE ON SCHEMA "public" TO "supabase_auth_admin";
 
 
 REVOKE ALL ON FUNCTION "public"."admin_count_user_publications"("target_user_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."admin_count_user_publications"("target_user_id" "uuid") TO "anon";
 GRANT ALL ON FUNCTION "public"."admin_count_user_publications"("target_user_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."admin_count_user_publications"("target_user_id" "uuid") TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_get_storage_stats"() FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."admin_get_storage_stats"() TO "anon";
 GRANT ALL ON FUNCTION "public"."admin_get_storage_stats"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."admin_get_storage_stats"() TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."admin_is_last_admin"("target_user_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_is_last_admin"("target_user_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_is_last_admin"("target_user_id" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."admin_list_storage_objects"("p_prefix" "text", "p_search" "text", "p_sort" "text", "p_cursor_created_at" timestamp with time zone, "p_cursor_size" bigint, "p_cursor_id" "uuid", "p_limit" integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."admin_list_storage_objects"("p_prefix" "text", "p_search" "text", "p_sort" "text", "p_cursor_created_at" timestamp with time zone, "p_cursor_size" bigint, "p_cursor_id" "uuid", "p_limit" integer) TO "anon";
 GRANT ALL ON FUNCTION "public"."admin_list_storage_objects"("p_prefix" "text", "p_search" "text", "p_sort" "text", "p_cursor_created_at" timestamp with time zone, "p_cursor_size" bigint, "p_cursor_id" "uuid", "p_limit" integer) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."admin_list_storage_objects"("p_prefix" "text", "p_search" "text", "p_sort" "text", "p_cursor_created_at" timestamp with time zone, "p_cursor_size" bigint, "p_cursor_id" "uuid", "p_limit" integer) TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_list_users"("p_search" "text", "p_role" "text", "p_newsletter_subscribed" boolean, "p_limit" integer, "p_offset" integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."admin_list_users"("p_search" "text", "p_role" "text", "p_newsletter_subscribed" boolean, "p_limit" integer, "p_offset" integer) TO "anon";
 GRANT ALL ON FUNCTION "public"."admin_list_users"("p_search" "text", "p_role" "text", "p_newsletter_subscribed" boolean, "p_limit" integer, "p_offset" integer) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."admin_list_users"("p_search" "text", "p_role" "text", "p_newsletter_subscribed" boolean, "p_limit" integer, "p_offset" integer) TO "service_role";
 
@@ -1922,7 +1965,26 @@ GRANT ALL ON TABLE "public"."comments" TO "service_role";
 
 
 GRANT SELECT ON TABLE "public"."newsletter_dispatches" TO "service_role";
-GRANT SELECT ON TABLE "public"."newsletter_dispatches" TO "authenticated";
+
+
+
+GRANT SELECT("publication_id") ON TABLE "public"."newsletter_dispatches" TO "authenticated";
+
+
+
+GRANT SELECT("attempts") ON TABLE "public"."newsletter_dispatches" TO "authenticated";
+
+
+
+GRANT SELECT("status") ON TABLE "public"."newsletter_dispatches" TO "authenticated";
+
+
+
+GRANT SELECT("next_attempt_at") ON TABLE "public"."newsletter_dispatches" TO "authenticated";
+
+
+
+GRANT SELECT("last_status_code") ON TABLE "public"."newsletter_dispatches" TO "authenticated";
 
 
 

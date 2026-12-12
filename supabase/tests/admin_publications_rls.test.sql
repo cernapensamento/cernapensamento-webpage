@@ -19,8 +19,20 @@ SELECT ok(
   'anon has zero privileges on public.newsletter_dispatches'
 );
 SELECT ok(
-  has_table_privilege('authenticated', 'public.newsletter_dispatches', 'SELECT'),
-  'authenticated has SELECT privilege on public.newsletter_dispatches (gated by RLS)'
+  NOT has_table_privilege('authenticated', 'public.newsletter_dispatches', 'SELECT'),
+  'authenticated does not have table-level SELECT on public.newsletter_dispatches'
+);
+SELECT ok(
+  has_column_privilege('authenticated', 'public.newsletter_dispatches', 'publication_id', 'SELECT')
+  AND has_column_privilege('authenticated', 'public.newsletter_dispatches', 'attempts', 'SELECT')
+  AND has_column_privilege('authenticated', 'public.newsletter_dispatches', 'status', 'SELECT')
+  AND has_column_privilege('authenticated', 'public.newsletter_dispatches', 'next_attempt_at', 'SELECT')
+  AND has_column_privilege('authenticated', 'public.newsletter_dispatches', 'last_status_code', 'SELECT'),
+  'authenticated has column-level SELECT on safe newsletter_dispatches columns (gated by RLS)'
+);
+SELECT ok(
+  NOT has_column_privilege('authenticated', 'public.newsletter_dispatches', 'request_id', 'SELECT'),
+  'authenticated cannot select request_id on public.newsletter_dispatches'
 );
 SELECT ok(
   NOT has_table_privilege('authenticated', 'public.newsletter_dispatches', 'INSERT,UPDATE,DELETE'),

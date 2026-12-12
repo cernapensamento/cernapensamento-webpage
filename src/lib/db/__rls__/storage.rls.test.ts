@@ -646,6 +646,11 @@ describe.skipIf(!isDbTestEnabled)('Storage RLS Integration Tests (Local Supabase
         expect(Number(statsRow.users_count)).toBeGreaterThanOrEqual(1);
         expect(Number(statsRow.publications_count)).toBeGreaterThanOrEqual(1);
         expect(Number(statsRow.legacy_count)).toBeGreaterThanOrEqual(1);
+        expect(Number(statsRow.image_count)).toBeGreaterThanOrEqual(3);
+        expect(Number(statsRow.other_count)).toBeGreaterThanOrEqual(0);
+        expect(Number(statsRow.image_count) + Number(statsRow.other_count)).toBe(
+          Number(statsRow.total_count)
+        );
 
         // Search + prefix filtering
         const pubListRes = await allowedClient.rpc('admin_list_storage_objects', {

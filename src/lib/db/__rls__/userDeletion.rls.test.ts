@@ -255,4 +255,65 @@ describe.skipIf(!isDbTestEnabled)('Protected User Deletion DB/RLS Integration Te
     expect(deniedErr).not.toBeNull();
     expect(deniedErr?.code).toBe('42501');
   });
+
+  it('allows a narrow users:delete role (without users:read) to check last-admin status via admin_is_last_admin RPC, while rejecting callers lacking users:delete', async () => {
+    const narrowRoleId = `narrow_last_admin_${Date.now()}`;
+    const { error: roleErr } = await serviceClient.from(DB_TABLES.ROLES).insert({
+      [ROLE_COLS.ID]: narrowRoleId,
+      [ROLE_COLS.IS_PUBLIC]: false,
+      [ROLE_COLS.PUBLIC_PRIORITY]: null,
+    });
+    expect(roleErr).toBeNull();
+    createdRoleIds.push(narrowRoleId);
+
+    const { error: permErr } = await serviceClient.from(DB_TABLES.ROLE_PERMISSIONS).insert([
+      { [ROLE_PERMISSION_COLS.ROLE_ID]: narrowRoleId, [ROLE_PERMISSION_COLS.PERMISSION]: PERMISSIONS.ADMIN_ACCESS },
+      { [ROLE_PERMISSION_COLS.ROLE_ID]: narrowRoleId, [ROLE_PERMISSION_COLS.PERMISSION]: PERMISSIONS.USERS_DELETE },
+    ]);
+    expect(permErr).toBeNull();
+
+    const narrowDeleter = await createEphemeralUser('narrow-last-admin-checker');
+    const { error: assignErr } = await serviceClient.from(DB_TABLES.USER_ROLES).insert({
+      [USER_ROLE_COLS.USER_ID]: narrowDeleter.userId,
+      [USER_ROLE_COLS.ROLE_ID]: narrowRoleId,
+    });
+    expect(assignErr).toBeNull();
+
+    const { client: narrowClient } = await createAuthenticatedClient(narrowDeleter.email);
+
+    // Non-admin target returns false
+    const nonAdminTarget = await createEphemeralUser('non-admin-target');
+    const { data: nonAdminRes, error: nonAdminErr } = await narrowClient.rpc(
+      DB_RPCS.ADMIN_IS_LAST_ADMIN,
+      { target_user_id: nonAdminTarget.userId }
+    );
+    expect(nonAdminErr).toBeNull();
+    expect(nonAdminRes).toBe(false);
+
+    // Seeded admin returns true when it is the sole admin, false if > 1 admin exists
+    const { data: admins } = await serviceClient
+      .from(DB_TABLES.USER_ROLES)
+      .select(USER_ROLE_COLS.USER_ID)
+      .eq(USER_ROLE_COLS.ROLE_ID, USER_ROLES.ADMIN);
+    const adminIds = (admins ?? []).map(
+      (row) => (row as Record<string, unknown>)[USER_ROLE_COLS.USER_ID] as string
+    );
+    expect(adminIds.length).toBeGreaterThanOrEqual(1);
+
+    const { data: adminCheckRes, error: adminCheckErr } = await narrowClient.rpc(
+      DB_RPCS.ADMIN_IS_LAST_ADMIN,
+      { target_user_id: adminIds[0] }
+    );
+    expect(adminCheckErr).toBeNull();
+    expect(adminCheckRes).toBe(adminIds.length === 1);
+
+    // Caller without users:delete (default reader) is rejected with 42501
+    const reader = await createEphemeralUser('last-admin-reader');
+    const { client: readerClient } = await createAuthenticatedClient(reader.email);
+    const { error: deniedErr } = await readerClient.rpc(DB_RPCS.ADMIN_IS_LAST_ADMIN, {
+      target_user_id: adminIds[0],
+    });
+    expect(deniedErr).not.toBeNull();
+    expect(deniedErr?.code).toBe('42501');
+  });
 });
