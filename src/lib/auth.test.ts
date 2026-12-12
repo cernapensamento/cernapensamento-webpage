@@ -129,7 +129,7 @@ describe('server auth hydration (getAuthenticatedUser & resolvePostAuthRedirectP
     const res = await getAuthenticatedUser();
     expect(res.user).toBe(fakeUser);
     expect(res.roles).toEqual([USER_ROLES.FOUNDER, USER_ROLES.ADMIN]);
-    expect(res.permissions).toHaveLength(19);
+    expect(res.permissions).toHaveLength(24);
     expect(res.permissions).toContain(PERMISSIONS.USERS_ASSIGN_ROLE);
     expect(res.permissions).toContain(PERMISSIONS.PUBLICATIONS_PUBLISH);
     expect(res).not.toHaveProperty('role');
@@ -214,6 +214,22 @@ describe('server auth hydration (getAuthenticatedUser & resolvePostAuthRedirectP
     expect(
       await resolvePostAuthRedirectPath({ id: 'reader-1' }, readerClient, 'gl')
     ).toBe('/gl/escritorio/perfil');
+
+    const adminOnlyClient = makeSupabaseClient({
+      user: null,
+      userRoleRows: [
+        {
+          role_id: USER_ROLES.ADMIN,
+          roles: {
+            id: USER_ROLES.ADMIN,
+            role_permissions: [{ permission: PERMISSIONS.ADMIN_ACCESS }],
+          },
+        },
+      ],
+    });
+    expect(
+      await resolvePostAuthRedirectPath({ id: 'admin-only-1' }, adminOnlyClient, 'es')
+    ).toBe('/es/admin');
 
     const guestMemberClient = makeSupabaseClient({
       user: null,

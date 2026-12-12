@@ -56,9 +56,13 @@ export async function resolveClientDeskRedirectPath(
 ): Promise<string> {
   const locale = resolveLocale(lang);
   const profile = await fetchClientAuthProfile(user.id, supabase);
-  return hasPermission(profile?.permissions, PERMISSIONS.DESK_ACCESS)
-    ? `/${locale}/escritorio`
-    : `/${locale}/escritorio/perfil`;
+  if (hasPermission(profile?.permissions, PERMISSIONS.DESK_ACCESS)) {
+    return `/${locale}/escritorio`;
+  }
+  if (hasPermission(profile?.permissions, PERMISSIONS.ADMIN_ACCESS)) {
+    return `/${locale}/admin`;
+  }
+  return `/${locale}/escritorio/perfil`;
 }
 
 /**
