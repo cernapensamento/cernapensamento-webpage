@@ -7,6 +7,7 @@ import {
   PERMISSIONS,
   VALID_ROLE_SET,
   hasPermission,
+  type PermissionValue,
   type UserRoleValue,
 } from '@/lib/db/schema';
 import {
@@ -22,10 +23,9 @@ import {
 import { deleteAuthUserAsAdmin } from '@/lib/supabase/authAdmin';
 import { sweepUserAvatarStorageFolder } from '@/lib/storage';
 import { logAdminAction } from '@/lib/admin/logger';
+import { isValidUuid } from '@/lib/admin/validation';
 import { getDictionary } from '@/dictionaries';
 import { i18n, resolveLocale } from '@/i18n-config';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export type AdminRoleActionErrorCode =
   | 'UNAUTHORIZED'
@@ -57,6 +57,16 @@ function revalidateAdminUsersPaths(): void {
   }
 }
 
+function hasAdminUserPermission(
+  permissions: readonly (PermissionValue | string)[] | null | undefined,
+  required: PermissionValue
+): boolean {
+  return (
+    hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS) &&
+    hasPermission(permissions, required)
+  );
+}
+
 function isLastAdminTriggerError(error: { code?: string; message?: string } | null | undefined): boolean {
   if (!error) return false;
   return error.code === 'P0001' && /last remaining admin/i.test(error.message ?? '');
@@ -64,7 +74,7 @@ function isLastAdminTriggerError(error: { code?: string; message?: string } | nu
 
 /**
  * Grants a canonical Role to a target user.
- * Enforces `users:assign_role`, emits structured admin logs, and revalidates `/[lang]/admin/users`.
+ * Enforces `admin:access` + `users:assign_role`, emits structured admin logs, and revalidates `/[lang]/admin/users`.
  */
 export async function grantUserRoleAction(
   input: AdminRoleMutationInput
@@ -80,11 +90,11 @@ export async function grantUserRoleAction(
 
   const targetUserId = input?.targetUserId?.trim() ?? '';
   const role = input?.role;
-  if (!UUID_REGEX.test(targetUserId) || !VALID_ROLE_SET.has(role)) {
+  if (!isValidUuid(targetUserId) || !VALID_ROLE_SET.has(role)) {
     return { success: false, code: 'INVALID_INPUT', error: errors.invalidInput };
   }
 
-  if (!hasPermission(permissions, PERMISSIONS.USERS_ASSIGN_ROLE)) {
+  if (!hasAdminUserPermission(permissions, PERMISSIONS.USERS_ASSIGN_ROLE)) {
     logAdminAction({
       actorId: user.id,
       action: PERMISSIONS.USERS_ASSIGN_ROLE,
@@ -145,7 +155,7 @@ export async function grantUserRoleAction(
 /**
  * Revokes a canonical Role from a target user.
  * Enforces:
- * - `users:revoke_role` permission
+ * - `admin:access` and `users:revoke_role` permissions
  * - Self-demotion guard (`actor.id === targetUserId && role === 'admin'`)
  * - Minimum-1-Role invariant (target must retain at least 1 assigned role)
  * - Last-`admin` pre-check (backing ADR 0003's DB trigger with a localized error)
@@ -164,11 +174,11 @@ export async function revokeUserRoleAction(
 
   const targetUserId = input?.targetUserId?.trim() ?? '';
   const role = input?.role;
-  if (!UUID_REGEX.test(targetUserId) || !VALID_ROLE_SET.has(role)) {
+  if (!isValidUuid(targetUserId) || !VALID_ROLE_SET.has(role)) {
     return { success: false, code: 'INVALID_INPUT', error: errors.invalidInput };
   }
 
-  if (!hasPermission(permissions, PERMISSIONS.USERS_REVOKE_ROLE)) {
+  if (!hasAdminUserPermission(permissions, PERMISSIONS.USERS_REVOKE_ROLE)) {
     logAdminAction({
       actorId: user.id,
       action: PERMISSIONS.USERS_REVOKE_ROLE,
@@ -342,11 +352,11 @@ export async function deleteUserAction(
   }
 
   const targetUserId = input?.targetUserId?.trim() ?? '';
-  if (!UUID_REGEX.test(targetUserId)) {
+  if (!isValidUuid(targetUserId)) {
     return { success: false, code: 'INVALID_INPUT', error: baseErrors.invalidInput };
   }
 
-  if (!hasPermission(permissions, PERMISSIONS.USERS_DELETE)) {
+  if (!hasAdminUserPermission(permissions, PERMISSIONS.USERS_DELETE)) {
     logAdminAction({
       actorId: user.id,
       action: PERMISSIONS.USERS_DELETE,

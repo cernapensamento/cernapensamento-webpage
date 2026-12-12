@@ -139,11 +139,26 @@ describe('Admin Users Role Management Server Actions', () => {
       );
     });
 
+    it('rejects callers holding users:assign_role without admin:access', async () => {
+      mockGetAuthenticatedUser.mockResolvedValue({
+        user: { id: ACTOR_ID },
+        roles: [USER_ROLES.MEMBER],
+        permissions: [PERMISSIONS.USERS_ASSIGN_ROLE],
+      });
+
+      const res = await grantUserRoleAction({ targetUserId: TARGET_ID, role: USER_ROLES.MEMBER, lang: 'gl' });
+
+      expect(res.success).toBe(false);
+      expect(res.code).toBe('FORBIDDEN');
+      expect(res.error).toBe(getDictionaryClient('gl').admin.users.errors.forbiddenAssign);
+      expect(mockInsertUserRole).not.toHaveBeenCalled();
+    });
+
     it('returns localized error on duplicate role assignment (23505)', async () => {
       mockGetAuthenticatedUser.mockResolvedValue({
         user: { id: ACTOR_ID },
         roles: [USER_ROLES.ADMIN],
-        permissions: [PERMISSIONS.USERS_ASSIGN_ROLE],
+        permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.USERS_ASSIGN_ROLE],
       });
       mockInsertUserRole.mockResolvedValue({
         error: { code: '23505', message: 'duplicate key value violates unique constraint' },
@@ -172,11 +187,26 @@ describe('Admin Users Role Management Server Actions', () => {
       expect(mockDeleteUserRole).not.toHaveBeenCalled();
     });
 
+    it('rejects callers holding users:revoke_role without admin:access', async () => {
+      mockGetAuthenticatedUser.mockResolvedValue({
+        user: { id: ACTOR_ID },
+        roles: [USER_ROLES.MEMBER],
+        permissions: [PERMISSIONS.USERS_REVOKE_ROLE],
+      });
+
+      const res = await revokeUserRoleAction({ targetUserId: TARGET_ID, role: USER_ROLES.MEMBER, lang: 'gl' });
+
+      expect(res.success).toBe(false);
+      expect(res.code).toBe('FORBIDDEN');
+      expect(res.error).toBe(getDictionaryClient('gl').admin.users.errors.forbiddenRevoke);
+      expect(mockDeleteUserRole).not.toHaveBeenCalled();
+    });
+
     it('blocks self-demotion when actor attempts to revoke their own admin role', async () => {
       mockGetAuthenticatedUser.mockResolvedValue({
         user: { id: ACTOR_ID },
         roles: [USER_ROLES.ADMIN, USER_ROLES.FOUNDER],
-        permissions: [PERMISSIONS.USERS_REVOKE_ROLE],
+        permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.USERS_REVOKE_ROLE],
       });
 
       const res = await revokeUserRoleAction({ targetUserId: ACTOR_ID, role: USER_ROLES.ADMIN, lang: 'gl' });
@@ -200,7 +230,7 @@ describe('Admin Users Role Management Server Actions', () => {
       mockGetAuthenticatedUser.mockResolvedValue({
         user: { id: ACTOR_ID },
         roles: [USER_ROLES.ADMIN],
-        permissions: [PERMISSIONS.USERS_REVOKE_ROLE],
+        permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.USERS_REVOKE_ROLE],
       });
       mockGetUserRoleIds.mockResolvedValue({ roles: [USER_ROLES.READER], error: null });
 
@@ -222,7 +252,7 @@ describe('Admin Users Role Management Server Actions', () => {
       mockGetAuthenticatedUser.mockResolvedValue({
         user: { id: ACTOR_ID },
         roles: [USER_ROLES.ADMIN],
-        permissions: [PERMISSIONS.USERS_REVOKE_ROLE],
+        permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.USERS_REVOKE_ROLE],
       });
       mockGetUserRoleIds.mockResolvedValue({
         roles: [USER_ROLES.ADMIN, USER_ROLES.FOUNDER],
@@ -248,7 +278,7 @@ describe('Admin Users Role Management Server Actions', () => {
       mockGetAuthenticatedUser.mockResolvedValue({
         user: { id: ACTOR_ID },
         roles: [USER_ROLES.ADMIN],
-        permissions: [PERMISSIONS.USERS_REVOKE_ROLE],
+        permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.USERS_REVOKE_ROLE],
       });
       mockGetUserRoleIds.mockResolvedValue({
         roles: [USER_ROLES.ADMIN, USER_ROLES.FOUNDER],
@@ -271,7 +301,7 @@ describe('Admin Users Role Management Server Actions', () => {
       mockGetAuthenticatedUser.mockResolvedValue({
         user: { id: ACTOR_ID },
         roles: [USER_ROLES.ADMIN],
-        permissions: [PERMISSIONS.USERS_REVOKE_ROLE],
+        permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.USERS_REVOKE_ROLE],
       });
       mockGetUserRoleIds.mockResolvedValue({
         roles: [USER_ROLES.MEMBER, USER_ROLES.READER],
@@ -338,11 +368,26 @@ describe('Admin Users Role Management Server Actions', () => {
       );
     });
 
+    it('rejects callers holding users:delete without admin:access', async () => {
+      mockGetAuthenticatedUser.mockResolvedValue({
+        user: { id: ACTOR_ID },
+        roles: [USER_ROLES.MEMBER],
+        permissions: [PERMISSIONS.USERS_DELETE],
+      });
+
+      const res = await deleteUserAction({ targetUserId: TARGET_ID, lang: 'gl' });
+
+      expect(res.success).toBe(false);
+      expect(res.code).toBe('FORBIDDEN');
+      expect(res.error).toBe(getDictionaryClient('gl').admin.users.deleteErrors.forbidden);
+      expect(mockDeleteAuthUserAsAdmin).not.toHaveBeenCalled();
+    });
+
     it('blocks self-deletion with localized error and blocked log', async () => {
       mockGetAuthenticatedUser.mockResolvedValue({
         user: { id: ACTOR_ID },
         roles: [USER_ROLES.ADMIN],
-        permissions: [PERMISSIONS.USERS_DELETE],
+        permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.USERS_DELETE],
       });
 
       const res = await deleteUserAction({ targetUserId: ACTOR_ID, lang: 'gl' });
@@ -366,7 +411,7 @@ describe('Admin Users Role Management Server Actions', () => {
       mockGetAuthenticatedUser.mockResolvedValue({
         user: { id: ACTOR_ID },
         roles: [USER_ROLES.ADMIN],
-        permissions: [PERMISSIONS.USERS_DELETE],
+        permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.USERS_DELETE],
       });
       mockCountUserPublications.mockResolvedValue({ count: 3, error: null });
 
@@ -394,7 +439,7 @@ describe('Admin Users Role Management Server Actions', () => {
       mockGetAuthenticatedUser.mockResolvedValue({
         user: { id: ACTOR_ID },
         roles: [USER_ROLES.ADMIN],
-        permissions: [PERMISSIONS.USERS_DELETE],
+        permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.USERS_DELETE],
       });
       mockCountUserPublications.mockResolvedValue({ count: 0, error: null });
       mockGetUserRoleIds.mockResolvedValue({ roles: [USER_ROLES.ADMIN], error: null });
@@ -421,7 +466,7 @@ describe('Admin Users Role Management Server Actions', () => {
       mockGetAuthenticatedUser.mockResolvedValue({
         user: { id: ACTOR_ID },
         roles: [USER_ROLES.ADMIN],
-        permissions: [PERMISSIONS.USERS_DELETE, PERMISSIONS.MEDIA_DELETE_ANY],
+        permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.USERS_DELETE, PERMISSIONS.MEDIA_DELETE_ANY],
       });
       mockCountUserPublications.mockResolvedValue({ count: 0, error: null });
       mockGetUserRoleIds.mockResolvedValue({ roles: [USER_ROLES.READER], error: null });
@@ -459,7 +504,7 @@ describe('Admin Users Role Management Server Actions', () => {
       mockGetAuthenticatedUser.mockResolvedValue({
         user: { id: ACTOR_ID },
         roles: [USER_ROLES.ADMIN],
-        permissions: [PERMISSIONS.USERS_DELETE],
+        permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.USERS_DELETE],
       });
       mockCountUserPublications.mockResolvedValue({ count: 0, error: null });
       mockGetUserRoleIds.mockResolvedValue({ roles: [USER_ROLES.READER], error: null });
@@ -489,7 +534,7 @@ describe('Admin Users Role Management Server Actions', () => {
       mockGetAuthenticatedUser.mockResolvedValue({
         user: { id: ACTOR_ID },
         roles: [USER_ROLES.ADMIN],
-        permissions: [PERMISSIONS.USERS_DELETE],
+        permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.USERS_DELETE],
       });
       mockCountUserPublications.mockResolvedValue({ count: 0, error: null });
       mockGetUserRoleIds.mockResolvedValue({ roles: [USER_ROLES.READER], error: null });

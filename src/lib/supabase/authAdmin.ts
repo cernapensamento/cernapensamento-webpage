@@ -3,8 +3,7 @@ import 'server-only';
 import { createClient } from '@supabase/supabase-js';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { PERMISSIONS, hasPermission } from '@/lib/db/schema';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { isValidUuid } from '@/lib/admin/validation';
 
 export type AuthAdminErrorCode =
   | 'UNAUTHORIZED'
@@ -46,7 +45,7 @@ export async function deleteAuthUserAsAdmin(
   }
 
   const normalizedTargetId = targetUserId?.trim() ?? '';
-  if (!UUID_REGEX.test(normalizedTargetId)) {
+  if (!isValidUuid(normalizedTargetId)) {
     return {
       ok: false,
       code: 'INVALID_INPUT',
