@@ -73,6 +73,7 @@
       "profile": "O teu Perfil",
       "myArticles": "As miñas Publicacións",
       "newArticle": "Novo Artigo",
+      "admin": "Panel de Administración",
       "logout": "Pechar Sesión"
     }
   },
@@ -380,6 +381,7 @@
     "collapseSidebar": "Pregar barra lateral",
     "expandSidebar": "Despregar barra lateral",
     "logout": "Pechar Sesión",
+    "adminPanelLink": "Panel de Administración",
     "deleteArticle": "Eliminar artigo",
     "deleting": "Eliminando...",
     "delete": "Eliminar",
@@ -1029,5 +1031,52 @@
     "deleteError": "Erro de permisos ou sesión caducada ao tentar borrar. Recarga a páxina.",
     "postError": "Erro ao publicar o comentario.",
     "unknownUser": "Usuario"
+  },
+  "admin": {
+    "eyebrow": "Administración do dominio",
+    "title": "Panel de Administración",
+    "subNavAria": "Seccións do panel de administración",
+    "sections": {
+      "publications": "Publicacións",
+      "users": "Usuarios",
+      "tags": "Etiquetas",
+      "comments": "Comentarios",
+      "storage": "Almacenamento"
+    },
+    "accessDenied": {
+      "eyebrow": "Acceso restrinxido · 403",
+      "title": "Sen permisos para esta sección",
+      "description": "A túa conta ten acceso ao panel de administración, pero non dispón dos permisos necesarios para ver esta sección.",
+      "backToAdmin": "Volver ao panel"
+    },
+    "emptySections": {
+      "eyebrow": "Panel de Administración",
+      "title": "Non hai seccións dispoñibles",
+      "description": "A túa conta dispón de acceso administrativo, pero actualmente non ten permisos asignados para ningunha sección operativa.",
+      "backToProfile": "Ir ao teu perfil"
+    },
+    "search": {
+      "placeholder": "Buscar...",
+      "clearAria": "Limpar busca"
+    },
+    "pagination": {
+      "previous": "Anterior",
+      "next": "Seguinte",
+      "backToFirstPage": "Volver á páxina 1",
+      "backToStart": "Volver ao inicio",
+      "pageOf": "Páxina {page} de {total}",
+      "outOfRange": "Esta páxina está fóra do rango dispoñible.",
+      "noResults": "Non se atoparon resultados cos filtros actuais."
+    },
+    "modal": {
+      "cancel": "Cancelar",
+      "confirm": "Confirmar",
+      "close": "Pechar",
+      "processing": "Procesando...",
+      "blockedTitle": "Operación bloqueada",
+      "impactSummaryTitle": "Resumo de impacto",
+      "typeToConfirmPrefix": "Escribe",
+      "typeToConfirmSuffix": "para confirmar"
+    }
   }
 }
