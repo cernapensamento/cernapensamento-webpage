@@ -1077,6 +1077,80 @@
       "impactSummaryTitle": "Resumen de impacto",
       "typeToConfirmPrefix": "Escribe",
       "typeToConfirmSuffix": "para confirmar"
+    },
+    "users": {
+      "heading": "Usuarios y roles",
+      "summaryCount": "{count} usuarios",
+      "searchPlaceholder": "Buscar por nombre, slug o correo...",
+      "filters": {
+        "roleLabel": "Filtrar por rol",
+        "allRoles": "Todos los roles",
+        "newsletterLabel": "Filtrar por boletín",
+        "newsletterAll": "Boletín: todos",
+        "newsletterSubscribed": "Suscritos al boletín",
+        "newsletterUnsubscribed": "No suscritos"
+      },
+      "columns": {
+        "user": "Usuario",
+        "roles": "Roles",
+        "activity": "Actividad",
+        "newsletter": "Boletín",
+        "lastSignIn": "Último acceso",
+        "actions": "Acciones"
+      },
+      "roles": {
+        "admin": "Admin",
+        "founder": "Fundador",
+        "member": "Miembro",
+        "guest": "Invitado",
+        "reader": "Lector"
+      },
+      "youBadge": "Tú",
+      "noName": "Sin nombre",
+      "neverSignedIn": "Nunca",
+      "unconfirmed": "Sin confirmar",
+      "publicationsCount": "{count} pub.",
+      "commentsCount": "{count} com.",
+      "newsletterYes": "Suscrito",
+      "newsletterNo": "No",
+      "details": {
+        "toggleLabel": "Ver detalles",
+        "createdAt": "Cuenta creada",
+        "lastSignInAt": "Último inicio de sesión",
+        "emailConfirmedAt": "Correo confirmado",
+        "publicationsBreakdown": "Publicaciones (Pub / Rev / Borr)",
+        "draft": "Borradores",
+        "inReview": "En revisión",
+        "published": "Publicadas",
+        "viewAuthorProfile": "Ver perfil de autor"
+      },
+      "roleManagement": {
+        "addRoleAria": "Asignar rol a {name}",
+        "addRoleTitle": "Asignar rol",
+        "revokeRoleAria": "Revocar rol {role} a {name}",
+        "grantEyebrow": "Asignación de rol",
+        "grantTitle": "Asignar rol {role}",
+        "grantDescription": "Vas a asignar el rol {role} a la cuenta de {name} ({email}). Los permisos se aplicarán de inmediato.",
+        "grantConfirm": "Asignar rol",
+        "revokeEyebrow": "Revocación de rol",
+        "revokeTitle": "Revocar rol {role}",
+        "revokeDescription": "Vas a retirar el rol {role} de la cuenta de {name} ({email}). Los permisos asociados se retirarán de inmediato.",
+        "revokeConfirm": "Revocar rol",
+        "grantSuccess": "Rol {role} asignado a {name}.",
+        "revokeSuccess": "Rol {role} revocado a {name}."
+      },
+      "errors": {
+        "unauthorized": "Debes iniciar sesión para realizar esta operación.",
+        "forbiddenAssign": "No tienes permiso para asignar roles.",
+        "forbiddenRevoke": "No tienes permiso para revocar roles.",
+        "invalidInput": "Los datos del usuario o del rol no son válidos.",
+        "selfDemotionBlocked": "No puedes revocar tu propio rol de administrador.",
+        "lastRoleBlocked": "Un usuario debe conservar al menos un rol asignado. Asigna otro rol (por ejemplo, lector) antes de revocar este.",
+        "lastAdminBlocked": "No se puede revocar el rol de administrador de la última cuenta administradora activa.",
+        "roleAlreadyAssigned": "Esta cuenta ya tiene asignado el rol seleccionado.",
+        "roleNotAssigned": "Esta cuenta no tiene asignado el rol seleccionado.",
+        "unexpectedError": "No se pudo actualizar el rol. Inténtalo de nuevo."
+      }
     }
   }
 }
