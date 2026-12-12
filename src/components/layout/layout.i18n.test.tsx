@@ -46,14 +46,18 @@ vi.mock('next/image', () => ({
   default: ({
     src,
     alt,
+    width,
+    height,
     className,
   }: {
     src: string;
     alt: string;
+    width?: number;
+    height?: number;
     className?: string;
   }) => (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt} className={className} />
+    <img src={src} alt={alt} width={width} height={height} className={className} />
   ),
 }));
 
@@ -101,6 +105,10 @@ describe('Layout components i18n and columnist canonicalization', () => {
     const logoImages = screen.getAllByAltText('Cerna');
     expect(logoImages.some((img) => img.getAttribute('src') === '/images/logo/cernawhite.webp')).toBe(true);
     expect(logoImages.some((img) => img.getAttribute('src') === '/images/logo/cernablack.webp')).toBe(true);
+    for (const img of logoImages) {
+      expect(Number(img.getAttribute('width'))).toBeGreaterThan(Number(img.getAttribute('height')));
+      expect(img.className).toContain('w-auto');
+    }
 
     const autoresToggle = screen.getByRole('button', { name: 'Autores' });
     await user.hover(autoresToggle);
