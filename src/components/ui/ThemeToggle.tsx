@@ -1,9 +1,12 @@
 'use client';
 
 import { useTheme } from '@/components/ThemeProvider';
-import { useEffect, useState } from 'react';
+import { type MouseEvent, useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useLocale } from '@/hooks/useLocale';
 import { getDictionaryClient } from '@/dictionaries/client';
+
+let activeTransitionId = 0;
 
 export default function ThemeToggle() {
   const { theme, setTheme, systemTheme } = useTheme();
@@ -15,13 +18,69 @@ export default function ThemeToggle() {
     const timer = setTimeout(() => setMounted(true), 0); return () => clearTimeout(timer);
   }, []);
 
-  const toggleTheme = () => {
+  const toggleTheme = (event: MouseEvent<HTMLButtonElement>) => {
     const currentTheme = theme === 'system' ? systemTheme : theme;
-    if (currentTheme === 'dark') {
-      setTheme('light');
-    } else {
-      setTheme('dark');
+    const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (
+      typeof document === 'undefined' ||
+      typeof document.startViewTransition !== 'function' ||
+      prefersReducedMotion
+    ) {
+      setTheme(nextTheme);
+      return;
     }
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const endRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+
+    const transitionId = ++activeTransitionId;
+    document.documentElement.dataset.themeTransition = 'active';
+
+    const transition = document.startViewTransition(() => {
+      flushSync(() => {
+        setTheme(nextTheme);
+      });
+    });
+
+    transition.ready
+      .then(() => {
+        document.documentElement.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${endRadius}px at ${x}px ${y}px)`,
+            ],
+          },
+          {
+            duration: 750,
+            easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+            pseudoElement: '::view-transition-new(root)',
+          }
+        );
+      })
+      .catch(() => {
+        // Ignore aborted transitions when toggling rapidly
+      });
+
+    transition.finished
+      .catch(() => {
+        // Ignore aborted transitions
+      })
+      .finally(() => {
+        if (activeTransitionId === transitionId) {
+          delete document.documentElement.dataset.themeTransition;
+        }
+      });
   };
 
   // Prevent hydration mismatch by not rendering the icon until mounted
