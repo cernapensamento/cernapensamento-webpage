@@ -102,7 +102,7 @@ describe('AdminStorageBrowser', () => {
     // Summary stats: total elements, storage used / capacity, and file-type ring chart
     expect(screen.getByText('42')).toBeInTheDocument();
     expect(screen.getByText('15.0 MB')).toBeInTheDocument();
-    expect(screen.getByText(/1\.00 GB/)).toBeInTheDocument();
+    expect(screen.getByText(/10\.00 GB/)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Tipos de ficheiro/i })).toBeInTheDocument();
     expect(screen.getByText('38 (90%)')).toBeInTheDocument();
     expect(screen.getByText('4 (10%)')).toBeInTheDocument();

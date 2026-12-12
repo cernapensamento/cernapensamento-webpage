@@ -4,7 +4,7 @@ export type StorageSortOption = (typeof STORAGE_SORT_OPTIONS)[number];
 export const STORAGE_PREFIX_FILTERS = ['users/', 'publications/'] as const;
 export type StoragePrefixFilter = (typeof STORAGE_PREFIX_FILTERS)[number];
 
-export const STORAGE_BUCKET_CAPACITY_BYTES = 1024 * 1024 * 1024; // 1 GB
+export const STORAGE_BUCKET_CAPACITY_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB
 
 export type StorageObjectCategory =
   | 'user_avatar'
