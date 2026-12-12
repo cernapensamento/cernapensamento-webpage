@@ -1077,6 +1077,54 @@
       "impactSummaryTitle": "Resumo de impacto",
       "typeToConfirmPrefix": "Escribe",
       "typeToConfirmSuffix": "para confirmar"
+    },
+    "comments": {
+      "title": "Moderación de comentarios",
+      "description": "Inspecciona, filtra e elimina comentarios en todas as publicacións do xornal.",
+      "searchPlaceholder": "Buscar no texto dos comentarios...",
+      "filterPublicationLabel": "Publicación",
+      "allPublications": "Todas as publicacións",
+      "filterAuthorLabel": "Autor",
+      "allAuthors": "Todos os autores",
+      "clearFilters": "Limpar filtros",
+      "totalCountSingular": "{count} comentario",
+      "totalCountPlural": "{count} comentarios",
+      "columns": {
+        "author": "Autor",
+        "comment": "Comentario",
+        "publication": "Publicación",
+        "date": "Data",
+        "actions": "Accións"
+      },
+      "expandComment": "Ver comentario completo",
+      "collapseComment": "Contraer comentario",
+      "unknownAuthor": "Usuario descoñecido",
+      "unknownPublication": "Publicación sen acceso",
+      "untitledPublication": "Sen título",
+      "statusBadge": {
+        "draft": "Borrador",
+        "in_review": "En revisión",
+        "published": "Publicado"
+      },
+      "deleteAction": "Eliminar",
+      "empty": "Aínda non hai comentarios rexistrados.",
+      "deleteModal": {
+        "eyebrow": "Moderación de comentarios",
+        "title": "Eliminar comentario",
+        "description": "Esta acción elimina o comentario de forma inmediata e permanente.",
+        "authorLabel": "Autor",
+        "snippetLabel": "Extracto",
+        "confirmLabel": "Eliminar comentario"
+      },
+      "toast": {
+        "deleted": "Comentario eliminado correctamente."
+      },
+      "errors": {
+        "unauthorized": "Debes iniciar sesión para realizar esta acción.",
+        "forbidden": "Non tes permisos para eliminar comentarios desde o panel de administración.",
+        "invalidCommentId": "Identificador de comentario non válido.",
+        "deleteFailed": "Non se puido eliminar o comentario."
+      }
     }
   }
 }
