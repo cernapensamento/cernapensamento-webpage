@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 type Theme = 'light' | 'dark' | 'system';
 
@@ -8,6 +8,7 @@ interface ThemeContextType {
   theme: Theme;
   setTheme: (theme: Theme) => void;
   systemTheme: 'light' | 'dark';
+  getResolvedTheme: () => 'light' | 'dark';
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
@@ -32,6 +33,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
     return 'light';
   });
+
+  const resolvedTheme = theme === 'system' ? systemTheme : theme;
+  const committedTheme = useRef(resolvedTheme);
+
+  useLayoutEffect(() => {
+    committedTheme.current = resolvedTheme;
+  }, [resolvedTheme]);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -93,7 +101,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, [theme, systemTheme]);
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, systemTheme }}>
+    <ThemeContext.Provider value={{ theme, setTheme, systemTheme, getResolvedTheme: () => committedTheme.current }}>
       {children}
     </ThemeContext.Provider>
   );

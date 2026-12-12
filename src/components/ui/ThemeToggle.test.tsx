@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ThemeToggle from './ThemeToggle';
 import { ThemeProvider } from '@/components/ThemeProvider';
 
@@ -126,6 +126,39 @@ describe('ThemeToggle radial wave transition', () => {
     await waitFor(() => {
       expect(document.documentElement.dataset.themeTransition).toBeUndefined();
     });
+  });
+
+  it('inverts the committed theme for each deferred transition update', async () => {
+    const updates: Array<() => void> = [];
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      writable: true,
+      value: (update: () => void) => {
+        updates.push(update);
+        return { ready: Promise.resolve(), finished: Promise.resolve() };
+      },
+    });
+    document.documentElement.animate = vi.fn();
+
+    render(
+      <ThemeProvider>
+        <ThemeToggle />
+      </ThemeProvider>
+    );
+
+    const button = await screen.findByRole('button', { name: 'Alternar tema' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+
+    expect(updates).toHaveLength(2);
+    expect(document.documentElement).not.toHaveClass('dark');
+
+    await act(async () => updates[0]());
+    expect(document.documentElement).toHaveClass('dark');
+
+    await act(async () => updates[1]());
+    expect(document.documentElement).not.toHaveClass('dark');
+    expect(window.localStorage.getItem('theme')).toBe('light');
   });
 
   it('switches immediately without animation when prefers-reduced-motion is enabled', async () => {

@@ -9,7 +9,7 @@ import { getDictionaryClient } from '@/dictionaries/client';
 let activeTransitionId = 0;
 
 export default function ThemeToggle() {
-  const { theme, setTheme, systemTheme } = useTheme();
+  const { theme, setTheme, systemTheme, getResolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const lang = useLocale();
   const dict = getDictionaryClient(lang);
@@ -18,10 +18,11 @@ export default function ThemeToggle() {
     const timer = setTimeout(() => setMounted(true), 0); return () => clearTimeout(timer);
   }, []);
 
-  const toggleTheme = (event: MouseEvent<HTMLButtonElement>) => {
-    const currentTheme = theme === 'system' ? systemTheme : theme;
-    const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
+  const invertTheme = () => {
+    setTheme(getResolvedTheme() === 'dark' ? 'light' : 'dark');
+  };
 
+  const toggleTheme = (event: MouseEvent<HTMLButtonElement>) => {
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -31,7 +32,7 @@ export default function ThemeToggle() {
       typeof document.startViewTransition !== 'function' ||
       prefersReducedMotion
     ) {
-      setTheme(nextTheme);
+      invertTheme();
       return;
     }
 
@@ -47,9 +48,7 @@ export default function ThemeToggle() {
     document.documentElement.dataset.themeTransition = 'active';
 
     const transition = document.startViewTransition(() => {
-      flushSync(() => {
-        setTheme(nextTheme);
-      });
+      flushSync(invertTheme);
     });
 
     transition.ready
