@@ -21,6 +21,7 @@ export type DbTableName = (typeof DB_TABLES)[keyof typeof DB_TABLES];
 export const DB_RPCS = {
   UNSUBSCRIBE_NEWSLETTER_BY_EMAIL: 'unsubscribe_newsletter_by_email',
   GET_SUBSCRIBERS_EMAILS: 'get_subscribers_emails',
+  ADMIN_LIST_USERS: 'admin_list_users',
 } as const;
 
 export const DESK_FILTERS = {
