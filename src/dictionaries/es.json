@@ -1151,6 +1151,62 @@
         "roleNotAssigned": "Esta cuenta no tiene asignado el rol seleccionado.",
         "unexpectedError": "No se pudo actualizar el rol. Inténtalo de nuevo."
       }
+    },
+    "storage": {
+      "title": "Almacenamiento de medios",
+      "subtitle": "Vista de solo lectura del depósito canónico `media`. Las miniaturas no se cargan por defecto para preservar el consumo de salida.",
+      "readOnlyBadge": "Solo lectura",
+      "summary": {
+        "totalObjects": "Objetos totales",
+        "totalSize": "Tamaño total",
+        "usersCategory": "Avatares (users/*)",
+        "publicationsCategory": "Publicaciones (publications/*)",
+        "legacyCategory": "Otros / Legado",
+        "objectsUnit": "archivos"
+      },
+      "filters": {
+        "prefixLabel": "Prefijo",
+        "prefixAll": "Todos los prefijos",
+        "prefixUsers": "Avatares (users/)",
+        "prefixPublications": "Publicaciones (publications/)",
+        "prefixOrphans": "Huérfanos (_orphans/)",
+        "searchPlaceholder": "Buscar por nombre o ruta...",
+        "sortLabel": "Ordenar por",
+        "sortNewest": "Más recientes",
+        "sortLargest": "Más grandes"
+      },
+      "table": {
+        "caption": "Objetos en el depósito media",
+        "colType": "Tipo",
+        "colPath": "Ruta / Archivo",
+        "colCategory": "Categoría",
+        "colSize": "Tamaño",
+        "colMime": "MIME",
+        "colCreated": "Creado",
+        "colEntity": "Entidad",
+        "colActions": "Acciones"
+      },
+      "categories": {
+        "user_avatar": "Avatar",
+        "publication_cover": "Portada",
+        "publication_inline": "Imagen en texto",
+        "publication_asset": "Recurso",
+        "orphan": "Huérfano",
+        "legacy": "Legado"
+      },
+      "missingEntity": "Entidad ausente",
+      "actions": {
+        "preview": "Previsualizar",
+        "open": "Abrir"
+      },
+      "previewModal": {
+        "eyebrow": "Previsualización bajo demanda",
+        "openInNewTab": "Abrir en nueva pestaña",
+        "sizeLabel": "Tamaño",
+        "mimeLabel": "Tipo MIME",
+        "pathLabel": "Ruta"
+      },
+      "empty": "No hay objetos de almacenamiento que coincidan con los filtros actuales."
     }
   }
 }
