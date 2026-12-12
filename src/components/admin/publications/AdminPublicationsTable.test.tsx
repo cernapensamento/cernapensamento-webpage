@@ -18,6 +18,7 @@ const mockToastError = vi.fn();
 const mockUpdateStatusAction = vi.fn();
 const mockTogglePinAction = vi.fn();
 const mockDeleteAction = vi.fn();
+const mockReassignAuthorAction = vi.fn();
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
@@ -44,6 +45,7 @@ vi.mock('@/actions/admin/publications', () => ({
   adminUpdatePublicationStatusAction: (...args: unknown[]) => mockUpdateStatusAction(...args),
   adminTogglePublicationPinAction: (...args: unknown[]) => mockTogglePinAction(...args),
   adminDeletePublicationAction: (...args: unknown[]) => mockDeleteAction(...args),
+  adminReassignPublicationAuthorAction: (...args: unknown[]) => mockReassignAuthorAction(...args),
 }));
 
 import AdminPublicationsTable from './AdminPublicationsTable';
@@ -252,5 +254,82 @@ describe('AdminPublicationsTable', () => {
       expect(mockDeleteAction).toHaveBeenCalledWith('pub-del', 'gl');
     });
     expect(mockRouterRefresh).toHaveBeenCalled();
+  });
+
+  it('opens inline author picker on click when publications:update_any is held, lists eligible authors, and reassigns authorship', async () => {
+    mockReassignAuthorAction.mockResolvedValue({ success: true });
+    const row = makeRow({
+      id: 'pub-reassign',
+      slug: 'ensaio-reasignar',
+      status: PUBLICATION_STATUSES.PUBLISHED,
+      author: { id: 'user-1', fullName: 'María Castro', slug: 'maria-castro' },
+    });
+    const eligibleAuthors = [
+      { id: 'user-1', fullName: 'María Castro' },
+      { id: 'user-2', fullName: 'Xoán Pérez' },
+      { id: 'user-3', fullName: 'Lucía Vázquez' },
+    ];
+
+    render(
+      <AdminPublicationsTable
+        lang="gl"
+        rows={[row]}
+        permissions={ALL_ADMIN_PUB_PERMS}
+        eligibleAuthors={eligibleAuthors}
+      />
+    );
+
+    // Edit link points to /[lang]/admin/publications/[slug]/edit alongside live preview link
+    const editLink = screen.getByRole('link', { name: 'Editar' });
+    expect(editLink).toHaveAttribute('href', '/gl/admin/publications/ensaio-reasignar/edit');
+    const viewLiveLink = screen.getByRole('link', { name: 'Ver' });
+    expect(viewLiveLink).toHaveAttribute('href', '/gl/articulo/ensaio-reasignar');
+
+    // Click Author cell button to open inline picker
+    const authorTrigger = screen.getByRole('button', {
+      name: /Reasignar autoría de O meu ensaio/i,
+    });
+    fireEvent.click(authorTrigger);
+
+    const select = screen.getByLabelText(/Seleccionar nova autoría para O meu ensaio/i);
+    expect(select).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Xoán Pérez' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Lucía Vázquez' })).toBeInTheDocument();
+
+    fireEvent.change(select, { target: { value: 'user-2' } });
+
+    await waitFor(() => {
+      expect(mockReassignAuthorAction).toHaveBeenCalledWith('pub-reassign', 'user-2', 'gl');
+    });
+    expect(mockToastSuccess).toHaveBeenCalled();
+    expect(mockRouterRefresh).toHaveBeenCalled();
+  });
+
+  it('hides inline author picker trigger and Edit link when publications:update_any is missing', () => {
+    const row = makeRow({
+      id: 'pub-readonly',
+      slug: 'solo-lectura',
+      status: PUBLICATION_STATUSES.PUBLISHED,
+    });
+
+    render(
+      <AdminPublicationsTable
+        lang="gl"
+        rows={[row]}
+        permissions={[PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.PUBLICATIONS_READ_ALL]}
+        eligibleAuthors={[{ id: 'user-2', fullName: 'Xoán Pérez' }]}
+      />
+    );
+
+    expect(screen.getByText('María Castro')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Reasignar autoría/i })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Editar' })).not.toBeInTheDocument();
+    // Live preview link still visible for published row
+    expect(screen.getByRole('link', { name: 'Ver' })).toHaveAttribute(
+      'href',
+      '/gl/articulo/solo-lectura'
+    );
   });
 });

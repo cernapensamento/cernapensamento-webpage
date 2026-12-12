@@ -11,11 +11,16 @@ import {
   DB_TABLES,
   NEWSLETTER_DISPATCH_COLS,
   NEWSLETTER_DISPATCH_STATUSES,
+  PERMISSIONS,
   PUBLICATION_COLS,
   PUBLICATION_STATUSES,
   PUBLICATION_TYPES,
+  ROLE_PERMISSIONS,
   USER_COLS,
+  USER_ROLE_COLS,
+  hasPermission,
   type NewsletterDispatchStatusValue,
+  type UserRoleValue,
 } from '../schema';
 import type { LocalizedString, PublicationStatus, PublicationType } from '../types';
 import {
@@ -509,6 +514,58 @@ export async function getAdminPublicationAuthorOptions(
         fullName: String((row as Record<string, unknown>)[USER_COLS.FULL_NAME] ?? '').trim(),
       }))
       .filter((opt) => opt.id.length > 0 && opt.fullName.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+const ELIGIBLE_AUTHOR_ROLES: readonly UserRoleValue[] = (
+  Object.entries(ROLE_PERMISSIONS) as Array<[UserRoleValue, readonly string[]]>
+)
+  .filter(([, perms]) => hasPermission(perms, PERMISSIONS.PUBLICATIONS_CREATE))
+  .map(([role]) => role);
+
+interface RawEligibleAuthorRow {
+  user_id?: string | null;
+  user?:
+    | { id?: string | null; full_name?: string | null }
+    | Array<{ id?: string | null; full_name?: string | null }>
+    | null;
+}
+
+/**
+ * Fetches eligible publication authors — users holding `publications:create`
+ * (e.g., `founder`, `member`, `guest`, `admin`) — deduplicated and sorted by name.
+ */
+export async function getAdminEligibleAuthorOptions(
+  client?: SupabaseClient
+): Promise<AdminAuthorOption[]> {
+  try {
+    const supabase = await resolveClient(client);
+    const { data, error } = await supabase
+      .from(DB_TABLES.USER_ROLES)
+      .select(
+        `${USER_ROLE_COLS.USER_ID}, user:${DB_TABLES.USERS} (${USER_COLS.ID}, ${USER_COLS.FULL_NAME})`
+      )
+      .in(USER_ROLE_COLS.ROLE_ID, [...ELIGIBLE_AUTHOR_ROLES]);
+
+    if (error || !Array.isArray(data)) {
+      return [];
+    }
+
+    const byId = new Map<string, string>();
+    for (const raw of data as unknown as RawEligibleAuthorRow[]) {
+      const userObj = Array.isArray(raw.user) ? raw.user[0] : raw.user;
+      const id = String(userObj?.id ?? raw.user_id ?? '').trim();
+      const fullName = String(userObj?.full_name ?? '').trim();
+      if (id && fullName && !byId.has(id)) {
+        byId.set(id, fullName);
+      }
+    }
+
+    return Array.from(byId.entries())
+      .map(([id, fullName]) => ({ id, fullName }))
+      .sort((a, b) => a.fullName.localeCompare(b.fullName));
   } catch {
     return [];
   }

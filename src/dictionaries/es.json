@@ -1142,9 +1142,19 @@
         "unpinAria": "Desfijar publicación",
         "pinnedLabel": "Fijada",
         "unpinnedLabel": "No fijada",
+        "edit": "Editar",
         "viewLive": "Ver",
         "delete": "Eliminar",
-        "statusAria": "Cambiar estado de {title}"
+        "statusAria": "Cambiar estado de {title}",
+        "reassignAuthorAria": "Reasignar autoría de {title}",
+        "selectAuthorAria": "Seleccionar nueva autoría para {title}",
+        "cancelReassignAria": "Cancelar reasignación de autoría"
+      },
+      "editor": {
+        "backToPublications": "Volver a Publicaciones",
+        "eyebrow": "Editor directo · Administración",
+        "heading": "Editar publicación",
+        "description": "Los cambios guardados desde el panel de administración se aplican directamente a la publicación sin requerir acceso al Escritorio."
       },
       "modals": {
         "publishNewsletterEyebrow": "Confirmación de publicación",
@@ -1168,7 +1178,8 @@
         "statusUpdated": "Estado de la publicación actualizado.",
         "pinned": "Publicación fijada en la portada.",
         "unpinned": "Publicación desfijada.",
-        "deleted": "Publicación eliminada permanentemente."
+        "deleted": "Publicación eliminada permanentemente.",
+        "authorReassigned": "Autoría de la publicación reasignada."
       },
       "errors": {
         "unauthorized": "Debes iniciar sesión para realizar esta acción.",
@@ -1179,6 +1190,8 @@
         "statusUpdateFailed": "No se pudo actualizar el estado de la publicación.",
         "pinUpdateFailed": "No se pudo actualizar el estado de fijado.",
         "deleteFailed": "No se pudo eliminar la publicación.",
+        "ineligibleAuthor": "El usuario seleccionado no tiene permiso para ser autor de publicaciones.",
+        "reassignAuthorFailed": "No se pudo reasignar la autoría de la publicación.",
         "serverError": "Se produjo un error inesperado en el servidor."
       }
     },
