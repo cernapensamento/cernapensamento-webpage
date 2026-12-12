@@ -17,6 +17,7 @@ export * from './client';
 
 // Query Services
 export * from './queries/publications';
+export * from './queries/adminPublications';
 export * from './queries/users';
 export * from './queries/adminUsers';
 export * from './queries/comments';

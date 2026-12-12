@@ -1,0 +1,422 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { i18n, resolveLocale, type Locale } from '@/i18n-config';
+import { getDictionary } from '@/dictionaries';
+import { getAuthenticatedUser } from '@/lib/auth';
+import { createClient as createServerSupabaseClient } from '@/lib/supabase/server';
+import {
+  DB_TABLES,
+  PERMISSIONS,
+  PUBLICATION_COLS,
+  PUBLICATION_STATUSES,
+  deletePublication,
+  formatDbError,
+  getPublicationAssetsForCleanup,
+  hasPermission,
+  setPublicationPinned,
+  updatePublicationStatus,
+  type PublicationStatus,
+} from '@/lib/db';
+import {
+  STORAGE_BUCKET,
+  cleanupPublicationImages,
+  extractBucketAndPathFromUrl,
+  sweepPublicationStorageFolder,
+} from '@/lib/storage';
+import { logAdminAction } from '@/lib/admin/logger';
+
+export interface AdminPublicationActionResult {
+  success: boolean;
+  error?: string;
+}
+
+const VALID_STATUS_SET = new Set<string>(Object.values(PUBLICATION_STATUSES));
+const INLINE_IMG_TAG_REGEX = /<img\b[^>]*\ssrc=(["'])([^"']+)\1[^>]*>/gi;
+
+function revalidateAdminPublicationPaths(slug?: string | null): void {
+  for (const loc of i18n.locales) {
+    revalidatePath(`/${loc}`);
+    revalidatePath(`/${loc}/articulos`);
+    revalidatePath(`/${loc}/escritorio`);
+    revalidatePath(`/${loc}/admin/publications`);
+    if (slug) {
+      revalidatePath(`/${loc}/articulo/${slug}`);
+    }
+  }
+}
+
+async function fetchPublicationLightMeta(
+  supabase: SupabaseClient,
+  publicationId: string
+): Promise<{ slug: string | null; status: string | null } | null> {
+  const { data } = await supabase
+    .from(DB_TABLES.PUBLICATIONS)
+    .select(`${PUBLICATION_COLS.SLUG}, ${PUBLICATION_COLS.STATUS}`)
+    .eq(PUBLICATION_COLS.ID, publicationId)
+    .maybeSingle();
+
+  if (!data) return null;
+  const row = data as Record<string, unknown>;
+  return {
+    slug: typeof row[PUBLICATION_COLS.SLUG] === 'string' ? (row[PUBLICATION_COLS.SLUG] as string) : null,
+    status: typeof row[PUBLICATION_COLS.STATUS] === 'string' ? (row[PUBLICATION_COLS.STATUS] as string) : null,
+  };
+}
+
+function isLanguageContentConstraintError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { code?: string; message?: string; details?: string };
+  const combined = `${err.message ?? ''} ${err.details ?? ''}`.toLowerCase();
+  return (
+    combined.includes('publications_language_content_check') ||
+    (err.code === '23514' && combined.includes('language_content'))
+  );
+}
+
+function isOwnedPublicationAssetUrl(
+  url: string,
+  publicationId: string,
+  authorId: string | null
+): boolean {
+  const safePubId = publicationId.trim();
+  if (!safePubId) return false;
+
+  const extracted = extractBucketAndPathFromUrl(url);
+  if (!extracted) return false;
+
+  const { bucket, path } = extracted;
+  if (path.includes('..') || bucket !== STORAGE_BUCKET) return false;
+
+  const segments = path.split('/').filter(Boolean);
+  if (segments.length === 0) return false;
+
+  if (
+    segments.length >= 3 &&
+    segments[0] === 'publications' &&
+    segments[1] === safePubId &&
+    safePubId !== 'covers' &&
+    safePubId !== 'inline'
+  ) {
+    return true;
+  }
+
+  if (!authorId) return false;
+
+  if (
+    segments.length >= 4 &&
+    segments[0] === 'publications' &&
+    (segments[1] === 'covers' || segments[1] === 'inline') &&
+    segments[2] === authorId
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function filterOwnedPublicationInlineHtml(
+  html: string | null | undefined,
+  publicationId: string,
+  authorId: string | null
+): string | null {
+  if (!html || typeof html !== 'string') return null;
+
+  let hasOwnedImg = false;
+  const filtered = html.replace(INLINE_IMG_TAG_REGEX, (fullTag, _quote: string, src: string) => {
+    if (isOwnedPublicationAssetUrl(src, publicationId, authorId)) {
+      hasOwnedImg = true;
+      return fullTag;
+    }
+    return '';
+  });
+
+  return hasOwnedImg ? filtered : null;
+}
+
+/**
+ * Inline status override for `/[lang]/admin/publications`.
+ * Enforces `publications:publish` when transitioning to `published` and
+ * `publications:update_any` when reverting to `draft` or `in_review`.
+ */
+export async function adminUpdatePublicationStatusAction(
+  publicationId: string,
+  newStatus: PublicationStatus,
+  lang: Locale | string = i18n.defaultLocale
+): Promise<AdminPublicationActionResult> {
+  const locale = resolveLocale(lang);
+  const dict = await getDictionary(locale);
+  const errDict = dict.admin.publications.errors;
+
+  try {
+    const { user, permissions } = await getAuthenticatedUser();
+    if (!user) {
+      return { success: false, error: errDict.unauthorized };
+    }
+
+    if (!VALID_STATUS_SET.has(newStatus)) {
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.status_override',
+        entityType: 'publication',
+        entityId: publicationId,
+        status: 'blocked',
+        metadata: { reason: 'invalid_status', toStatus: newStatus },
+      });
+      return { success: false, error: errDict.invalidStatus };
+    }
+
+    const requiredPermission =
+      newStatus === PUBLICATION_STATUSES.PUBLISHED
+        ? PERMISSIONS.PUBLICATIONS_PUBLISH
+        : PERMISSIONS.PUBLICATIONS_UPDATE_ANY;
+
+    if (
+      !hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS) ||
+      !hasPermission(permissions, requiredPermission)
+    ) {
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.status_override',
+        entityType: 'publication',
+        entityId: publicationId,
+        status: 'blocked',
+        metadata: { reason: 'missing_permission', requiredPermission, toStatus: newStatus },
+      });
+      return { success: false, error: errDict.forbidden };
+    }
+
+    const supabase = await createServerSupabaseClient();
+    const meta = await fetchPublicationLightMeta(supabase, publicationId);
+
+    const { success, error } = await updatePublicationStatus(publicationId, newStatus, supabase);
+
+    if (!success || error) {
+      const isIncompleteDraft = isLanguageContentConstraintError(error);
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.status_override',
+        entityType: 'publication',
+        entityId: publicationId,
+        status: 'error',
+        metadata: {
+          fromStatus: meta?.status ?? null,
+          toStatus: newStatus,
+          constraintError: isIncompleteDraft,
+          dbError: formatDbError(error),
+        },
+      });
+      return {
+        success: false,
+        error: isIncompleteDraft ? errDict.incompleteDraft : errDict.statusUpdateFailed,
+      };
+    }
+
+    revalidateAdminPublicationPaths(meta?.slug);
+
+    logAdminAction({
+      actorId: user.id,
+      action: 'publication.status_override',
+      entityType: 'publication',
+      entityId: publicationId,
+      status: 'success',
+      metadata: {
+        slug: meta?.slug ?? null,
+        fromStatus: meta?.status ?? null,
+        toStatus: newStatus,
+      },
+    });
+
+    return { success: true };
+  } catch (err) {
+    console.error('[Action:adminUpdatePublicationStatus] Unexpected error:', formatDbError(err));
+    return { success: false, error: errDict.serverError };
+  }
+}
+
+/**
+ * Inline pin/unpin toggle for `/[lang]/admin/publications`.
+ * Enforces `publications:pin`.
+ */
+export async function adminTogglePublicationPinAction(
+  publicationId: string,
+  isPinned: boolean,
+  lang: Locale | string = i18n.defaultLocale
+): Promise<AdminPublicationActionResult> {
+  const locale = resolveLocale(lang);
+  const dict = await getDictionary(locale);
+  const errDict = dict.admin.publications.errors;
+
+  try {
+    const { user, permissions } = await getAuthenticatedUser();
+    if (!user) {
+      return { success: false, error: errDict.unauthorized };
+    }
+
+    if (
+      !hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS) ||
+      !hasPermission(permissions, PERMISSIONS.PUBLICATIONS_PIN)
+    ) {
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.pin_toggle',
+        entityType: 'publication',
+        entityId: publicationId,
+        status: 'blocked',
+        metadata: { reason: 'missing_permission', isPinned },
+      });
+      return { success: false, error: errDict.forbidden };
+    }
+
+    const supabase = await createServerSupabaseClient();
+    const meta = await fetchPublicationLightMeta(supabase, publicationId);
+
+    const { success, error } = await setPublicationPinned(publicationId, isPinned, supabase);
+    if (!success || error) {
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.pin_toggle',
+        entityType: 'publication',
+        entityId: publicationId,
+        status: 'error',
+        metadata: { isPinned, dbError: formatDbError(error) },
+      });
+      return { success: false, error: errDict.pinUpdateFailed };
+    }
+
+    revalidateAdminPublicationPaths(meta?.slug);
+
+    logAdminAction({
+      actorId: user.id,
+      action: 'publication.pin_toggle',
+      entityType: 'publication',
+      entityId: publicationId,
+      status: 'success',
+      metadata: { slug: meta?.slug ?? null, isPinned },
+    });
+
+    return { success: true };
+  } catch (err) {
+    console.error('[Action:adminTogglePublicationPin] Unexpected error:', formatDbError(err));
+    return { success: false, error: errDict.serverError };
+  }
+}
+
+/**
+ * Protected hard-delete for `/[lang]/admin/publications`.
+ * Enforces `publications:delete_any` across all statuses (`draft`, `in_review`, `published`),
+ * runs authenticated RLS deletion first (cascading `comments`, `publication_tags`,
+ * `newsletter_dispatches`), then performs best-effort Storage cleanup across all locale keys.
+ */
+export async function adminDeletePublicationAction(
+  publicationId: string,
+  lang: Locale | string = i18n.defaultLocale
+): Promise<AdminPublicationActionResult> {
+  const locale = resolveLocale(lang);
+  const dict = await getDictionary(locale);
+  const errDict = dict.admin.publications.errors;
+
+  try {
+    const { user, permissions } = await getAuthenticatedUser();
+    if (!user) {
+      return { success: false, error: errDict.unauthorized };
+    }
+
+    if (
+      !hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS) ||
+      !hasPermission(permissions, PERMISSIONS.PUBLICATIONS_DELETE_ANY)
+    ) {
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.delete',
+        entityType: 'publication',
+        entityId: publicationId,
+        status: 'blocked',
+        metadata: { reason: 'missing_permission' },
+      });
+      return { success: false, error: errDict.forbidden };
+    }
+
+    const supabase = await createServerSupabaseClient();
+    const [meta, pubAssets] = await Promise.all([
+      fetchPublicationLightMeta(supabase, publicationId),
+      getPublicationAssetsForCleanup(publicationId, supabase),
+    ]);
+
+    const { success, error } = await deletePublication(publicationId, supabase);
+    if (!success || error) {
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.delete',
+        entityType: 'publication',
+        entityId: publicationId,
+        status: 'error',
+        metadata: { slug: meta?.slug ?? null, dbError: formatDbError(error) },
+      });
+      return { success: false, error: errDict.deleteFailed };
+    }
+
+    // Best-effort Storage sweep using caller's authenticated RLS client (`media:delete_any`)
+    try {
+      await sweepPublicationStorageFolder(supabase, publicationId);
+    } catch (sweepErr) {
+      console.error(
+        '[Action:adminDeletePublication] Failed to sweep publication folder:',
+        formatDbError(sweepErr)
+      );
+    }
+
+    if (pubAssets) {
+      const safeCoverUrl =
+        pubAssets.cover_image_url &&
+        isOwnedPublicationAssetUrl(pubAssets.cover_image_url, publicationId, pubAssets.author_id)
+          ? pubAssets.cover_image_url
+          : null;
+      const safeContentGl = filterOwnedPublicationInlineHtml(
+        pubAssets.content?.gl,
+        publicationId,
+        pubAssets.author_id
+      );
+      const safeContentEs = filterOwnedPublicationInlineHtml(
+        pubAssets.content?.es,
+        publicationId,
+        pubAssets.author_id
+      );
+
+      if (safeCoverUrl || safeContentGl || safeContentEs) {
+        try {
+          await cleanupPublicationImages(supabase, {
+            coverUrl: safeCoverUrl,
+            contentGl: safeContentGl,
+            contentEs: safeContentEs,
+          });
+        } catch (cleanupErr) {
+          console.error(
+            '[Action:adminDeletePublication] Failed to cleanup publication images:',
+            formatDbError(cleanupErr)
+          );
+        }
+      }
+    }
+
+    revalidateAdminPublicationPaths(meta?.slug);
+
+    logAdminAction({
+      actorId: user.id,
+      action: 'publication.delete',
+      entityType: 'publication',
+      entityId: publicationId,
+      status: 'success',
+      metadata: {
+        slug: meta?.slug ?? null,
+        previousStatus: meta?.status ?? null,
+      },
+    });
+
+    return { success: true };
+  } catch (err) {
+    console.error('[Action:adminDeletePublication] Unexpected error:', formatDbError(err));
+    return { success: false, error: errDict.serverError };
+  }
+}

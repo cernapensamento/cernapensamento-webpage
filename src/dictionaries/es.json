@@ -1078,6 +1078,110 @@
       "typeToConfirmPrefix": "Escribe",
       "typeToConfirmSuffix": "para confirmar"
     },
+    "publications": {
+      "heading": "Publicaciones",
+      "description": "Consulta, filtra y gestiona todas las publicaciones de la revista en cualquier estado, incluido el estado de la newsletter.",
+      "searchPlaceholder": "Buscar por título o slug...",
+      "showingRange": "Mostrando {from}–{to} de {total}",
+      "clearFilters": "Limpiar filtros",
+      "filters": {
+        "statusAll": "Todos los estados",
+        "typeAll": "Todos los tipos",
+        "authorAll": "Todos los autores",
+        "pinnedAll": "Fijado: todos",
+        "pinnedOnly": "Solo fijadas",
+        "unpinnedOnly": "No fijadas",
+        "newsletterAll": "Newsletter: todos",
+        "sortLabel": "Ordenar por",
+        "sortUpdated": "Última actualización",
+        "sortPublished": "Fecha de publicación"
+      },
+      "columns": {
+        "title": "Publicación",
+        "author": "Autoría",
+        "status": "Estado",
+        "type": "Tipo",
+        "language": "Idioma",
+        "pinned": "Fijada",
+        "dates": "Fechas",
+        "newsletter": "Newsletter",
+        "actions": "Acciones"
+      },
+      "statuses": {
+        "draft": "Borrador",
+        "in_review": "En revisión",
+        "published": "Publicado"
+      },
+      "types": {
+        "article": "Artículo",
+        "essay": "Ensayo",
+        "reportage": "Reportaje",
+        "column": "Columna",
+        "interview": "Entrevista",
+        "poetry": "Poesía",
+        "news": "Noticia"
+      },
+      "newsletter": {
+        "sent": "Enviada",
+        "pending": "Pendiente / Reintentando {attempts}/{max}",
+        "failed": "Fallida {attempts}/{max}",
+        "notSent": "No enviada",
+        "detailsAria": "Ver detalles de envío de la newsletter",
+        "attemptsLabel": "Intentos",
+        "statusCodeLabel": "Último código HTTP",
+        "nextAttemptLabel": "Próximo intento",
+        "sentAtLabel": "Enviada el",
+        "noneValue": "—"
+      },
+      "dates": {
+        "updated": "Act.",
+        "published": "Pub."
+      },
+      "actions": {
+        "pinAria": "Fijar publicación",
+        "unpinAria": "Desfijar publicación",
+        "pinnedLabel": "Fijada",
+        "unpinnedLabel": "No fijada",
+        "viewLive": "Ver",
+        "delete": "Eliminar",
+        "statusAria": "Cambiar estado de {title}"
+      },
+      "modals": {
+        "publishNewsletterEyebrow": "Confirmación de publicación",
+        "publishNewsletterTitle": "¿Publicar y enviar newsletter?",
+        "publishNewsletterDescription": "Esta publicación todavía no se ha enviado por newsletter. Al publicarla, se activará el envío automático a las personas suscritas.",
+        "publishNewsletterConfirm": "Publicar y enviar",
+        "unpublishEyebrow": "Retirada de publicación",
+        "unpublishTitle": "¿Despublicar esta publicación?",
+        "unpublishDescription": "La publicación desaparecerá del sitio público y se borrará su fecha de publicación (published_at).",
+        "unpublishConfirm": "Confirmar despublicación",
+        "deleteEyebrow": "Eliminación permanente",
+        "deleteTitle": "¿Eliminar publicación permanentemente?",
+        "deleteDescription": "Esta acción elimina definitivamente la publicación, sus comentarios, etiquetas asociadas, registros de newsletter e imágenes almacenadas. No se puede deshacer.",
+        "deleteConfirm": "Eliminar definitivamente",
+        "impactStatus": "Estado actual",
+        "impactComments": "Comentarios",
+        "impactTags": "Etiquetas",
+        "impactNewsletter": "Newsletter"
+      },
+      "feedback": {
+        "statusUpdated": "Estado de la publicación actualizado.",
+        "pinned": "Publicación fijada en la portada.",
+        "unpinned": "Publicación desfijada.",
+        "deleted": "Publicación eliminada permanentemente."
+      },
+      "errors": {
+        "unauthorized": "Debes iniciar sesión para realizar esta acción.",
+        "forbidden": "No tienes permisos suficientes para realizar esta operación.",
+        "invalidStatus": "Estado de publicación no válido.",
+        "notFound": "No se encontró la publicación solicitada.",
+        "incompleteDraft": "No se puede publicar: falta el título o el contenido completo en los idiomas configurados.",
+        "statusUpdateFailed": "No se pudo actualizar el estado de la publicación.",
+        "pinUpdateFailed": "No se pudo actualizar el estado de fijado.",
+        "deleteFailed": "No se pudo eliminar la publicación.",
+        "serverError": "Se produjo un error inesperado en el servidor."
+      }
+    },
     "users": {
       "heading": "Usuarios y roles",
       "summaryCount": "{count} usuarios",
