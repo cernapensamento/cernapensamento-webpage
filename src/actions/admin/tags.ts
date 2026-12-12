@@ -307,13 +307,13 @@ export async function deleteAdminTagAction(
     status: 'success',
     metadata: {
       slug: existing.slug,
-      untaggedPublications: affectedSlugs.length,
+      untaggedPublications: existing.usageCount,
     },
   });
 
   return {
     success: true,
     deletedTagId: tagId,
-    untaggedCount: affectedSlugs.length,
+    untaggedCount: existing.usageCount,
   };
 }

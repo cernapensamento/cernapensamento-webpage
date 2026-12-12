@@ -264,6 +264,27 @@ export async function countUserPublications(
 }
 
 /**
+ * Checks whether the target user is the last remaining `admin` in `public.user_roles`
+ * via the `admin_is_last_admin` SECURITY DEFINER RPC (guarded by `has_permission('users:delete')`).
+ * Works accurately even for narrow `users:delete` roles lacking `users:read`.
+ */
+export async function isLastAdminUser(
+  userId: string,
+  client?: SupabaseClient
+): Promise<{ isLastAdmin: boolean; error: PostgrestError | null }> {
+  const supabase = await resolveClient(client);
+  const { data, error } = await supabase.rpc(DB_RPCS.ADMIN_IS_LAST_ADMIN, {
+    target_user_id: userId,
+  });
+
+  if (error) {
+    return { isLastAdmin: false, error };
+  }
+
+  return { isLastAdmin: Boolean(data), error: null };
+}
+
+/**
  * Fetches a target user's stored `avatar_url` before account deletion so legacy
  * avatar paths can be swept alongside `users/{userId}/`.
  */
@@ -288,4 +309,31 @@ export async function getUserAvatarUrl(
       : null;
 
   return { avatarUrl, error: null };
+}
+
+/**
+ * Fetches a target user's public author `slug` so role changes and account
+ * deletions can revalidate `/[lang]/autor/[slug]`.
+ */
+export async function getUserSlug(
+  userId: string,
+  client?: SupabaseClient
+): Promise<{ slug: string | null; error: PostgrestError | null }> {
+  const supabase = await resolveClient(client);
+  const { data, error } = await supabase
+    .from(DB_TABLES.USERS)
+    .select(USER_COLS.SLUG)
+    .eq(USER_COLS.ID, userId)
+    .maybeSingle();
+
+  if (error) {
+    return { slug: null, error };
+  }
+
+  const slug =
+    data && typeof (data as Record<string, unknown>)[USER_COLS.SLUG] === 'string'
+      ? ((data as Record<string, unknown>)[USER_COLS.SLUG] as string)
+      : null;
+
+  return { slug, error: null };
 }

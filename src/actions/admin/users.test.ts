@@ -12,7 +12,9 @@ const mockCountUsersWithRole = vi.fn();
 const mockInsertUserRole = vi.fn();
 const mockDeleteUserRole = vi.fn();
 const mockCountUserPublications = vi.fn();
+const mockIsLastAdminUser = vi.fn();
 const mockGetUserAvatarUrl = vi.fn();
+const mockGetUserSlug = vi.fn();
 const mockDeleteAuthUserAsAdmin = vi.fn();
 const mockSweepUserAvatarStorageFolder = vi.fn();
 
@@ -43,7 +45,9 @@ vi.mock('@/lib/db/queries/adminUsers', async () => {
     insertUserRole: (...args: unknown[]) => mockInsertUserRole(...args),
     deleteUserRole: (...args: unknown[]) => mockDeleteUserRole(...args),
     countUserPublications: (...args: unknown[]) => mockCountUserPublications(...args),
+    isLastAdminUser: (...args: unknown[]) => mockIsLastAdminUser(...args),
     getUserAvatarUrl: (...args: unknown[]) => mockGetUserAvatarUrl(...args),
+    getUserSlug: (...args: unknown[]) => mockGetUserSlug(...args),
   };
 });
 
@@ -69,6 +73,7 @@ describe('Admin Users Role Management Server Actions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockCreateClient.mockResolvedValue(FAKE_CLIENT);
+    mockGetUserSlug.mockResolvedValue({ slug: 'target-author', error: null });
   });
 
   describe('grantUserRoleAction', () => {
@@ -127,6 +132,12 @@ describe('Admin Users Role Management Server Actions', () => {
       expect(mockInsertUserRole).toHaveBeenCalledWith(TARGET_ID, USER_ROLES.MEMBER, FAKE_CLIENT);
       expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/admin/users');
       expect(mockRevalidatePath).toHaveBeenCalledWith('/es/admin/users');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/gl');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/es');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/autores');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/es/autores');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/autor/target-author');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/es/autor/target-author');
       expect(mockLogAdminAction).toHaveBeenCalledWith(
         expect.objectContaining({
           actorId: ACTOR_ID,
@@ -318,6 +329,12 @@ describe('Admin Users Role Management Server Actions', () => {
       expect(mockDeleteUserRole).toHaveBeenCalledWith(TARGET_ID, USER_ROLES.MEMBER, FAKE_CLIENT);
       expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/admin/users');
       expect(mockRevalidatePath).toHaveBeenCalledWith('/es/admin/users');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/gl');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/es');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/autores');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/es/autores');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/autor/target-author');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/es/autor/target-author');
       expect(mockLogAdminAction).toHaveBeenCalledWith(
         expect.objectContaining({
           actorId: ACTOR_ID,
@@ -442,8 +459,7 @@ describe('Admin Users Role Management Server Actions', () => {
         permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.USERS_DELETE],
       });
       mockCountUserPublications.mockResolvedValue({ count: 0, error: null });
-      mockGetUserRoleIds.mockResolvedValue({ roles: [USER_ROLES.ADMIN], error: null });
-      mockCountUsersWithRole.mockResolvedValue({ count: 1, error: null });
+      mockIsLastAdminUser.mockResolvedValue({ isLastAdmin: true, error: null });
 
       const res = await deleteUserAction({ targetUserId: TARGET_ID, lang: 'es' });
 
@@ -469,7 +485,7 @@ describe('Admin Users Role Management Server Actions', () => {
         permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.USERS_DELETE, PERMISSIONS.MEDIA_DELETE_ANY],
       });
       mockCountUserPublications.mockResolvedValue({ count: 0, error: null });
-      mockGetUserRoleIds.mockResolvedValue({ roles: [USER_ROLES.READER], error: null });
+      mockIsLastAdminUser.mockResolvedValue({ isLastAdmin: false, error: null });
       mockGetUserAvatarUrl.mockResolvedValue({
         avatarUrl: 'https://cdn.example/media/profiles/legacy/avatar.webp',
         error: null,
@@ -488,6 +504,12 @@ describe('Admin Users Role Management Server Actions', () => {
       );
       expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/admin/users');
       expect(mockRevalidatePath).toHaveBeenCalledWith('/es/admin/users');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/autores');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/es/autores');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/autor/target-author');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/es/autor/target-author');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/admin/comments');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/es/admin/comments');
       expect(mockLogAdminAction).toHaveBeenCalledWith(
         expect.objectContaining({
           actorId: ACTOR_ID,
@@ -507,7 +529,7 @@ describe('Admin Users Role Management Server Actions', () => {
         permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.USERS_DELETE],
       });
       mockCountUserPublications.mockResolvedValue({ count: 0, error: null });
-      mockGetUserRoleIds.mockResolvedValue({ roles: [USER_ROLES.READER], error: null });
+      mockIsLastAdminUser.mockResolvedValue({ isLastAdmin: false, error: null });
       mockGetUserAvatarUrl.mockResolvedValue({ avatarUrl: null, error: null });
       mockDeleteAuthUserAsAdmin.mockResolvedValue({ ok: true, actorId: ACTOR_ID });
       mockSweepUserAvatarStorageFolder.mockRejectedValue(new Error('Storage timeout'));
@@ -537,7 +559,7 @@ describe('Admin Users Role Management Server Actions', () => {
         permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.USERS_DELETE],
       });
       mockCountUserPublications.mockResolvedValue({ count: 0, error: null });
-      mockGetUserRoleIds.mockResolvedValue({ roles: [USER_ROLES.READER], error: null });
+      mockIsLastAdminUser.mockResolvedValue({ isLastAdmin: false, error: null });
       mockGetUserAvatarUrl.mockResolvedValue({ avatarUrl: null, error: null });
       mockDeleteAuthUserAsAdmin.mockResolvedValue({
         ok: false,

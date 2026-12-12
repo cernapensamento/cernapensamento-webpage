@@ -276,6 +276,8 @@ export async function createTagWithTranslations(
         );
 
       if (transError) {
+        // Best-effort cleanup of the newly created tag so no untranslated orphan remains
+        await supabase.from(DB_TABLES.TAGS).delete().eq(TAG_COLS.ID, tagData.id);
         return { success: false, error: transError };
       }
     }

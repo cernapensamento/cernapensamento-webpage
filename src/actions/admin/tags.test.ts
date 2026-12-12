@@ -295,7 +295,7 @@ describe('Admin Tags Server Actions', () => {
         slug: 'obsoleta',
         nameGl: 'Obsoleta',
         nameEs: 'Obsoleta',
-        usageCount: 2,
+        usageCount: 5,
         createdAt: null,
       });
       getPublicationSlugsByTagIdMock.mockResolvedValue(['pub-a', 'pub-b']);
@@ -305,7 +305,7 @@ describe('Admin Tags Server Actions', () => {
 
       expect(res.success).toBe(true);
       expect(res.deletedTagId).toBe('tag-9');
-      expect(res.untaggedCount).toBe(2);
+      expect(res.untaggedCount).toBe(5);
       expect(deleteTagByIdMock).toHaveBeenCalledWith('tag-9', MOCK_SUPABASE);
       expect(revalidatePathMock).toHaveBeenCalledWith('/gl/admin/tags');
       expect(revalidatePathMock).toHaveBeenCalledWith('/es/admin/tags');
@@ -324,7 +324,7 @@ describe('Admin Tags Server Actions', () => {
           status: 'success',
           metadata: expect.objectContaining({
             slug: 'obsoleta',
-            untaggedPublications: 2,
+            untaggedPublications: 5,
           }),
         })
       );

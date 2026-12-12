@@ -257,10 +257,24 @@ export interface UserAvatarSweepResult {
 }
 
 function isOwnedUserAvatarPath(path: string, userId: string): boolean {
+  if (!path || !userId) return false;
+  if (path.includes('\\') || /%2e/i.test(path)) return false;
+
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return false;
+  }
+
+  if (decoded.includes('\\')) return false;
+  const segments = decoded.split('/');
+  if (segments.some((seg) => seg === '..' || seg === '.')) return false;
+
   return (
-    path.startsWith(`users/${userId}/`) ||
-    path.startsWith(`profiles/${userId}/`) ||
-    path.startsWith(`avatares/${userId}/`)
+    decoded.startsWith(`users/${userId}/`) ||
+    decoded.startsWith(`profiles/${userId}/`) ||
+    decoded.startsWith(`avatares/${userId}/`)
   );
 }
 

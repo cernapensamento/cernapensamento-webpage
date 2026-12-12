@@ -14,7 +14,9 @@ import {
   deleteUserRole,
   getUserAvatarUrl,
   getUserRoleIds,
+  getUserSlug,
   insertUserRole,
+  isLastAdminUser,
   isProtectedAdminRole,
   sortUserRoles,
 } from '@/lib/db/queries/adminUsers';
@@ -49,9 +51,29 @@ export interface AdminRoleMutationInput {
   lang?: string;
 }
 
-function revalidateAdminUsersPaths(): void {
+interface RevalidateAdminUsersOptions {
+  includeHome?: boolean;
+  includePublicAuthors?: boolean;
+  includeAdminComments?: boolean;
+  authorSlug?: string | null;
+}
+
+function revalidateAdminUsersPaths(options: RevalidateAdminUsersOptions = {}): void {
+  const slug = options.authorSlug?.trim() || null;
   for (const loc of i18n.locales) {
     revalidatePath(`/${loc}/admin/users`);
+    if (options.includeHome) {
+      revalidatePath(`/${loc}`);
+    }
+    if (options.includePublicAuthors) {
+      revalidatePath(`/${loc}/autores`);
+      if (slug) {
+        revalidatePath(`/${loc}/autor/${slug}`);
+      }
+    }
+    if (options.includeAdminComments) {
+      revalidatePath(`/${loc}/admin/comments`);
+    }
   }
 }
 
@@ -124,7 +146,10 @@ export async function grantUserRoleAction(
     return { success: false, code: 'DB_ERROR', error: errors.unexpectedError };
   }
 
-  const { roles } = await getUserRoleIds(targetUserId, supabase);
+  const [{ roles }, { slug: authorSlug }] = await Promise.all([
+    getUserRoleIds(targetUserId, supabase),
+    getUserSlug(targetUserId, supabase),
+  ]);
 
   logAdminAction({
     actorId: user.id,
@@ -135,7 +160,11 @@ export async function grantUserRoleAction(
     metadata: { role },
   });
 
-  revalidateAdminUsersPaths();
+  revalidateAdminUsersPaths({
+    includeHome: true,
+    includePublicAuthors: true,
+    authorSlug,
+  });
 
   return {
     success: true,
@@ -286,6 +315,7 @@ export async function revokeUserRoleAction(
   }
 
   const updatedRoles = sortUserRoles(currentRoles.filter((r) => r !== role));
+  const { slug: authorSlug } = await getUserSlug(targetUserId, supabase);
 
   logAdminAction({
     actorId: user.id,
@@ -296,7 +326,11 @@ export async function revokeUserRoleAction(
     metadata: { role },
   });
 
-  revalidateAdminUsersPaths();
+  revalidateAdminUsersPaths({
+    includeHome: true,
+    includePublicAuthors: true,
+    authorSlug,
+  });
 
   return {
     success: true,
@@ -418,57 +452,41 @@ export async function deleteUserAction(
     };
   }
 
-  // (b) Last-admin pre-check
-  const { roles: targetRoles, error: rolesError } = await getUserRoleIds(targetUserId, supabase);
-  if (rolesError) {
+  // (b) Last-admin pre-check via SECURITY DEFINER RPC (works for narrow users:delete roles without users:read)
+  const { isLastAdmin, error: lastAdminError } = await isLastAdminUser(targetUserId, supabase);
+  if (lastAdminError) {
     logAdminAction({
       actorId: user.id,
       action: PERMISSIONS.USERS_DELETE,
       entityType: 'user',
       entityId: targetUserId,
       status: 'error',
-      metadata: { step: 'get_target_roles', code: rolesError.code },
+      metadata: { step: 'check_last_admin', code: lastAdminError.code },
     });
     return { success: false, code: 'DB_ERROR', error: deleteErrors.unexpectedError };
   }
 
-  const targetAdminRole = targetRoles.find((r) => isProtectedAdminRole(r));
-  if (targetAdminRole) {
-    const { count: adminCount, error: adminCountError } = await countUsersWithRole(
-      targetAdminRole,
-      supabase
-    );
-    if (adminCountError) {
-      logAdminAction({
-        actorId: user.id,
-        action: PERMISSIONS.USERS_DELETE,
-        entityType: 'user',
-        entityId: targetUserId,
-        status: 'error',
-        metadata: { step: 'count_admins', code: adminCountError.code },
-      });
-      return { success: false, code: 'DB_ERROR', error: deleteErrors.unexpectedError };
-    }
-
-    if (adminCount <= 1) {
-      logAdminAction({
-        actorId: user.id,
-        action: PERMISSIONS.USERS_DELETE,
-        entityType: 'user',
-        entityId: targetUserId,
-        status: 'blocked',
-        metadata: { reason: 'last_admin' },
-      });
-      return {
-        success: false,
-        code: 'LAST_ADMIN_BLOCKED',
-        error: deleteErrors.lastAdminBlocked,
-      };
-    }
+  if (isLastAdmin) {
+    logAdminAction({
+      actorId: user.id,
+      action: PERMISSIONS.USERS_DELETE,
+      entityType: 'user',
+      entityId: targetUserId,
+      status: 'blocked',
+      metadata: { reason: 'last_admin' },
+    });
+    return {
+      success: false,
+      code: 'LAST_ADMIN_BLOCKED',
+      error: deleteErrors.lastAdminBlocked,
+    };
   }
 
-  // Capture legacy avatar URL before deletion cascades public.users
-  const { avatarUrl } = await getUserAvatarUrl(targetUserId, supabase);
+  // Capture legacy avatar URL and author slug before deletion cascades public.users
+  const [{ avatarUrl }, { slug: authorSlug }] = await Promise.all([
+    getUserAvatarUrl(targetUserId, supabase),
+    getUserSlug(targetUserId, supabase),
+  ]);
 
   // Invoke isolated server-only Auth Admin wrapper (re-verifies session + users:delete)
   const authResult = await deleteAuthUserAsAdmin(targetUserId);
@@ -532,7 +550,11 @@ export async function deleteUserAction(
     },
   });
 
-  revalidateAdminUsersPaths();
+  revalidateAdminUsersPaths({
+    includePublicAuthors: true,
+    includeAdminComments: true,
+    authorSlug,
+  });
 
   return { success: true };
 }

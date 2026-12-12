@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { DB_RPCS, USER_ROLES } from '../schema';
 import { MAX_PAGE_SIZE } from '@/lib/admin/searchParams';
-import { countUserPublications, getAdminUsers } from './adminUsers';
+import { countUserPublications, getAdminUsers, isLastAdminUser } from './adminUsers';
 
 function createMockRpcClient(response: { data: unknown; error: unknown }) {
   const rpc = vi.fn().mockResolvedValue(response);
@@ -147,5 +147,28 @@ describe('countUserPublications DAL query', () => {
     const result = await countUserPublications('22222222-2222-4222-8222-222222222222', client);
 
     expect(result).toEqual({ count: 0, error: rpcError });
+  });
+});
+
+describe('isLastAdminUser DAL query', () => {
+  it('invokes admin_is_last_admin RPC and returns boolean result', async () => {
+    const { client, rpc } = createMockRpcClient({ data: true, error: null });
+    const targetId = '22222222-2222-4222-8222-222222222222';
+
+    const result = await isLastAdminUser(targetId, client);
+
+    expect(rpc).toHaveBeenCalledWith(DB_RPCS.ADMIN_IS_LAST_ADMIN, {
+      target_user_id: targetId,
+    });
+    expect(result).toEqual({ isLastAdmin: true, error: null });
+  });
+
+  it('surfaces RPC permission error without swallowing it', async () => {
+    const rpcError = { message: 'Permission denied: users:delete required', code: '42501' };
+    const { client } = createMockRpcClient({ data: null, error: rpcError });
+
+    const result = await isLastAdminUser('22222222-2222-4222-8222-222222222222', client);
+
+    expect(result).toEqual({ isLastAdmin: false, error: rpcError });
   });
 });

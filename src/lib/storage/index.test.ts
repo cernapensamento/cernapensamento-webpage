@@ -312,6 +312,27 @@ describe('Storage index module', () => {
       expect(mockRemove).not.toHaveBeenCalled();
     });
 
+    it('sweepUserAvatarStorageFolder rejects path traversal segments in legacy avatar URLs', async () => {
+      const mockList = vi.fn().mockResolvedValue({ data: [], error: null });
+      mockFrom.mockReturnValue({
+        list: mockList,
+        remove: mockRemove,
+      });
+
+      const maliciousUrls = [
+        'https://supabase.co/storage/v1/object/public/media/users/user-123/../other-user/avatar.webp',
+        'https://supabase.co/storage/v1/object/public/media/users/user-123/%2e%2e/other-user/avatar.webp',
+        'https://supabase.co/storage/v1/object/public/media/profiles/user-123/%2E%2E/other-user/avatar.webp',
+        'https://supabase.co/storage/v1/object/public/media/users/user-123\\..\\other-user\\avatar.webp',
+      ];
+
+      for (const url of maliciousUrls) {
+        const result = await sweepUserAvatarStorageFolder(mockSupabase, 'user-123', url);
+        expect(result).toEqual({ ok: true, removedCount: 0, warnings: [] });
+      }
+      expect(mockRemove).not.toHaveBeenCalled();
+    });
+
     it('sweepUserAvatarStorageFolder is best-effort and never throws on storage SDK errors', async () => {
       const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       const mockList = vi.fn().mockRejectedValue(new Error('Storage offline'));
