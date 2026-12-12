@@ -11,6 +11,10 @@ const mockGetUserRoleIds = vi.fn();
 const mockCountUsersWithRole = vi.fn();
 const mockInsertUserRole = vi.fn();
 const mockDeleteUserRole = vi.fn();
+const mockCountUserPublications = vi.fn();
+const mockGetUserAvatarUrl = vi.fn();
+const mockDeleteAuthUserAsAdmin = vi.fn();
+const mockSweepUserAvatarStorageFolder = vi.fn();
 
 vi.mock('@/lib/auth', () => ({
   getAuthenticatedUser: (...args: unknown[]) => mockGetAuthenticatedUser(...args),
@@ -38,10 +42,24 @@ vi.mock('@/lib/db/queries/adminUsers', async () => {
     countUsersWithRole: (...args: unknown[]) => mockCountUsersWithRole(...args),
     insertUserRole: (...args: unknown[]) => mockInsertUserRole(...args),
     deleteUserRole: (...args: unknown[]) => mockDeleteUserRole(...args),
+    countUserPublications: (...args: unknown[]) => mockCountUserPublications(...args),
+    getUserAvatarUrl: (...args: unknown[]) => mockGetUserAvatarUrl(...args),
   };
 });
 
-import { grantUserRoleAction, revokeUserRoleAction } from './adminUsers';
+vi.mock('@/lib/supabase/authAdmin', () => ({
+  deleteAuthUserAsAdmin: (...args: unknown[]) => mockDeleteAuthUserAsAdmin(...args),
+}));
+
+vi.mock('@/lib/storage', () => ({
+  sweepUserAvatarStorageFolder: (...args: unknown[]) => mockSweepUserAvatarStorageFolder(...args),
+}));
+
+import {
+  deleteUserAction,
+  grantUserRoleAction,
+  revokeUserRoleAction,
+} from './adminUsers';
 
 const ACTOR_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const TARGET_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -278,6 +296,223 @@ describe('Admin Users Role Management Server Actions', () => {
           entityId: TARGET_ID,
           status: 'success',
           metadata: { role: USER_ROLES.MEMBER },
+        })
+      );
+    });
+  });
+
+  describe('deleteUserAction', () => {
+    it('rejects unauthenticated callers', async () => {
+      mockGetAuthenticatedUser.mockResolvedValue({ user: null, profile: null, roles: [], permissions: [] });
+
+      const res = await deleteUserAction({ targetUserId: TARGET_ID, lang: 'gl' });
+
+      expect(res.success).toBe(false);
+      expect(res.code).toBe('UNAUTHORIZED');
+      expect(res.error).toBe(getDictionaryClient('gl').admin.users.errors.unauthorized);
+      expect(mockDeleteAuthUserAsAdmin).not.toHaveBeenCalled();
+    });
+
+    it('rejects callers lacking users:delete and emits a blocked log', async () => {
+      mockGetAuthenticatedUser.mockResolvedValue({
+        user: { id: ACTOR_ID },
+        roles: [USER_ROLES.FOUNDER],
+        permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.USERS_READ],
+      });
+
+      const res = await deleteUserAction({ targetUserId: TARGET_ID, lang: 'es' });
+
+      expect(res.success).toBe(false);
+      expect(res.code).toBe('FORBIDDEN');
+      expect(res.error).toBe(getDictionaryClient('es').admin.users.deleteErrors.forbidden);
+      expect(mockDeleteAuthUserAsAdmin).not.toHaveBeenCalled();
+      expect(mockLogAdminAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: ACTOR_ID,
+          action: 'users:delete',
+          entityType: 'user',
+          entityId: TARGET_ID,
+          status: 'blocked',
+          metadata: { reason: 'forbidden' },
+        })
+      );
+    });
+
+    it('blocks self-deletion with localized error and blocked log', async () => {
+      mockGetAuthenticatedUser.mockResolvedValue({
+        user: { id: ACTOR_ID },
+        roles: [USER_ROLES.ADMIN],
+        permissions: [PERMISSIONS.USERS_DELETE],
+      });
+
+      const res = await deleteUserAction({ targetUserId: ACTOR_ID, lang: 'gl' });
+
+      expect(res.success).toBe(false);
+      expect(res.code).toBe('SELF_DELETION_BLOCKED');
+      expect(res.error).toBe(getDictionaryClient('gl').admin.users.deleteErrors.selfDeletionBlocked);
+      expect(mockDeleteAuthUserAsAdmin).not.toHaveBeenCalled();
+      expect(mockLogAdminAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: ACTOR_ID,
+          action: 'users:delete',
+          entityId: ACTOR_ID,
+          status: 'blocked',
+          metadata: { reason: 'self_deletion' },
+        })
+      );
+    });
+
+    it('blocks deletion when target user owns publications in any status and reports exact count', async () => {
+      mockGetAuthenticatedUser.mockResolvedValue({
+        user: { id: ACTOR_ID },
+        roles: [USER_ROLES.ADMIN],
+        permissions: [PERMISSIONS.USERS_DELETE],
+      });
+      mockCountUserPublications.mockResolvedValue({ count: 3, error: null });
+
+      const res = await deleteUserAction({ targetUserId: TARGET_ID, lang: 'gl' });
+
+      expect(res.success).toBe(false);
+      expect(res.code).toBe('HAS_PUBLICATIONS_BLOCKED');
+      expect(res.publicationCount).toBe(3);
+      expect(res.error).toBe(
+        getDictionaryClient('gl').admin.users.deleteErrors.hasPublicationsBlocked.replace('{count}', '3')
+      );
+      expect(mockDeleteAuthUserAsAdmin).not.toHaveBeenCalled();
+      expect(mockLogAdminAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: ACTOR_ID,
+          action: 'users:delete',
+          entityId: TARGET_ID,
+          status: 'blocked',
+          metadata: { reason: 'has_publications', publicationCount: 3 },
+        })
+      );
+    });
+
+    it('blocks deletion when target user is the last remaining admin', async () => {
+      mockGetAuthenticatedUser.mockResolvedValue({
+        user: { id: ACTOR_ID },
+        roles: [USER_ROLES.ADMIN],
+        permissions: [PERMISSIONS.USERS_DELETE],
+      });
+      mockCountUserPublications.mockResolvedValue({ count: 0, error: null });
+      mockGetUserRoleIds.mockResolvedValue({ roles: [USER_ROLES.ADMIN], error: null });
+      mockCountUsersWithRole.mockResolvedValue({ count: 1, error: null });
+
+      const res = await deleteUserAction({ targetUserId: TARGET_ID, lang: 'es' });
+
+      expect(res.success).toBe(false);
+      expect(res.code).toBe('LAST_ADMIN_BLOCKED');
+      expect(res.error).toBe(getDictionaryClient('es').admin.users.deleteErrors.lastAdminBlocked);
+      expect(mockDeleteAuthUserAsAdmin).not.toHaveBeenCalled();
+      expect(mockLogAdminAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: ACTOR_ID,
+          action: 'users:delete',
+          entityId: TARGET_ID,
+          status: 'blocked',
+          metadata: { reason: 'last_admin' },
+        })
+      );
+    });
+
+    it('deletes eligible 0-publication user via Auth Admin wrapper, sweeps avatars via RLS client, logs success, and revalidates both locales', async () => {
+      mockGetAuthenticatedUser.mockResolvedValue({
+        user: { id: ACTOR_ID },
+        roles: [USER_ROLES.ADMIN],
+        permissions: [PERMISSIONS.USERS_DELETE, PERMISSIONS.MEDIA_DELETE_ANY],
+      });
+      mockCountUserPublications.mockResolvedValue({ count: 0, error: null });
+      mockGetUserRoleIds.mockResolvedValue({ roles: [USER_ROLES.READER], error: null });
+      mockGetUserAvatarUrl.mockResolvedValue({
+        avatarUrl: 'https://cdn.example/media/profiles/legacy/avatar.webp',
+        error: null,
+      });
+      mockDeleteAuthUserAsAdmin.mockResolvedValue({ ok: true, actorId: ACTOR_ID });
+      mockSweepUserAvatarStorageFolder.mockResolvedValue({ ok: true, removedCount: 2, warnings: [] });
+
+      const res = await deleteUserAction({ targetUserId: TARGET_ID, lang: 'gl' });
+
+      expect(res).toEqual({ success: true });
+      expect(mockDeleteAuthUserAsAdmin).toHaveBeenCalledWith(TARGET_ID);
+      expect(mockSweepUserAvatarStorageFolder).toHaveBeenCalledWith(
+        FAKE_CLIENT,
+        TARGET_ID,
+        'https://cdn.example/media/profiles/legacy/avatar.webp'
+      );
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/admin/users');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/es/admin/users');
+      expect(mockLogAdminAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: ACTOR_ID,
+          action: 'users:delete',
+          entityType: 'user',
+          entityId: TARGET_ID,
+          status: 'success',
+          metadata: expect.objectContaining({ storageRemovedCount: 2, storageSweepOk: true }),
+        })
+      );
+    });
+
+    it('keeps deletion successful when best-effort Storage sweep fails or throws', async () => {
+      mockGetAuthenticatedUser.mockResolvedValue({
+        user: { id: ACTOR_ID },
+        roles: [USER_ROLES.ADMIN],
+        permissions: [PERMISSIONS.USERS_DELETE],
+      });
+      mockCountUserPublications.mockResolvedValue({ count: 0, error: null });
+      mockGetUserRoleIds.mockResolvedValue({ roles: [USER_ROLES.READER], error: null });
+      mockGetUserAvatarUrl.mockResolvedValue({ avatarUrl: null, error: null });
+      mockDeleteAuthUserAsAdmin.mockResolvedValue({ ok: true, actorId: ACTOR_ID });
+      mockSweepUserAvatarStorageFolder.mockRejectedValue(new Error('Storage timeout'));
+
+      const res = await deleteUserAction({ targetUserId: TARGET_ID, lang: 'gl' });
+
+      expect(res).toEqual({ success: true });
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/admin/users');
+      expect(mockLogAdminAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: ACTOR_ID,
+          action: 'users:delete',
+          entityId: TARGET_ID,
+          status: 'success',
+          metadata: expect.objectContaining({
+            storageSweepOk: false,
+            storageWarnings: ['Storage timeout'],
+          }),
+        })
+      );
+    });
+
+    it('does not sweep storage and logs error when Auth Admin deletion fails', async () => {
+      mockGetAuthenticatedUser.mockResolvedValue({
+        user: { id: ACTOR_ID },
+        roles: [USER_ROLES.ADMIN],
+        permissions: [PERMISSIONS.USERS_DELETE],
+      });
+      mockCountUserPublications.mockResolvedValue({ count: 0, error: null });
+      mockGetUserRoleIds.mockResolvedValue({ roles: [USER_ROLES.READER], error: null });
+      mockGetUserAvatarUrl.mockResolvedValue({ avatarUrl: null, error: null });
+      mockDeleteAuthUserAsAdmin.mockResolvedValue({
+        ok: false,
+        code: 'AUTH_ADMIN_ERROR',
+        message: 'Database error deleting user',
+      });
+
+      const res = await deleteUserAction({ targetUserId: TARGET_ID, lang: 'gl' });
+
+      expect(res.success).toBe(false);
+      expect(res.code).toBe('AUTH_ADMIN_ERROR');
+      expect(res.error).toBe(getDictionaryClient('gl').admin.users.deleteErrors.unexpectedError);
+      expect(mockSweepUserAvatarStorageFolder).not.toHaveBeenCalled();
+      expect(mockRevalidatePath).not.toHaveBeenCalled();
+      expect(mockLogAdminAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: ACTOR_ID,
+          action: 'users:delete',
+          entityId: TARGET_ID,
+          status: 'error',
         })
       );
     });

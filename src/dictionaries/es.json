@@ -1267,6 +1267,26 @@
         "roleAlreadyAssigned": "Esta cuenta ya tiene asignado el rol seleccionado.",
         "roleNotAssigned": "Esta cuenta no tiene asignado el rol seleccionado.",
         "unexpectedError": "No se pudo actualizar el rol. Inténtalo de nuevo."
+      },
+      "deleteAction": "Eliminar",
+      "deleteActionAria": "Eliminar cuenta de {name}",
+      "deleteModal": {
+        "eyebrow": "Eliminación de cuenta",
+        "title": "Eliminar usuario",
+        "description": "Esta acción elimina de forma permanente la cuenta de {name} ({email}), sus roles asignados, sus comentarios y su avatar almacenado.",
+        "rolesLabel": "Roles asignados",
+        "commentsLabel": "Comentarios a eliminar",
+        "noRoles": "Sin roles",
+        "confirmLabel": "Eliminar cuenta",
+        "success": "Cuenta de {name} eliminada correctamente."
+      },
+      "deleteErrors": {
+        "forbidden": "No tienes permiso para eliminar cuentas de usuario.",
+        "selfDeletionBlocked": "No puedes eliminar tu propia cuenta de administrador.",
+        "lastAdminBlocked": "No se puede eliminar la última cuenta administradora activa.",
+        "hasPublicationsBlocked": "Esta cuenta tiene {count} publicación(es) asociadas (borradores, en revisión o publicadas). Elimina o reasigna primero sus publicaciones antes de eliminar la cuenta.",
+        "configMissing": "La configuración de administración de autenticación no está disponible en el servidor.",
+        "unexpectedError": "No se pudo eliminar la cuenta de usuario. Inténtalo de nuevo."
       }
     },
     "tags": {

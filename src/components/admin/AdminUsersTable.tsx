@@ -17,9 +17,13 @@ import {
   buildAdminPageHref,
   buildAdminQueryString,
 } from '@/lib/admin/searchParams';
-import { grantUserRoleAction, revokeUserRoleAction } from '@/actions/adminUsers';
+import {
+  deleteUserAction,
+  grantUserRoleAction,
+  revokeUserRoleAction,
+} from '@/actions/adminUsers';
 import AdminSearchBar from './AdminSearchBar';
-import AdminConfirmModal from './AdminConfirmModal';
+import AdminConfirmModal, { type AdminConfirmImpactItem } from './AdminConfirmModal';
 
 export interface AdminUsersTableProps {
   lang: Locale;
@@ -27,7 +31,9 @@ export interface AdminUsersTableProps {
   currentUserId: string;
   canAssignRole: boolean;
   canRevokeRole: boolean;
-  /** Optional hook for Ticket 05 (User Deletion) or future per-row actions. */
+  canDeleteUser?: boolean;
+  adminCount?: number;
+  /** Optional hook for additional per-row actions. */
   renderRowActions?: (user: AdminUserListItem) => React.ReactNode;
 }
 
@@ -35,6 +41,11 @@ interface PendingRoleChange {
   kind: 'grant' | 'revoke';
   user: AdminUserListItem;
   role: UserRoleValue;
+  blockedReason?: string | null;
+}
+
+interface PendingUserDeletion {
+  user: AdminUserListItem;
   blockedReason?: string | null;
 }
 
@@ -85,6 +96,8 @@ export default function AdminUsersTable({
   currentUserId,
   canAssignRole,
   canRevokeRole,
+  canDeleteUser = false,
+  adminCount,
   renderRowActions,
 }: AdminUsersTableProps) {
   const dict = getDictionaryClient(lang);
@@ -107,6 +120,9 @@ export default function AdminUsersTable({
   const [pendingChange, setPendingChange] = useState<PendingRoleChange | null>(null);
   const [isMutating, setIsMutating] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
+  const [pendingDeletion, setPendingDeletion] = useState<PendingUserDeletion | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteModalError, setDeleteModalError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const addMenuContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -226,6 +242,61 @@ export default function AdminUsersTable({
     }
   };
 
+  const requestDeleteUser = (user: AdminUserListItem) => {
+    setOpenAddMenuUserId(null);
+    setDeleteModalError(null);
+
+    const totalPubs = user.draft_count + user.in_review_count + user.published_count;
+    const isLastAdmin =
+      user.roles.some((r) => isProtectedAdminRole(r)) &&
+      typeof adminCount === 'number' &&
+      adminCount <= 1;
+
+    let blockedReason: string | null = null;
+    if (user.id === currentUserId) {
+      blockedReason = t.deleteErrors.selfDeletionBlocked;
+    } else if (totalPubs > 0) {
+      blockedReason = t.deleteErrors.hasPublicationsBlocked.replace('{count}', String(totalPubs));
+    } else if (isLastAdmin) {
+      blockedReason = t.deleteErrors.lastAdminBlocked;
+    }
+
+    setPendingDeletion({
+      user,
+      blockedReason,
+    });
+  };
+
+  const handleConfirmDeleteUser = async () => {
+    if (!pendingDeletion || pendingDeletion.blockedReason) return;
+    setIsDeleting(true);
+    setDeleteModalError(null);
+
+    try {
+      const result = await deleteUserAction({
+        targetUserId: pendingDeletion.user.id,
+        lang,
+      });
+
+      if (!result.success) {
+        setDeleteModalError(result.error ?? t.deleteErrors.unexpectedError);
+        return;
+      }
+
+      const deletedId = pendingDeletion.user.id;
+      const displayName = pendingDeletion.user.full_name || pendingDeletion.user.email || t.noName;
+      setUsers((prev) => prev.filter((item) => item.id !== deletedId));
+      setExpandedUserId((prev) => (prev === deletedId ? null : prev));
+      setStatusMessage(t.deleteModal.success.replace('{name}', displayName));
+      setPendingDeletion(null);
+      router.refresh();
+    } catch {
+      setDeleteModalError(t.deleteErrors.unexpectedError);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   const basePath = `/${lang}/admin/users`;
   const isOutOfRange = users.length === 0 && usersResult.page > 1;
   const currentSearchParamsString = searchParams.toString();
@@ -234,6 +305,28 @@ export default function AdminUsersTable({
   const pendingDisplayName = pendingChange
     ? pendingChange.user.full_name || pendingChange.user.email || t.noName
     : '';
+
+  const pendingDeleteDisplayName = pendingDeletion
+    ? pendingDeletion.user.full_name || pendingDeletion.user.email || t.noName
+    : '';
+
+  const pendingDeleteImpactItems: AdminConfirmImpactItem[] = pendingDeletion
+    ? [
+        {
+          label: t.deleteModal.rolesLabel,
+          value:
+            pendingDeletion.user.roles.length > 0
+              ? pendingDeletion.user.roles
+                  .map((role) => resolveRoleLabel(role, t.roles))
+                  .join(', ')
+              : t.deleteModal.noRoles,
+        },
+        {
+          label: t.deleteModal.commentsLabel,
+          value: pendingDeletion.user.comments_count,
+        },
+      ]
+    : [];
 
   return (
     <div className="space-y-5">
@@ -513,6 +606,16 @@ export default function AdminUsersTable({
                           >
                             {t.details.toggleLabel}
                           </button>
+                          {canDeleteUser && (
+                            <button
+                              type="button"
+                              aria-label={t.deleteActionAria.replace('{name}', displayName)}
+                              onClick={() => requestDeleteUser(item)}
+                              className="px-2.5 py-1 text-[11px] font-sans font-bold uppercase tracking-wider border border-red-500/40 text-red-700 dark:text-red-300 hover:bg-red-600 hover:border-red-600 hover:text-white transition-colors cursor-pointer"
+                            >
+                              {t.deleteAction}
+                            </button>
+                          )}
                           {renderRowActions?.(item)}
                         </div>
                       </td>
@@ -668,6 +771,33 @@ export default function AdminUsersTable({
           setModalError(null);
         }}
         onConfirm={handleConfirmRoleChange}
+      />
+
+      {/* High-Impact User Deletion Confirmation Modal */}
+      <AdminConfirmModal
+        open={Boolean(pendingDeletion)}
+        lang={lang}
+        eyebrow={t.deleteModal.eyebrow}
+        title={t.deleteModal.title}
+        description={
+          pendingDeletion
+            ? t.deleteModal.description
+                .replace('{name}', pendingDeleteDisplayName)
+                .replace('{email}', pendingDeletion.user.email)
+            : undefined
+        }
+        variant="danger"
+        impactItems={pendingDeleteImpactItems}
+        confirmPhrase={pendingDeletion?.user.email}
+        blockedReason={pendingDeletion?.blockedReason}
+        confirmLabel={t.deleteModal.confirmLabel}
+        isPending={isDeleting}
+        errorMessage={deleteModalError}
+        onClose={() => {
+          setPendingDeletion(null);
+          setDeleteModalError(null);
+        }}
+        onConfirm={handleConfirmDeleteUser}
       />
     </div>
   );

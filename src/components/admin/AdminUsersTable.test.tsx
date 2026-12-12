@@ -14,6 +14,7 @@ let mockSearchParams = new URLSearchParams('');
 
 const mockGrantUserRoleAction = vi.fn();
 const mockRevokeUserRoleAction = vi.fn();
+const mockDeleteUserAction = vi.fn();
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mockPathname,
@@ -24,6 +25,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/actions/adminUsers', () => ({
   grantUserRoleAction: (...args: unknown[]) => mockGrantUserRoleAction(...args),
   revokeUserRoleAction: (...args: unknown[]) => mockRevokeUserRoleAction(...args),
+  deleteUserAction: (...args: unknown[]) => mockDeleteUserAction(...args),
 }));
 
 const ACTOR_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -302,5 +304,163 @@ describe('AdminUsersTable', () => {
     expect(
       screen.getByRole('link', { name: glDict.admin.pagination.backToFirstPage })
     ).toHaveAttribute('href', '/gl/admin/users');
+  });
+
+  it('opens typed-email confirmation modal for an eligible 0-publication user showing roles and comment count, and deletes on exact email match', async () => {
+    const user = userEvent.setup();
+    const glDict = getDictionaryClient('gl');
+    mockDeleteUserAction.mockResolvedValue({ success: true });
+
+    render(
+      <AdminUsersTable
+        lang="gl"
+        usersResult={{
+          items: SAMPLE_USERS,
+          totalCount: SAMPLE_USERS.length,
+          page: 1,
+          pageSize: 25,
+          totalPages: 1,
+        }}
+        currentUserId={ACTOR_ID}
+        canAssignRole
+        canRevokeRole
+        canDeleteUser
+        adminCount={1}
+      />
+    );
+
+    const deleteLuciaBtn = screen.getByRole('button', {
+      name: glDict.admin.users.deleteActionAria.replace('{name}', 'Lucía Lectora'),
+    });
+    await user.click(deleteLuciaBtn);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent(glDict.admin.users.deleteModal.rolesLabel);
+    expect(dialog).toHaveTextContent(glDict.admin.users.roles.reader);
+    expect(dialog).toHaveTextContent(glDict.admin.users.deleteModal.commentsLabel);
+    expect(dialog).toHaveTextContent('1');
+
+    const confirmBtn = within(dialog).getByRole('button', {
+      name: glDict.admin.users.deleteModal.confirmLabel,
+    });
+    expect(confirmBtn).toBeDisabled();
+
+    const emailInput = within(dialog).getByRole('textbox');
+    await user.type(emailInput, 'wrong@cernapensamento.org');
+    expect(confirmBtn).toBeDisabled();
+
+    await user.clear(emailInput);
+    await user.type(emailInput, 'lucia@cernapensamento.org');
+    expect(confirmBtn).toBeEnabled();
+
+    await user.click(confirmBtn);
+
+    expect(mockDeleteUserAction).toHaveBeenCalledWith({
+      targetUserId: SINGLE_ROLE_ID,
+      lang: 'gl',
+    });
+    expect(mockRefresh).toHaveBeenCalled();
+  });
+
+  it('shows blocked modal states without submission for self-deletion, users with publications, and last admin', async () => {
+    const user = userEvent.setup();
+    const glDict = getDictionaryClient('gl');
+
+    const OTHER_ADMIN_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const lastAdminItem: AdminUserListItem = {
+      id: OTHER_ADMIN_ID,
+      full_name: 'Última Admin',
+      slug: null,
+      avatar_url: null,
+      newsletter_subscribed: false,
+      email: 'ultima@cernapensamento.org',
+      created_at: '2026-01-01T00:00:00Z',
+      last_sign_in_at: null,
+      email_confirmed_at: null,
+      roles: [USER_ROLES.ADMIN],
+      draft_count: 0,
+      in_review_count: 0,
+      published_count: 0,
+      comments_count: 0,
+    };
+
+    render(
+      <AdminUsersTable
+        lang="gl"
+        usersResult={{
+          items: [...SAMPLE_USERS, lastAdminItem],
+          totalCount: SAMPLE_USERS.length + 1,
+          page: 1,
+          pageSize: 25,
+          totalPages: 1,
+        }}
+        currentUserId={ACTOR_ID}
+        canAssignRole={false}
+        canRevokeRole={false}
+        canDeleteUser
+        adminCount={1}
+      />
+    );
+
+    // 1. Self-deletion blocked
+    await user.click(
+      screen.getByRole('button', {
+        name: glDict.admin.users.deleteActionAria.replace('{name}', 'Ana Administradora'),
+      })
+    );
+    let dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent(glDict.admin.users.deleteErrors.selfDeletionBlocked);
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: glDict.admin.modal.close }));
+
+    // 2. Publications exist blocked (Martiño has 3 + 1 + 4 = 8 publications)
+    await user.click(
+      screen.getByRole('button', {
+        name: glDict.admin.users.deleteActionAria.replace('{name}', 'Martiño Rodríguez'),
+      })
+    );
+    dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent(
+      glDict.admin.users.deleteErrors.hasPublicationsBlocked.replace('{count}', '8')
+    );
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: glDict.admin.modal.close }));
+
+    // 3. Last admin blocked (0 publications, not self, but adminCount === 1)
+    await user.click(
+      screen.getByRole('button', {
+        name: glDict.admin.users.deleteActionAria.replace('{name}', 'Última Admin'),
+      })
+    );
+    dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent(glDict.admin.users.deleteErrors.lastAdminBlocked);
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(mockDeleteUserAction).not.toHaveBeenCalled();
+  });
+
+  it('hides Delete action buttons when canDeleteUser is false', () => {
+    const glDict = getDictionaryClient('gl');
+    render(
+      <AdminUsersTable
+        lang="gl"
+        usersResult={{
+          items: [SAMPLE_USERS[2]],
+          totalCount: 1,
+          page: 1,
+          pageSize: 25,
+          totalPages: 1,
+        }}
+        currentUserId={ACTOR_ID}
+        canAssignRole={false}
+        canRevokeRole={false}
+        canDeleteUser={false}
+      />
+    );
+
+    expect(
+      screen.queryByRole('button', {
+        name: glDict.admin.users.deleteActionAria.replace('{name}', 'Lucía Lectora'),
+      })
+    ).not.toBeInTheDocument();
   });
 });

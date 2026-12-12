@@ -1,6 +1,6 @@
 import { getAuthenticatedUser } from '@/lib/auth';
 import { PERMISSIONS, USER_ROLES, hasPermission } from '@/lib/db/schema';
-import { getAdminUsers } from '@/lib/db/queries/adminUsers';
+import { countUsersWithRole, getAdminUsers } from '@/lib/db/queries/adminUsers';
 import {
   ADMIN_PAGE_SIZES,
   ADMIN_QUERY_KEYS,
@@ -45,16 +45,23 @@ export default async function AdminUsersPage({ params, searchParams }: AdminUser
         ? false
         : undefined;
 
-  const usersResult = await getAdminUsers({
-    search: parsed.q,
-    role: parsed.filters[ADMIN_QUERY_KEYS.ROLE],
-    newsletterSubscribed,
-    page: parsed.page,
-    pageSize: ADMIN_PAGE_SIZES.USERS,
-  });
-
   const canAssignRole = hasPermission(permissions, PERMISSIONS.USERS_ASSIGN_ROLE);
   const canRevokeRole = hasPermission(permissions, PERMISSIONS.USERS_REVOKE_ROLE);
+  const canDeleteUser = hasPermission(permissions, PERMISSIONS.USERS_DELETE);
+
+  const [usersResult, adminCountResult] = await Promise.all([
+    getAdminUsers({
+      search: parsed.q,
+      role: parsed.filters[ADMIN_QUERY_KEYS.ROLE],
+      newsletterSubscribed,
+      page: parsed.page,
+      pageSize: ADMIN_PAGE_SIZES.USERS,
+    }),
+    canDeleteUser ? countUsersWithRole(USER_ROLES.ADMIN) : Promise.resolve(null),
+  ]);
+
+  const adminCount =
+    adminCountResult && !adminCountResult.error ? adminCountResult.count : undefined;
 
   return (
     <AdminUsersTable
@@ -63,6 +70,8 @@ export default async function AdminUsersPage({ params, searchParams }: AdminUser
       currentUserId={user.id}
       canAssignRole={canAssignRole}
       canRevokeRole={canRevokeRole}
+      canDeleteUser={canDeleteUser}
+      adminCount={adminCount}
     />
   );
 }
