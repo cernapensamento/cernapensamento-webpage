@@ -283,4 +283,23 @@ describe('RBAC schema constants and permission helpers', () => {
       canEditPublication(null, { author: { id: 'u-1' }, status: PUBLICATION_STATUSES.DRAFT }, 'u-1')
     ).toBe(false);
   });
+
+  it('exposes newsletter_dispatches table, column, and status identifiers', () => {
+    expect(DB_TABLES.NEWSLETTER_DISPATCHES).toBe('newsletter_dispatches');
+    expect(schema.NEWSLETTER_DISPATCH_COLS).toEqual({
+      PUBLICATION_ID: 'publication_id',
+      REQUEST_ID: 'request_id',
+      ATTEMPTS: 'attempts',
+      STATUS: 'status',
+      NEXT_ATTEMPT_AT: 'next_attempt_at',
+      LAST_STATUS_CODE: 'last_status_code',
+    });
+    expect(schema.NEWSLETTER_DISPATCH_STATUSES).toEqual({
+      PENDING: 'pending',
+      DISPATCHED: 'dispatched',
+      CLAIMED: 'claimed',
+      COMPLETED: 'completed',
+      FAILED: 'failed',
+    });
+  });
 });

@@ -14,6 +14,7 @@ export const DB_TABLES = {
   ROLES: 'roles',
   ROLE_PERMISSIONS: 'role_permissions',
   USER_ROLES: 'user_roles',
+  NEWSLETTER_DISPATCHES: 'newsletter_dispatches',
 } as const;
 
 export type DbTableName = (typeof DB_TABLES)[keyof typeof DB_TABLES];
@@ -105,6 +106,26 @@ export const USER_ROLE_COLS = {
   ROLE_ID: 'role_id',
   CREATED_AT: 'created_at',
 } as const;
+
+export const NEWSLETTER_DISPATCH_COLS = {
+  PUBLICATION_ID: 'publication_id',
+  REQUEST_ID: 'request_id',
+  ATTEMPTS: 'attempts',
+  STATUS: 'status',
+  NEXT_ATTEMPT_AT: 'next_attempt_at',
+  LAST_STATUS_CODE: 'last_status_code',
+} as const;
+
+export const NEWSLETTER_DISPATCH_STATUSES = {
+  PENDING: 'pending',
+  DISPATCHED: 'dispatched',
+  CLAIMED: 'claimed',
+  COMPLETED: 'completed',
+  FAILED: 'failed',
+} as const;
+
+export type NewsletterDispatchStatusValue =
+  (typeof NEWSLETTER_DISPATCH_STATUSES)[keyof typeof NEWSLETTER_DISPATCH_STATUSES];
 
 export const USER_ROLES = {
   READER: 'reader',
