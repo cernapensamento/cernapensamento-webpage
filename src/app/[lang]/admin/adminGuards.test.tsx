@@ -25,7 +25,8 @@ vi.mock('@/lib/auth', () => ({
 }));
 
 import AdminLayout from './layout';
-import AdminLandingPage from './page';
+import AdminShellLayout from './(shell)/layout';
+import AdminLandingPage from './(shell)/page';
 
 describe('AdminLayout outer security boundary', () => {
   beforeEach(() => {
@@ -74,7 +75,7 @@ describe('AdminLayout outer security boundary', () => {
     expect(mockRedirect).not.toHaveBeenCalled();
   });
 
-  it('renders AdminShell with only permitted section tabs for users holding admin:access', async () => {
+  it('allows users holding admin:access through the outer boundary and renders AdminShell with only permitted section tabs', async () => {
     const glDict = getDictionaryClient('gl');
     mockGetAuthenticatedUser.mockResolvedValue({
       user: { id: 'ops-1' },
@@ -83,12 +84,20 @@ describe('AdminLayout outer security boundary', () => {
       permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.COMMENTS_DELETE_ANY, PERMISSIONS.STORAGE_READ],
     });
 
-    const element = await AdminLayout({
+    const outerElement = await AdminLayout({
+      children: <div data-testid="admin-outer-child">Outer</div>,
+      params: Promise.resolve({ lang: 'gl' }),
+    });
+    const { unmount } = render(outerElement);
+    expect(screen.getByTestId('admin-outer-child')).toBeInTheDocument();
+    unmount();
+
+    const shellElement = await AdminShellLayout({
       children: <div data-testid="admin-child">Content</div>,
       params: Promise.resolve({ lang: 'gl' }),
     });
 
-    render(element);
+    render(shellElement);
 
     expect(screen.getByTestId('admin-child')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: glDict.admin.sections.comments })).toHaveAttribute('href', '/gl/admin/comments');

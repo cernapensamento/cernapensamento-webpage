@@ -38,7 +38,11 @@ export default async function AdminEditPublicationPage({
   const slug = resolvedParams.slug;
 
   if (!hasAllPermissions(permissions, REQUIRED_ADMIN_EDITOR_PERMISSIONS)) {
-    return <AdminAccessDenied lang={lang} />;
+    return (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <AdminAccessDenied lang={lang} />
+      </div>
+    );
   }
 
   const [publication, dict] = await Promise.all([
@@ -54,28 +58,7 @@ export default async function AdminEditPublicationPage({
   const editorDict = dict.admin.publications.editor;
 
   return (
-    <section className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-lines pb-4">
-        <div className="space-y-1">
-          <p className="font-sans text-[11px] font-bold uppercase tracking-[0.2em] text-gold">
-            {editorDict.eyebrow}
-          </p>
-          <h2 className="font-serif text-2xl font-bold text-charcoal">
-            {editorDict.heading}
-          </h2>
-          <p className="font-sans text-sm text-charcoal/70">
-            {editorDict.description}
-          </p>
-        </div>
-
-        <Link
-          href={backHref}
-          className="inline-flex items-center px-3 py-2 border border-lines bg-surface font-sans text-xs font-bold uppercase tracking-[0.12em] text-charcoal/80 hover:border-charcoal hover:text-charcoal transition-colors"
-        >
-          ← {editorDict.backToPublications}
-        </Link>
-      </div>
-
+    <div className="relative">
       <EditarArticuloForm
         publication={publication}
         permissions={permissions}
@@ -84,6 +67,20 @@ export default async function AdminEditPublicationPage({
         redirectTo={backHref}
         saveAction={adminSavePublicationAction}
       />
-    </section>
+
+      <Link
+        href={backHref}
+        aria-label={editorDict.backToPublications}
+        title={editorDict.backToPublications}
+        className="fixed right-3 bottom-5 sm:right-6 sm:bottom-6 z-40 inline-flex items-center justify-center gap-2 w-10 h-10 sm:w-auto sm:h-auto sm:px-4 sm:py-2.5 rounded-full sm:rounded-none border border-lines bg-surface/95 backdrop-blur-sm text-charcoal shadow-md hover:border-gold hover:text-gold transition-colors"
+      >
+        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+          arrow_back
+        </span>
+        <span className="hidden sm:inline font-sans text-xs font-bold uppercase tracking-[0.12em]">
+          {editorDict.backToPublications}
+        </span>
+      </Link>
+    </div>
   );
 }

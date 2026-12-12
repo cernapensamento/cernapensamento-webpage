@@ -2,9 +2,7 @@ import React from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { PERMISSIONS, hasPermission } from '@/lib/db/schema';
-import { getPermittedAdminSections } from '@/lib/admin/navigation';
 import { resolveLocale } from '@/i18n-config';
-import AdminShell from '@/components/admin/AdminShell';
 
 export default async function AdminLayout({
   children,
@@ -27,11 +25,5 @@ export default async function AdminLayout({
     notFound();
   }
 
-  const permittedSections = getPermittedAdminSections(permissions);
-
-  return (
-    <AdminShell lang={lang} permittedSections={permittedSections}>
-      {children}
-    </AdminShell>
-  );
+  return <>{children}</>;
 }
