@@ -19,6 +19,7 @@ export * from './client';
 export * from './queries/publications';
 export * from './queries/adminPublications';
 export * from './queries/users';
+export * from './queries/adminUsers';
 export * from './queries/comments';
 export * from './queries/tags';
 export * from './queries/composite';

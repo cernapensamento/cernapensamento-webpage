@@ -1182,6 +1182,80 @@
         "serverError": "Produciuse un erro inesperado no servidor."
       }
     },
+    "users": {
+      "heading": "Usuarios e roles",
+      "summaryCount": "{count} usuarios",
+      "searchPlaceholder": "Buscar por nome, slug ou correo...",
+      "filters": {
+        "roleLabel": "Filtrar por rol",
+        "allRoles": "Todos os roles",
+        "newsletterLabel": "Filtrar por boletín",
+        "newsletterAll": "Boletín: todos",
+        "newsletterSubscribed": "Subscritos ao boletín",
+        "newsletterUnsubscribed": "Non subscritos"
+      },
+      "columns": {
+        "user": "Usuario",
+        "roles": "Roles",
+        "activity": "Actividade",
+        "newsletter": "Boletín",
+        "lastSignIn": "Último acceso",
+        "actions": "Accións"
+      },
+      "roles": {
+        "admin": "Admin",
+        "founder": "Fundador",
+        "member": "Membro",
+        "guest": "Convidado",
+        "reader": "Lector"
+      },
+      "youBadge": "Ti",
+      "noName": "Sen nome",
+      "neverSignedIn": "Nunca",
+      "unconfirmed": "Sen confirmar",
+      "publicationsCount": "{count} pub.",
+      "commentsCount": "{count} com.",
+      "newsletterYes": "Subscrito",
+      "newsletterNo": "Non",
+      "details": {
+        "toggleLabel": "Ver detalles",
+        "createdAt": "Conta creada",
+        "lastSignInAt": "Último inicio de sesión",
+        "emailConfirmedAt": "Correo confirmado",
+        "publicationsBreakdown": "Publicacións (Pub / Rev / Borr)",
+        "draft": "Borradores",
+        "inReview": "En revisión",
+        "published": "Publicadas",
+        "viewAuthorProfile": "Ver perfil de autor"
+      },
+      "roleManagement": {
+        "addRoleAria": "Asignar rol a {name}",
+        "addRoleTitle": "Asignar rol",
+        "revokeRoleAria": "Revogar rol {role} a {name}",
+        "grantEyebrow": "Asignación de rol",
+        "grantTitle": "Asignar rol {role}",
+        "grantDescription": "Vas asignar o rol {role} á conta de {name} ({email}). Os permisos aplicaranse de inmediato.",
+        "grantConfirm": "Asignar rol",
+        "revokeEyebrow": "Revogación de rol",
+        "revokeTitle": "Revogar rol {role}",
+        "revokeDescription": "Vas retirar o rol {role} da conta de {name} ({email}). Os permisos asociados retiraranse de inmediato.",
+        "revokeConfirm": "Revogar rol",
+        "grantSuccess": "Rol {role} asignado a {name}.",
+        "revokeSuccess": "Rol {role} revogado a {name}."
+      },
+      "errors": {
+        "unauthorized": "Debes iniciar sesión para realizar esta operación.",
+        "forbiddenAssign": "Non tes permiso para asignar roles.",
+        "forbiddenRevoke": "Non tes permiso para revogar roles.",
+        "invalidInput": "Os datos do usuario ou do rol non son válidos.",
+        "selfDemotionBlocked": "Non podes revogar o teu propio rol de administrador.",
+        "lastRoleBlocked": "Un usuario debe conservar polo menos un rol asignado. Asigna outro rol (por exemplo, lector) antes de revogar este.",
+        "lastAdminBlocked": "Non se pode revogar o rol de administrador da última conta administradora activa.",
+        "roleAlreadyAssigned": "Esta conta xa ten asignado o rol seleccionado.",
+        "roleNotAssigned": "Esta conta non ten asignado o rol seleccionado.",
+        "unexpectedError": "Non se puido actualizar o rol. Téntao de novo."
+      }
+    },
     "storage": {
       "title": "Almacenamento de medios",
       "subtitle": "Vista de só lectura do depósito canónico `media`. As miniaturas non se cargan por defecto para preservar o consumo de saída.",
@@ -1237,6 +1311,54 @@
         "pathLabel": "Ruta"
       },
       "empty": "Non hai obxectos de almacenamento que coincidan cos filtros actuais."
+    },
+    "comments": {
+      "title": "Moderación de comentarios",
+      "description": "Inspecciona, filtra e elimina comentarios en todas as publicacións do xornal.",
+      "searchPlaceholder": "Buscar no texto dos comentarios...",
+      "filterPublicationLabel": "Publicación",
+      "allPublications": "Todas as publicacións",
+      "filterAuthorLabel": "Autor",
+      "allAuthors": "Todos os autores",
+      "clearFilters": "Limpar filtros",
+      "totalCountSingular": "{count} comentario",
+      "totalCountPlural": "{count} comentarios",
+      "columns": {
+        "author": "Autor",
+        "comment": "Comentario",
+        "publication": "Publicación",
+        "date": "Data",
+        "actions": "Accións"
+      },
+      "expandComment": "Ver comentario completo",
+      "collapseComment": "Contraer comentario",
+      "unknownAuthor": "Usuario descoñecido",
+      "unknownPublication": "Publicación sen acceso",
+      "untitledPublication": "Sen título",
+      "statusBadge": {
+        "draft": "Borrador",
+        "in_review": "En revisión",
+        "published": "Publicado"
+      },
+      "deleteAction": "Eliminar",
+      "empty": "Aínda non hai comentarios rexistrados.",
+      "deleteModal": {
+        "eyebrow": "Moderación de comentarios",
+        "title": "Eliminar comentario",
+        "description": "Esta acción elimina o comentario de forma inmediata e permanente.",
+        "authorLabel": "Autor",
+        "snippetLabel": "Extracto",
+        "confirmLabel": "Eliminar comentario"
+      },
+      "toast": {
+        "deleted": "Comentario eliminado correctamente."
+      },
+      "errors": {
+        "unauthorized": "Debes iniciar sesión para realizar esta acción.",
+        "forbidden": "Non tes permisos para eliminar comentarios desde o panel de administración.",
+        "invalidCommentId": "Identificador de comentario non válido.",
+        "deleteFailed": "Non se puido eliminar o comentario."
+      }
     }
   }
 }
