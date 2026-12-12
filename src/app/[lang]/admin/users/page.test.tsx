@@ -5,6 +5,7 @@ import { getDictionaryClient } from '@/dictionaries/client';
 
 const mockGetAuthenticatedUser = vi.fn();
 const mockGetAdminUsers = vi.fn();
+const mockCountUsersWithRole = vi.fn();
 
 vi.mock('@/lib/auth', () => ({
   getAuthenticatedUser: (...args: unknown[]) => mockGetAuthenticatedUser(...args),
@@ -17,6 +18,7 @@ vi.mock('@/lib/db/queries/adminUsers', async () => {
   return {
     ...actual,
     getAdminUsers: (...args: unknown[]) => mockGetAdminUsers(...args),
+    countUsersWithRole: (...args: unknown[]) => mockCountUsersWithRole(...args),
   };
 });
 
@@ -124,5 +126,57 @@ describe('AdminUsersPage (/[lang]/admin/users)', () => {
       page: 1,
       pageSize: 25,
     });
+  });
+
+  it('fetches adminCount and enables delete controls when caller holds users:delete', async () => {
+    const glDict = getDictionaryClient('gl');
+    mockGetAuthenticatedUser.mockResolvedValue({
+      user: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' },
+      roles: [USER_ROLES.ADMIN],
+      permissions: [
+        PERMISSIONS.ADMIN_ACCESS,
+        PERMISSIONS.USERS_READ,
+        PERMISSIONS.USERS_DELETE,
+      ],
+    });
+    mockCountUsersWithRole.mockResolvedValue({ count: 2, error: null });
+    mockGetAdminUsers.mockResolvedValue({
+      items: [
+        {
+          id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+          full_name: 'Lucía Lectora',
+          slug: null,
+          avatar_url: null,
+          newsletter_subscribed: false,
+          email: 'lucia@cernapensamento.org',
+          created_at: '2026-02-15T08:00:00Z',
+          last_sign_in_at: null,
+          email_confirmed_at: null,
+          roles: [USER_ROLES.READER],
+          draft_count: 0,
+          in_review_count: 0,
+          published_count: 0,
+          comments_count: 0,
+        },
+      ],
+      totalCount: 1,
+      page: 1,
+      pageSize: 25,
+      totalPages: 1,
+    });
+
+    const element = await AdminUsersPage({
+      params: Promise.resolve({ lang: 'gl' }),
+      searchParams: Promise.resolve({}),
+    });
+
+    render(element);
+
+    expect(mockCountUsersWithRole).toHaveBeenCalledWith(USER_ROLES.ADMIN);
+    expect(
+      screen.getByRole('button', {
+        name: glDict.admin.users.deleteActionAria.replace('{name}', 'Lucía Lectora'),
+      })
+    ).toBeInTheDocument();
   });
 });
