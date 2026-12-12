@@ -8,6 +8,7 @@ export {
   type AdminConfirmImpactItem,
 } from './AdminConfirmModal';
 export { default as AdminSearchBar, type AdminSearchBarProps } from './AdminSearchBar';
+export { default as AdminPagination, type AdminPaginationProps } from './AdminPagination';
 export { default as AdminUsersTable, type AdminUsersTableProps } from './AdminUsersTable';
 export { default as AdminTagsTable, type AdminTagsTableProps } from './AdminTagsTable';
 export {

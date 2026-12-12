@@ -1138,6 +1138,10 @@ CREATE INDEX "idx_publications_status_published_at" ON "public"."publications" U
 
 
 
+CREATE INDEX "idx_publications_updated_at_desc" ON "public"."publications" USING "btree" ("updated_at" DESC);
+
+
+
 CREATE INDEX "idx_user_roles_role_id" ON "public"."user_roles" USING "btree" ("role_id");
 
 
@@ -1259,6 +1263,10 @@ CREATE POLICY "Authenticated users can create comments" ON "public"."comments" F
 
 
 
+CREATE POLICY "Authorized users can read newsletter dispatches" ON "public"."newsletter_dispatches" FOR SELECT TO "authenticated" USING ("public"."has_permission"('publications:read_all'::"text"));
+
+
+
 CREATE POLICY "Authors and Admins can delete publications" ON "public"."publications" FOR DELETE TO "authenticated" USING (("public"."has_permission"('publications:delete_any'::"text") OR (("auth"."uid"() = "author_id") AND ("status" <> 'published'::"public"."publication_status") AND "public"."has_permission"('publications:delete_own'::"text"))));
 
 
@@ -1311,7 +1319,7 @@ CREATE POLICY "Pinners can pin published publications" ON "public"."publications
 
 
 
-CREATE POLICY "Public and authorized read publications" ON "public"."publications" FOR SELECT USING ((("status" = 'published'::"public"."publication_status") OR ("auth"."uid"() = "author_id") OR (("status" = 'in_review'::"public"."publication_status") AND "public"."has_permission"('publications:review'::"text")) OR "public"."has_permission"('publications:update_any'::"text") OR "public"."has_permission"('publications:delete_any'::"text")));
+CREATE POLICY "Public and authorized read publications" ON "public"."publications" FOR SELECT USING ((("status" = 'published'::"public"."publication_status") OR ("auth"."uid"() = "author_id") OR (("status" = 'in_review'::"public"."publication_status") AND "public"."has_permission"('publications:review'::"text")) OR "public"."has_permission"('publications:read_all'::"text") OR "public"."has_permission"('publications:update_any'::"text") OR "public"."has_permission"('publications:delete_any'::"text")));
 
 
 
@@ -1789,6 +1797,7 @@ GRANT ALL ON TABLE "public"."comments" TO "service_role";
 
 
 GRANT SELECT ON TABLE "public"."newsletter_dispatches" TO "service_role";
+GRANT SELECT ON TABLE "public"."newsletter_dispatches" TO "authenticated";
 
 
 
