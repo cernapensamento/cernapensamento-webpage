@@ -347,7 +347,7 @@ export default function AdminPublicationsTable({
                         }`}
                       >
                         <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                          keep
+                          push_pin
                         </span>
                       </button>
                     ) : (
