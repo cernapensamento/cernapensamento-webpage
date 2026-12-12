@@ -1133,6 +1133,54 @@
         "pathLabel": "Ruta"
       },
       "empty": "No hay objetos de almacenamiento que coincidan con los filtros actuales."
+    },
+    "comments": {
+      "title": "Moderación de comentarios",
+      "description": "Inspecciona, filtra y elimina comentarios en todas las publicaciones del diario.",
+      "searchPlaceholder": "Buscar en el texto de los comentarios...",
+      "filterPublicationLabel": "Publicación",
+      "allPublications": "Todas las publicaciones",
+      "filterAuthorLabel": "Autor",
+      "allAuthors": "Todos los autores",
+      "clearFilters": "Limpiar filtros",
+      "totalCountSingular": "{count} comentario",
+      "totalCountPlural": "{count} comentarios",
+      "columns": {
+        "author": "Autor",
+        "comment": "Comentario",
+        "publication": "Publicación",
+        "date": "Fecha",
+        "actions": "Acciones"
+      },
+      "expandComment": "Ver comentario completo",
+      "collapseComment": "Contraer comentario",
+      "unknownAuthor": "Usuario desconocido",
+      "unknownPublication": "Publicación sin acceso",
+      "untitledPublication": "Sin título",
+      "statusBadge": {
+        "draft": "Borrador",
+        "in_review": "En revisión",
+        "published": "Publicado"
+      },
+      "deleteAction": "Eliminar",
+      "empty": "Todavía no hay comentarios registrados.",
+      "deleteModal": {
+        "eyebrow": "Moderación de comentarios",
+        "title": "Eliminar comentario",
+        "description": "Esta acción elimina el comentario de forma inmediata y permanente.",
+        "authorLabel": "Autor",
+        "snippetLabel": "Extracto",
+        "confirmLabel": "Eliminar comentario"
+      },
+      "toast": {
+        "deleted": "Comentario eliminado correctamente."
+      },
+      "errors": {
+        "unauthorized": "Debes iniciar sesión para realizar esta acción.",
+        "forbidden": "No tienes permisos para eliminar comentarios desde el panel de administración.",
+        "invalidCommentId": "Identificador de comentario no válido.",
+        "deleteFailed": "No se pudo eliminar el comentario."
+      }
     }
   }
 }
