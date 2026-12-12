@@ -21,7 +21,7 @@ const OBJ_UUID_2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const OBJ_UUID_3 = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
 describe('storage helpers', () => {
-  it('classifies canonical, orphan, and legacy media paths', () => {
+  it('classifies canonical and legacy media paths', () => {
     expect(classifyStoragePath(`users/${USER_UUID_1}/avatar-123.webp`)).toBe('user_avatar');
     expect(classifyStoragePath(`publications/${PUB_UUID_1}/cover-123.webp`)).toBe(
       'publication_cover'
@@ -32,8 +32,8 @@ describe('storage helpers', () => {
     expect(classifyStoragePath(`publications/${PUB_UUID_1}/misc-123.webp`)).toBe(
       'publication_asset'
     );
-    expect(classifyStoragePath('_orphans/media/old.webp')).toBe('orphan');
     expect(classifyStoragePath('profiles/abc/avatar.webp')).toBe('legacy');
+    expect(classifyStoragePath('portadas/old-cover.webp')).toBe('legacy');
   });
 
   it('parses valid user and publication UUIDs from entity-grouped paths and ignores non-UUID segments', () => {
@@ -48,7 +48,7 @@ describe('storage helpers', () => {
       id: PUB_UUID_1,
     });
     expect(parseStorageEntityRef('users/general/avatar.webp')).toBeNull();
-    expect(parseStorageEntityRef('_orphans/media/file.webp')).toBeNull();
+    expect(parseStorageEntityRef('portadas/media/file.webp')).toBeNull();
     expect(parseStorageEntityRef('profiles/11111111-1111-4111-8111-111111111111/a.webp')).toBeNull();
   });
 
@@ -172,7 +172,7 @@ describe('createSupabaseStorageAdminAdapter', () => {
         },
         {
           id: OBJ_UUID_3,
-          name: '_orphans/old-3.webp',
+          name: 'portadas/old-3.webp',
           size_bytes: '900',
           mime_type: 'image/webp',
           created_at: '2026-12-08T12:00:00.000Z',
@@ -211,7 +211,7 @@ describe('createSupabaseStorageAdminAdapter', () => {
       data: [
         {
           id: OBJ_UUID_3,
-          name: '_orphans/old-3.webp',
+          name: 'portadas/old-3.webp',
           size_bytes: '900',
           mime_type: 'image/webp',
           created_at: '2026-12-08T12:00:00.000Z',
@@ -311,7 +311,7 @@ describe('resolveStorageEntities', () => {
       makeItem(`users/${USER_UUID_MISSING}/avatar-2.webp`, OBJ_UUID_2),
       makeItem(`publications/${PUB_UUID_1}/cover-1.webp`, OBJ_UUID_3),
       makeItem(`publications/${PUB_UUID_MISSING}/inline/fig.webp`, 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'),
-      makeItem('_orphans/old.webp', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'),
+      makeItem('portadas/old.webp', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'),
     ];
 
     const resolved = await resolveStorageEntities(mockClient, items, 'es');
@@ -352,7 +352,7 @@ describe('resolveStorageEntities', () => {
     const fromMock = vi.fn();
     const mockClient = { from: fromMock } as unknown as SupabaseClient;
 
-    const items = [makeItem('_orphans/media/file.webp', OBJ_UUID_1)];
+    const items = [makeItem('portadas/media/file.webp', OBJ_UUID_1)];
     const resolved = await resolveStorageEntities(mockClient, items, 'gl');
 
     expect(fromMock).not.toHaveBeenCalled();

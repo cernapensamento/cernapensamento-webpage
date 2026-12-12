@@ -168,8 +168,11 @@ describe('AdminStorageBrowser', () => {
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Ordenar por/i)).not.toBeInTheDocument();
 
-    // Prefix filter remains visible
-    expect(screen.getByLabelText(/Prefijo/i)).toBeInTheDocument();
+    // Prefix filter remains visible and exposes only canonical users/ and publications/ prefixes
+    const prefixSelect = screen.getByLabelText(/Prefijo/i) as HTMLSelectElement;
+    expect(prefixSelect).toBeInTheDocument();
+    const prefixValues = Array.from(prefixSelect.options).map((o) => o.value);
+    expect(prefixValues).toEqual(['', 'users/', 'publications/']);
 
     // Back to start link renders when cursor is active
     const backLink = screen.getByRole('link', { name: /Volver al inicio/i });

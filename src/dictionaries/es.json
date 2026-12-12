@@ -1060,6 +1060,7 @@
       "clearAria": "Limpiar búsqueda"
     },
     "pagination": {
+      "ariaLabel": "Paginación",
       "previous": "Anterior",
       "next": "Siguiente",
       "backToFirstPage": "Volver a la página 1",
@@ -1361,7 +1362,6 @@
         "prefixAll": "Todos los prefijos",
         "prefixUsers": "Avatares (users/)",
         "prefixPublications": "Publicaciones (publications/)",
-        "prefixOrphans": "Huérfanos (_orphans/)",
         "searchPlaceholder": "Buscar por nombre o ruta...",
         "sortLabel": "Ordenar por",
         "sortNewest": "Más recientes",
@@ -1383,7 +1383,6 @@
         "publication_cover": "Portada",
         "publication_inline": "Imagen en texto",
         "publication_asset": "Recurso",
-        "orphan": "Huérfano",
         "legacy": "Legado"
       },
       "missingEntity": "Entidad ausente",

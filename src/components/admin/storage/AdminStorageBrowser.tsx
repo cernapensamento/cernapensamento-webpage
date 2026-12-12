@@ -38,7 +38,6 @@ const CATEGORY_ICONS: Record<StorageObjectCategory, string> = {
   publication_cover: 'image',
   publication_inline: 'photo_library',
   publication_asset: 'perm_media',
-  orphan: 'folder_off',
   legacy: 'inventory_2',
 };
 
@@ -100,7 +99,6 @@ export default function AdminStorageBrowser({
   const prefixLabels: Record<StoragePrefixFilter, string> = {
     'users/': storageDict.filters.prefixUsers,
     'publications/': storageDict.filters.prefixPublications,
-    '_orphans/': storageDict.filters.prefixOrphans,
   };
 
   const sortLabels: Record<StorageSortOption, string> = {
