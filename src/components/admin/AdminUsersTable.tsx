@@ -21,7 +21,7 @@ import {
   deleteUserAction,
   grantUserRoleAction,
   revokeUserRoleAction,
-} from '@/actions/adminUsers';
+} from '@/actions/admin/users';
 import AdminSearchBar from './AdminSearchBar';
 import AdminConfirmModal, { type AdminConfirmImpactItem } from './AdminConfirmModal';
 

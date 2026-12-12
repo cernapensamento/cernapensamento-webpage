@@ -1,13 +1,11 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { getAuthenticatedUser } from '@/lib/auth';
+import { requireAdminPermission } from './auth';
 import { createClient } from '@/lib/supabase/server';
 import {
   PERMISSIONS,
   VALID_ROLE_SET,
-  hasPermission,
-  type PermissionValue,
   type UserRoleValue,
 } from '@/lib/db/schema';
 import {
@@ -57,16 +55,6 @@ function revalidateAdminUsersPaths(): void {
   }
 }
 
-function hasAdminUserPermission(
-  permissions: readonly (PermissionValue | string)[] | null | undefined,
-  required: PermissionValue
-): boolean {
-  return (
-    hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS) &&
-    hasPermission(permissions, required)
-  );
-}
-
 function isLastAdminTriggerError(error: { code?: string; message?: string } | null | undefined): boolean {
   if (!error) return false;
   return error.code === 'P0001' && /last remaining admin/i.test(error.message ?? '');
@@ -83,27 +71,30 @@ export async function grantUserRoleAction(
   const dict = await getDictionary(lang);
   const errors = dict.admin.users.errors;
 
-  const { user, permissions } = await getAuthenticatedUser();
-  if (!user) {
-    return { success: false, code: 'UNAUTHORIZED', error: errors.unauthorized };
+  const auth = await requireAdminPermission(PERMISSIONS.USERS_ASSIGN_ROLE);
+  if (!auth.ok) {
+    if (auth.code === 'FORBIDDEN') {
+      logAdminAction({
+        actorId: auth.user.id,
+        action: PERMISSIONS.USERS_ASSIGN_ROLE,
+        entityType: 'user',
+        entityId: input?.targetUserId?.trim() ?? '',
+        status: 'blocked',
+        metadata: { role: input?.role, reason: 'forbidden' },
+      });
+    }
+    return {
+      success: false,
+      code: auth.code,
+      error: auth.code === 'UNAUTHORIZED' ? errors.unauthorized : errors.forbiddenAssign,
+    };
   }
+  const { user } = auth;
 
   const targetUserId = input?.targetUserId?.trim() ?? '';
   const role = input?.role;
   if (!isValidUuid(targetUserId) || !VALID_ROLE_SET.has(role)) {
     return { success: false, code: 'INVALID_INPUT', error: errors.invalidInput };
-  }
-
-  if (!hasAdminUserPermission(permissions, PERMISSIONS.USERS_ASSIGN_ROLE)) {
-    logAdminAction({
-      actorId: user.id,
-      action: PERMISSIONS.USERS_ASSIGN_ROLE,
-      entityType: 'user',
-      entityId: targetUserId,
-      status: 'blocked',
-      metadata: { role, reason: 'forbidden' },
-    });
-    return { success: false, code: 'FORBIDDEN', error: errors.forbiddenAssign };
   }
 
   const supabase = await createClient();
@@ -167,27 +158,30 @@ export async function revokeUserRoleAction(
   const dict = await getDictionary(lang);
   const errors = dict.admin.users.errors;
 
-  const { user, permissions } = await getAuthenticatedUser();
-  if (!user) {
-    return { success: false, code: 'UNAUTHORIZED', error: errors.unauthorized };
+  const auth = await requireAdminPermission(PERMISSIONS.USERS_REVOKE_ROLE);
+  if (!auth.ok) {
+    if (auth.code === 'FORBIDDEN') {
+      logAdminAction({
+        actorId: auth.user.id,
+        action: PERMISSIONS.USERS_REVOKE_ROLE,
+        entityType: 'user',
+        entityId: input?.targetUserId?.trim() ?? '',
+        status: 'blocked',
+        metadata: { role: input?.role, reason: 'forbidden' },
+      });
+    }
+    return {
+      success: false,
+      code: auth.code,
+      error: auth.code === 'UNAUTHORIZED' ? errors.unauthorized : errors.forbiddenRevoke,
+    };
   }
+  const { user } = auth;
 
   const targetUserId = input?.targetUserId?.trim() ?? '';
   const role = input?.role;
   if (!isValidUuid(targetUserId) || !VALID_ROLE_SET.has(role)) {
     return { success: false, code: 'INVALID_INPUT', error: errors.invalidInput };
-  }
-
-  if (!hasAdminUserPermission(permissions, PERMISSIONS.USERS_REVOKE_ROLE)) {
-    logAdminAction({
-      actorId: user.id,
-      action: PERMISSIONS.USERS_REVOKE_ROLE,
-      entityType: 'user',
-      entityId: targetUserId,
-      status: 'blocked',
-      metadata: { role, reason: 'forbidden' },
-    });
-    return { success: false, code: 'FORBIDDEN', error: errors.forbiddenRevoke };
   }
 
   // Self-demotion guard
@@ -346,26 +340,29 @@ export async function deleteUserAction(
   const baseErrors = dict.admin.users.errors;
   const deleteErrors = dict.admin.users.deleteErrors;
 
-  const { user, permissions } = await getAuthenticatedUser();
-  if (!user) {
-    return { success: false, code: 'UNAUTHORIZED', error: baseErrors.unauthorized };
+  const auth = await requireAdminPermission(PERMISSIONS.USERS_DELETE);
+  if (!auth.ok) {
+    if (auth.code === 'FORBIDDEN') {
+      logAdminAction({
+        actorId: auth.user.id,
+        action: PERMISSIONS.USERS_DELETE,
+        entityType: 'user',
+        entityId: input?.targetUserId?.trim() ?? '',
+        status: 'blocked',
+        metadata: { reason: 'forbidden' },
+      });
+    }
+    return {
+      success: false,
+      code: auth.code,
+      error: auth.code === 'UNAUTHORIZED' ? baseErrors.unauthorized : deleteErrors.forbidden,
+    };
   }
+  const { user } = auth;
 
   const targetUserId = input?.targetUserId?.trim() ?? '';
   if (!isValidUuid(targetUserId)) {
     return { success: false, code: 'INVALID_INPUT', error: baseErrors.invalidInput };
-  }
-
-  if (!hasAdminUserPermission(permissions, PERMISSIONS.USERS_DELETE)) {
-    logAdminAction({
-      actorId: user.id,
-      action: PERMISSIONS.USERS_DELETE,
-      entityType: 'user',
-      entityId: targetUserId,
-      status: 'blocked',
-      metadata: { reason: 'forbidden' },
-    });
-    return { success: false, code: 'FORBIDDEN', error: deleteErrors.forbidden };
   }
 
   // (a) Self-deletion guard

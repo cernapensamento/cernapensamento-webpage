@@ -22,7 +22,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => mockSearchParams,
 }));
 
-vi.mock('@/actions/adminUsers', () => ({
+vi.mock('@/actions/admin/users', () => ({
   grantUserRoleAction: (...args: unknown[]) => mockGrantUserRoleAction(...args),
   revokeUserRoleAction: (...args: unknown[]) => mockRevokeUserRoleAction(...args),
   deleteUserAction: (...args: unknown[]) => mockDeleteUserAction(...args),

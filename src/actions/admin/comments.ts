@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { getAuthenticatedUser } from '@/lib/auth';
+import { requireAdminPermission } from './auth';
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server';
 import { getDictionary } from '@/dictionaries';
 import { i18n, resolveLocale, type Locale } from '@/i18n-config';
@@ -9,7 +9,6 @@ import {
   deleteComment,
   getCommentPublicationSlug,
   isValidUuid,
-  hasAllPermissions,
   PERMISSIONS,
 } from '@/lib/db';
 import { logAdminAction } from '@/lib/admin/logger';
@@ -39,21 +38,15 @@ export async function deleteAdminCommentAction(
   const dict = await getDictionary(locale);
   const errDict = dict.admin.comments.errors;
 
-  const { user, permissions } = await getAuthenticatedUser();
-  if (!user) {
-    return { success: false, error: errDict.unauthorized };
-  }
-
   const commentId = typeof input?.commentId === 'string' ? input.commentId.trim() : '';
 
-  if (
-    !hasAllPermissions(permissions, [
-      PERMISSIONS.ADMIN_ACCESS,
-      PERMISSIONS.COMMENTS_DELETE_ANY,
-    ])
-  ) {
+  const auth = await requireAdminPermission(PERMISSIONS.COMMENTS_DELETE_ANY);
+  if (!auth.ok) {
+    if (auth.code === 'UNAUTHORIZED') {
+      return { success: false, error: errDict.unauthorized };
+    }
     logAdminAction({
-      actorId: user.id,
+      actorId: auth.user.id,
       action: 'admin.comment.delete',
       entityType: 'comment',
       entityId: commentId || 'unknown',
@@ -62,6 +55,7 @@ export async function deleteAdminCommentAction(
     });
     return { success: false, error: errDict.forbidden };
   }
+  const { user } = auth;
 
   if (!isValidUuid(commentId)) {
     return { success: false, error: errDict.invalidCommentId };

@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { getAuthenticatedUser } from '@/lib/auth';
+import { requireAdminPermission } from './auth';
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server';
 import { getDictionary } from '@/dictionaries';
 import { i18n, resolveLocale, type Locale } from '@/i18n-config';
@@ -13,8 +13,6 @@ import {
   updateTagWithTranslations,
   DB_TABLES,
   PERMISSIONS,
-  hasPermission,
-  type PermissionValue,
 } from '@/lib/db';
 import { slugify } from '@/lib/utils/slug';
 import { logAdminAction } from '@/lib/admin/logger';
@@ -79,16 +77,6 @@ function revalidateTagPaths(
   }
 }
 
-function hasAdminTagPermission(
-  permissions: readonly (PermissionValue | string)[] | null | undefined,
-  required: PermissionValue
-): boolean {
-  return (
-    hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS) &&
-    hasPermission(permissions, required)
-  );
-}
-
 /**
  * Creates a new bilingual tag (`gl` + `es`) with a normalized lowercase kebab-case slug.
  * Requires `admin:access` and `tags:create`.
@@ -100,10 +88,10 @@ export async function createAdminTagAction(
   const dict = await getDictionary(locale);
   const errors = dict.admin.tags.errors;
 
-  const { user, permissions } = await getAuthenticatedUser();
-  if (!user || !hasAdminTagPermission(permissions, PERMISSIONS.TAGS_CREATE)) {
+  const auth = await requireAdminPermission(PERMISSIONS.TAGS_CREATE);
+  if (!auth.ok) {
     logAdminAction({
-      actorId: user?.id ?? 'anonymous',
+      actorId: auth.code === 'FORBIDDEN' ? auth.user.id : 'anonymous',
       action: 'tags.create',
       entityType: DB_TABLES.TAGS,
       entityId: 'new',
@@ -111,6 +99,7 @@ export async function createAdminTagAction(
     });
     return { success: false, error: errors.forbidden };
   }
+  const { user } = auth;
 
   const nameGl = input.nameGl?.trim() ?? '';
   const nameEs = input.nameEs?.trim() ?? '';
@@ -181,10 +170,10 @@ export async function updateAdminTagAction(
   const dict = await getDictionary(locale);
   const errors = dict.admin.tags.errors;
 
-  const { user, permissions } = await getAuthenticatedUser();
-  if (!user || !hasAdminTagPermission(permissions, PERMISSIONS.TAGS_UPDATE)) {
+  const auth = await requireAdminPermission(PERMISSIONS.TAGS_UPDATE);
+  if (!auth.ok) {
     logAdminAction({
-      actorId: user?.id ?? 'anonymous',
+      actorId: auth.code === 'FORBIDDEN' ? auth.user.id : 'anonymous',
       action: 'tags.update',
       entityType: DB_TABLES.TAGS,
       entityId: input.tagId || 'unknown',
@@ -192,6 +181,7 @@ export async function updateAdminTagAction(
     });
     return { success: false, error: errors.forbidden };
   }
+  const { user } = auth;
 
   const tagId = input.tagId?.trim() ?? '';
   const nameGl = input.nameGl?.trim() ?? '';
@@ -265,10 +255,10 @@ export async function deleteAdminTagAction(
   const dict = await getDictionary(locale);
   const errors = dict.admin.tags.errors;
 
-  const { user, permissions } = await getAuthenticatedUser();
-  if (!user || !hasAdminTagPermission(permissions, PERMISSIONS.TAGS_DELETE)) {
+  const auth = await requireAdminPermission(PERMISSIONS.TAGS_DELETE);
+  if (!auth.ok) {
     logAdminAction({
-      actorId: user?.id ?? 'anonymous',
+      actorId: auth.code === 'FORBIDDEN' ? auth.user.id : 'anonymous',
       action: 'tags.delete',
       entityType: DB_TABLES.TAGS,
       entityId: input.tagId || 'unknown',
@@ -276,6 +266,7 @@ export async function deleteAdminTagAction(
     });
     return { success: false, error: errors.forbidden };
   }
+  const { user } = auth;
 
   const tagId = input.tagId?.trim() ?? '';
   if (!tagId) {

@@ -59,7 +59,7 @@ import {
   deleteUserAction,
   grantUserRoleAction,
   revokeUserRoleAction,
-} from './adminUsers';
+} from './users';
 
 const ACTOR_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const TARGET_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
