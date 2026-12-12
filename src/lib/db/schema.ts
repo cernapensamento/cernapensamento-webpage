@@ -117,10 +117,11 @@ export const USER_ROLES = {
 export type UserRoleValue = (typeof USER_ROLES)[keyof typeof USER_ROLES];
 
 /**
- * Canonical 19 atomic resource:action permissions seeded in public.role_permissions.
+ * Canonical 24 atomic resource:action permissions seeded in public.role_permissions.
  */
 export const PERMISSIONS = {
   DESK_ACCESS: 'desk:access',
+  ADMIN_ACCESS: 'admin:access',
   AI_TRANSLATE: 'ai:translate',
   PUBLICATIONS_CREATE: 'publications:create',
   PUBLICATIONS_UPDATE_OWN: 'publications:update_own',
@@ -131,14 +132,18 @@ export const PERMISSIONS = {
   PUBLICATIONS_PIN: 'publications:pin',
   PUBLICATIONS_UPDATE_ANY: 'publications:update_any',
   PUBLICATIONS_DELETE_ANY: 'publications:delete_any',
+  PUBLICATIONS_READ_ALL: 'publications:read_all',
   MEDIA_UPLOAD_PUBLICATION: 'media:upload_publication',
   MEDIA_DELETE_ANY: 'media:delete_any',
+  STORAGE_READ: 'storage:read',
   TAGS_CREATE: 'tags:create',
   TAGS_UPDATE: 'tags:update',
   TAGS_DELETE: 'tags:delete',
   COMMENTS_DELETE_ANY: 'comments:delete_any',
   USERS_ASSIGN_ROLE: 'users:assign_role',
   USERS_REVOKE_ROLE: 'users:revoke_role',
+  USERS_READ: 'users:read',
+  USERS_DELETE: 'users:delete',
 } as const;
 
 export type PermissionValue = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -175,6 +180,11 @@ const ADMIN_PERMISSION_LIST: readonly PermissionValue[] = [
   ...FOUNDER_PERMISSION_LIST,
   PERMISSIONS.USERS_ASSIGN_ROLE,
   PERMISSIONS.USERS_REVOKE_ROLE,
+  PERMISSIONS.ADMIN_ACCESS,
+  PERMISSIONS.USERS_READ,
+  PERMISSIONS.USERS_DELETE,
+  PERMISSIONS.PUBLICATIONS_READ_ALL,
+  PERMISSIONS.STORAGE_READ,
 ];
 
 export const ROLE_PERMISSIONS: Readonly<Record<UserRoleValue, readonly PermissionValue[]>> = {
