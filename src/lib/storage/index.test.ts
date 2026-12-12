@@ -5,6 +5,7 @@ import {
   removeStorageImages,
   cleanupPublicationImages,
   sweepPublicationStorageFolder,
+  sweepUserAvatarStorageFolder,
 } from './index';
 import * as compressModule from './compress';
 
@@ -261,6 +262,68 @@ describe('Storage index module', () => {
       expect(mockRemove).toHaveBeenCalledTimes(2);
       expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
 
+      consoleErrorSpy.mockRestore();
+    });
+
+    it('sweepUserAvatarStorageFolder removes objects under users/{userId}/ and owned legacy avatar URLs without removing other users assets', async () => {
+      const mockList = vi.fn().mockResolvedValue({
+        data: [
+          { name: 'avatar-1.webp', id: 'id-1' },
+          { name: 'avatar-2.webp', id: 'id-2' },
+          { name: 'nested', id: null },
+        ],
+        error: null,
+      });
+
+      mockFrom.mockReturnValue({
+        list: mockList,
+        remove: mockRemove,
+      });
+
+      const result = await sweepUserAvatarStorageFolder(
+        mockSupabase,
+        'user-123',
+        'https://supabase.co/storage/v1/object/public/media/profiles/user-123/avatar-legacy.webp'
+      );
+
+      expect(result).toEqual({ ok: true, removedCount: 3, warnings: [] });
+      expect(mockList).toHaveBeenCalledWith('users/user-123', { limit: 1000, offset: 0 });
+      expect(mockRemove).toHaveBeenCalledWith([
+        'users/user-123/avatar-1.webp',
+        'users/user-123/avatar-2.webp',
+        'profiles/user-123/avatar-legacy.webp',
+      ]);
+    });
+
+    it('sweepUserAvatarStorageFolder ignores legacy URLs not owned by the target user', async () => {
+      const mockList = vi.fn().mockResolvedValue({ data: [], error: null });
+      mockFrom.mockReturnValue({
+        list: mockList,
+        remove: mockRemove,
+      });
+
+      const result = await sweepUserAvatarStorageFolder(
+        mockSupabase,
+        'user-123',
+        'https://supabase.co/storage/v1/object/public/media/users/other-user/avatar.webp'
+      );
+
+      expect(result).toEqual({ ok: true, removedCount: 0, warnings: [] });
+      expect(mockRemove).not.toHaveBeenCalled();
+    });
+
+    it('sweepUserAvatarStorageFolder is best-effort and never throws on storage SDK errors', async () => {
+      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const mockList = vi.fn().mockRejectedValue(new Error('Storage offline'));
+      mockFrom.mockReturnValue({
+        list: mockList,
+        remove: mockRemove,
+      });
+
+      const result = await sweepUserAvatarStorageFolder(mockSupabase, 'user-123');
+
+      expect(result.ok).toBe(false);
+      expect(result.warnings.length).toBeGreaterThan(0);
       consoleErrorSpy.mockRestore();
     });
   });
