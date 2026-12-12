@@ -8,6 +8,8 @@ import { resolveClient } from '../resolveClient';
 import {
   DB_RPCS,
   DB_TABLES,
+  PUBLICATION_COLS,
+  USER_COLS,
   USER_ROLES,
   USER_ROLE_COLS,
   VALID_ROLE_SET,
@@ -238,4 +240,52 @@ export async function deleteUserRole(
   }
 
   return { deletedCount: Array.isArray(data) ? data.length : 0, error: null };
+}
+
+/**
+ * Counts all publications owned by a user across every status (`draft`, `in_review`, `published`).
+ * Uses a lightweight HEAD count query (never selects `content`).
+ */
+export async function countUserPublications(
+  userId: string,
+  client?: SupabaseClient
+): Promise<{ count: number; error: PostgrestError | null }> {
+  const supabase = await resolveClient(client);
+  const { count, error } = await supabase
+    .from(DB_TABLES.PUBLICATIONS)
+    .select(PUBLICATION_COLS.ID, { count: 'exact', head: true })
+    .eq(PUBLICATION_COLS.AUTHOR_ID, userId);
+
+  if (error) {
+    return { count: 0, error };
+  }
+
+  return { count: count ?? 0, error: null };
+}
+
+/**
+ * Fetches a target user's stored `avatar_url` before account deletion so legacy
+ * avatar paths can be swept alongside `users/{userId}/`.
+ */
+export async function getUserAvatarUrl(
+  userId: string,
+  client?: SupabaseClient
+): Promise<{ avatarUrl: string | null; error: PostgrestError | null }> {
+  const supabase = await resolveClient(client);
+  const { data, error } = await supabase
+    .from(DB_TABLES.USERS)
+    .select(USER_COLS.AVATAR_URL)
+    .eq(USER_COLS.ID, userId)
+    .maybeSingle();
+
+  if (error) {
+    return { avatarUrl: null, error };
+  }
+
+  const avatarUrl =
+    data && typeof (data as Record<string, unknown>)[USER_COLS.AVATAR_URL] === 'string'
+      ? ((data as Record<string, unknown>)[USER_COLS.AVATAR_URL] as string)
+      : null;
+
+  return { avatarUrl, error: null };
 }
