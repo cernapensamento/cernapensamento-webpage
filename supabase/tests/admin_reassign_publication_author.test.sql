@@ -28,7 +28,7 @@ SELECT ok(
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'public'
       AND p.proname = 'reassign_publication_author'
-      AND 'search_path=' = ANY (COALESCE(p.proconfig, ARRAY[]::text[]))
+      AND 'search_path=""' = ANY (COALESCE(p.proconfig, ARRAY[]::text[]))
   ),
   'reassign_publication_author locks search_path to empty string'
 );
