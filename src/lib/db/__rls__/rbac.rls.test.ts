@@ -221,4 +221,30 @@ describe.skipIf(!isDbTestEnabled)('RBAC RLS Integration Tests (Local Supabase)',
     });
     expect(liftedInsertError).toBeNull();
   });
+
+  it('grants the five Admin Panel v1 permissions exclusively to admin (not founder or reader)', async () => {
+    const adminPermissions = [
+      'admin:access',
+      'users:read',
+      'users:delete',
+      'publications:read_all',
+      'storage:read',
+    ] as const;
+
+    const { client: adminClient } = await createAuthenticatedClient('admin@cernapensamento.org');
+    const { client: founderClient } = await createAuthenticatedClient('diegoaraujo@cernapensamento.org');
+    const { client: readerClient } = await createEphemeralUser('admin-perms-reader');
+
+    for (const perm of adminPermissions) {
+      const [{ data: adminHas }, { data: founderHas }, { data: readerHas }] = await Promise.all([
+        adminClient.rpc('has_permission', { required_permission: perm }),
+        founderClient.rpc('has_permission', { required_permission: perm }),
+        readerClient.rpc('has_permission', { required_permission: perm }),
+      ]);
+
+      expect(adminHas, `admin should hold ${perm}`).toBe(true);
+      expect(founderHas, `founder should NOT hold ${perm}`).toBe(false);
+      expect(readerHas, `reader should NOT hold ${perm}`).toBe(false);
+    }
+  });
 });

@@ -167,6 +167,22 @@ describe('client auth hydration (fetchClientAuthProfile & resolveClientDeskRedir
       await resolveClientDeskRedirectPath({ id: 'reader-1' }, readerSupabase, 'gl')
     ).toBe('/gl/escritorio/perfil');
 
+    const adminOnlySupabase = makeClientSupabase({
+      userRow: { avatar_url: null, full_name: 'Ops Admin' },
+      userRoleRows: [
+        {
+          role_id: USER_ROLES.ADMIN,
+          roles: {
+            id: USER_ROLES.ADMIN,
+            role_permissions: [{ permission: PERMISSIONS.ADMIN_ACCESS }],
+          },
+        },
+      ],
+    });
+    expect(
+      await resolveClientDeskRedirectPath({ id: 'admin-only-1' }, adminOnlySupabase, 'es')
+    ).toBe('/es/admin');
+
     const gmSupabase = makeClientSupabase({
       userRow: { avatar_url: null, full_name: 'GM' },
       userRoleRows: [

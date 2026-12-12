@@ -73,6 +73,7 @@
       "profile": "Tu Perfil",
       "myArticles": "Mis Publicaciones",
       "newArticle": "Nuevo Artículo",
+      "admin": "Panel de Administración",
       "logout": "Cerrar Sesión"
     }
   },
@@ -380,6 +381,7 @@
     "collapseSidebar": "Plegar barra lateral",
     "expandSidebar": "Desplegar barra lateral",
     "logout": "Cerrar Sesión",
+    "adminPanelLink": "Panel de Administración",
     "deleteArticle": "Eliminar artículo",
     "deleting": "Eliminando...",
     "delete": "Eliminar",
@@ -1029,5 +1031,52 @@
     "deleteError": "Error de permisos o sesión caducada al intentar borrar. Recarga la página.",
     "postError": "Error al publicar el comentario.",
     "unknownUser": "Usuario"
+  },
+  "admin": {
+    "eyebrow": "Administración del dominio",
+    "title": "Panel de Administración",
+    "subNavAria": "Secciones del panel de administración",
+    "sections": {
+      "publications": "Publicaciones",
+      "users": "Usuarios",
+      "tags": "Etiquetas",
+      "comments": "Comentarios",
+      "storage": "Almacenamiento"
+    },
+    "accessDenied": {
+      "eyebrow": "Acceso restringido · 403",
+      "title": "Sin permisos para esta sección",
+      "description": "Tu cuenta tiene acceso al panel de administración, pero no dispone de los permisos necesarios para ver esta sección.",
+      "backToAdmin": "Volver al panel"
+    },
+    "emptySections": {
+      "eyebrow": "Panel de Administración",
+      "title": "No hay secciones disponibles",
+      "description": "Tu cuenta dispone de acceso administrativo, pero actualmente no tiene permisos asignados para ninguna sección operativa.",
+      "backToProfile": "Ir a tu perfil"
+    },
+    "search": {
+      "placeholder": "Buscar...",
+      "clearAria": "Limpiar búsqueda"
+    },
+    "pagination": {
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "backToFirstPage": "Volver a la página 1",
+      "backToStart": "Volver al inicio",
+      "pageOf": "Página {page} de {total}",
+      "outOfRange": "Esta página está fuera del rango disponible.",
+      "noResults": "No se encontraron resultados con los filtros actuales."
+    },
+    "modal": {
+      "cancel": "Cancelar",
+      "confirm": "Confirmar",
+      "close": "Cerrar",
+      "processing": "Procesando...",
+      "blockedTitle": "Operación bloqueada",
+      "impactSummaryTitle": "Resumen de impacto",
+      "typeToConfirmPrefix": "Escribe",
+      "typeToConfirmSuffix": "para confirmar"
+    }
   }
 }
