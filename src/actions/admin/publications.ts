@@ -7,6 +7,7 @@ import { getDictionary } from '@/dictionaries';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server';
 import {
+  DB_RPCS,
   DB_TABLES,
   PERMISSIONS,
   PUBLICATION_COLS,
@@ -19,6 +20,11 @@ import {
   updatePublicationStatus,
   type PublicationStatus,
 } from '@/lib/db';
+import {
+  saveArticleAction,
+  type SaveArticleInput,
+  type SaveArticleResult,
+} from '@/actions/articles';
 import {
   STORAGE_BUCKET,
   cleanupPublicationImages,
@@ -417,6 +423,202 @@ export async function adminDeletePublicationAction(
     return { success: true };
   } catch (err) {
     console.error('[Action:adminDeletePublication] Unexpected error:', formatDbError(err));
+    return { success: false, error: errDict.serverError };
+  }
+}
+
+interface ReassignAuthorRpcRow {
+  publication_id?: string | null;
+  previous_author_id?: string | null;
+  new_author_id?: string | null;
+  slug?: string | null;
+  previous_author_slug?: string | null;
+  new_author_slug?: string | null;
+}
+
+function isIneligibleAuthorError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { code?: string; message?: string; details?: string };
+  const combined = `${err.message ?? ''} ${err.details ?? ''}`.toLowerCase();
+  return (
+    err.code === '22023' ||
+    combined.includes('publications:create') ||
+    combined.includes('not eligible')
+  );
+}
+
+/**
+ * Inline author reassignment for `/[lang]/admin/publications`.
+ * Enforces `admin:access` and `publications:update_any` and invokes the
+ * permission-checked `reassign_publication_author` SECURITY DEFINER RPC.
+ */
+export async function adminReassignPublicationAuthorAction(
+  publicationId: string,
+  newAuthorId: string,
+  lang: Locale | string = i18n.defaultLocale
+): Promise<AdminPublicationActionResult> {
+  const locale = resolveLocale(lang);
+  const dict = await getDictionary(locale);
+  const errDict = dict.admin.publications.errors;
+
+  try {
+    const { user, permissions } = await getAuthenticatedUser();
+    if (!user) {
+      return { success: false, error: errDict.unauthorized };
+    }
+
+    if (
+      !hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS) ||
+      !hasPermission(permissions, PERMISSIONS.PUBLICATIONS_UPDATE_ANY)
+    ) {
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.reassign_author',
+        entityType: 'publication',
+        entityId: publicationId,
+        status: 'blocked',
+        metadata: { reason: 'missing_permission', newAuthorId },
+      });
+      return { success: false, error: errDict.forbidden };
+    }
+
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase.rpc(DB_RPCS.REASSIGN_PUBLICATION_AUTHOR, {
+      p_publication_id: publicationId,
+      p_new_author_id: newAuthorId,
+    });
+
+    if (error) {
+      const rpcCode = (error as { code?: string }).code;
+      const mappedError = isIneligibleAuthorError(error)
+        ? errDict.ineligibleAuthor
+        : rpcCode === 'P0002'
+          ? errDict.notFound
+          : rpcCode === '42501'
+            ? errDict.forbidden
+            : errDict.reassignAuthorFailed;
+
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.reassign_author',
+        entityType: 'publication',
+        entityId: publicationId,
+        status: 'error',
+        metadata: {
+          newAuthorId,
+          rpcCode: rpcCode ?? null,
+          dbError: formatDbError(error),
+        },
+      });
+      return { success: false, error: mappedError };
+    }
+
+    const row = (Array.isArray(data) ? data[0] : data) as ReassignAuthorRpcRow | null;
+    revalidateAdminPublicationPaths(row?.slug);
+    for (const loc of i18n.locales) {
+      revalidatePath(`/${loc}/autores`);
+      if (row?.previous_author_slug) {
+        revalidatePath(`/${loc}/autor/${row.previous_author_slug}`);
+      }
+      if (row?.new_author_slug && row.new_author_slug !== row.previous_author_slug) {
+        revalidatePath(`/${loc}/autor/${row.new_author_slug}`);
+      }
+    }
+
+    logAdminAction({
+      actorId: user.id,
+      action: 'publication.reassign_author',
+      entityType: 'publication',
+      entityId: publicationId,
+      status: 'success',
+      metadata: {
+        previousAuthorId: row?.previous_author_id ?? null,
+        newAuthorId: row?.new_author_id ?? newAuthorId,
+        slug: row?.slug ?? null,
+      },
+    });
+
+    return { success: true };
+  } catch (err) {
+    console.error('[Action:adminReassignPublicationAuthor] Unexpected error:', formatDbError(err));
+    return { success: false, error: errDict.serverError };
+  }
+}
+
+/**
+ * Direct publication save wrapper for `/[lang]/admin/publications/[slug]/edit`.
+ * Enforces `admin:access` + `publications:update_any` without requiring `desk:access`,
+ * delegates to `saveArticleAction`, revalidates Admin publication routes, and emits
+ * structured server/Sentry logs.
+ */
+export async function adminSavePublicationAction(
+  input: SaveArticleInput
+): Promise<SaveArticleResult> {
+  const locale = resolveLocale(input.lang);
+  const dict = await getDictionary(locale);
+  const errDict = dict.admin.publications.errors;
+  const targetEntityId = input.id ?? 'unknown';
+
+  try {
+    const { user, permissions } = await getAuthenticatedUser();
+    if (!user) {
+      return { success: false, error: errDict.unauthorized };
+    }
+
+    if (
+      !hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS) ||
+      !hasPermission(permissions, PERMISSIONS.PUBLICATIONS_UPDATE_ANY)
+    ) {
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.edit',
+        entityType: 'publication',
+        entityId: targetEntityId,
+        status: 'blocked',
+        metadata: { reason: 'missing_permission', editorAction: input.action },
+      });
+      return { success: false, error: errDict.forbidden };
+    }
+
+    const result = await saveArticleAction(input);
+
+    if (!result.success) {
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.edit',
+        entityType: 'publication',
+        entityId: result.id ?? targetEntityId,
+        status: 'error',
+        metadata: {
+          editorAction: input.action,
+          error: result.error ?? null,
+        },
+      });
+      return result;
+    }
+
+    for (const loc of i18n.locales) {
+      revalidatePath(`/${loc}/admin/publications`);
+      if (result.slug) {
+        revalidatePath(`/${loc}/admin/publications/${result.slug}/edit`);
+      }
+    }
+
+    logAdminAction({
+      actorId: user.id,
+      action: 'publication.edit',
+      entityType: 'publication',
+      entityId: result.id ?? targetEntityId,
+      status: 'success',
+      metadata: {
+        slug: result.slug ?? null,
+        editorAction: input.action,
+      },
+    });
+
+    return result;
+  } catch (err) {
+    console.error('[Action:adminSavePublication] Unexpected error:', formatDbError(err));
     return { success: false, error: errDict.serverError };
   }
 }
