@@ -1347,15 +1347,15 @@
     },
     "storage": {
       "title": "Almacenamiento de medios",
-      "subtitle": "Vista de solo lectura del depósito canónico `media`. Las miniaturas no se cargan por defecto para preservar el consumo de salida.",
-      "readOnlyBadge": "Solo lectura",
+      "subtitle": "Vista del depósito canónico `media`. Las miniaturas no se cargan por defecto para preservar el consumo de salida.",
       "summary": {
-        "totalObjects": "Objetos totales",
-        "totalSize": "Tamaño total",
-        "usersCategory": "Avatares (users/*)",
-        "publicationsCategory": "Publicaciones (publications/*)",
-        "legacyCategory": "Otros / Legado",
-        "objectsUnit": "archivos"
+        "totalObjects": "Elementos totales",
+        "totalSize": "Espacio usado",
+        "capacityUsedPercent": "{percent}% de la capacidad",
+        "fileTypesTitle": "Tipos de archivo",
+        "fileTypesImages": "Imágenes",
+        "fileTypesOther": "Otros archivos",
+        "fileTypesEmpty": "Sin archivos"
       },
       "filters": {
         "prefixLabel": "Prefijo",

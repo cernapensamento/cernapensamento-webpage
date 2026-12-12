@@ -9,6 +9,7 @@ import {
   ADMIN_QUERY_KEYS,
   buildAdminQueryString,
   formatStorageBytes,
+  STORAGE_BUCKET_CAPACITY_BYTES,
   STORAGE_PREFIX_FILTERS,
   STORAGE_SORT_OPTIONS,
   type StorageAdapterCapabilities,
@@ -106,73 +107,142 @@ export default function AdminStorageBrowser({
     largest: storageDict.filters.sortLargest,
   };
 
+  const capacityPercent = Math.min(
+    100,
+    Math.max(0, (stats.totalBytes / STORAGE_BUCKET_CAPACITY_BYTES) * 100)
+  );
+  const formattedCapacityPercent =
+    capacityPercent > 0 && capacityPercent < 0.1
+      ? '<0.1'
+      : capacityPercent.toFixed(capacityPercent >= 10 ? 0 : 1);
+
+  const imageCount = stats.fileTypes.images;
+  const otherCount = stats.fileTypes.other;
+  const fileTypeTotal = imageCount + otherCount;
+  const imageRatio = fileTypeTotal > 0 ? imageCount / fileTypeTotal : 0;
+  const imagePercent = fileTypeTotal > 0 ? Math.round(imageRatio * 100) : 0;
+  const otherPercent = fileTypeTotal > 0 ? 100 - imagePercent : 0;
+
+  const ringRadius = 26;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const imageDashLength = ringCircumference * imageRatio;
+
   return (
     <div className="space-y-6">
       {/* Header row */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <div className="flex items-center gap-2.5">
-            <h2 className="font-serif text-2xl font-bold text-charcoal">{storageDict.title}</h2>
-            <span className="px-2 py-0.5 text-[10px] font-sans font-bold uppercase tracking-[0.18em] border border-lines bg-surface text-charcoal/70">
-              {storageDict.readOnlyBadge}
-            </span>
-          </div>
+          <h2 className="font-serif text-2xl font-bold text-charcoal">{storageDict.title}</h2>
           <p className="font-sans text-sm text-charcoal/65 max-w-2xl">{storageDict.subtitle}</p>
         </div>
       </div>
 
       {/* Summary metrics bar */}
-      <section className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <div className="border border-lines bg-surface p-4 space-y-1">
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        {/* Storage used / capacity */}
+        <div className="border border-lines bg-surface p-4 flex flex-col justify-between gap-3">
+          <div className="space-y-1">
+            <p className="text-[10px] font-sans font-bold uppercase tracking-[0.18em] text-charcoal/60">
+              {storageDict.summary.totalSize}
+            </p>
+            <p className="font-serif text-2xl font-bold text-gold">
+              <span>{formatStorageBytes(stats.totalBytes)}</span>
+              <span className="font-sans text-xs font-medium text-charcoal/55 ml-1.5">
+                / {formatStorageBytes(STORAGE_BUCKET_CAPACITY_BYTES)}
+              </span>
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <div
+              className="h-1.5 w-full bg-lines/60 overflow-hidden"
+              role="progressbar"
+              aria-valuenow={Math.round(capacityPercent)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={storageDict.summary.totalSize}
+            >
+              <div
+                className="h-full bg-gold transition-all"
+                style={{ width: `${Math.min(100, Math.max(capacityPercent, stats.totalBytes > 0 ? 1 : 0))}%` }}
+              />
+            </div>
+            <p className="font-mono text-[11px] text-charcoal/60">
+              {storageDict.summary.capacityUsedPercent.replace('{percent}', formattedCapacityPercent)}
+            </p>
+          </div>
+        </div>
+
+        {/* Total elements */}
+        <div className="border border-lines bg-surface p-4 flex flex-col justify-between">
           <p className="text-[10px] font-sans font-bold uppercase tracking-[0.18em] text-charcoal/60">
             {storageDict.summary.totalObjects}
           </p>
-          <p className="font-serif text-2xl font-bold text-charcoal">{stats.totalCount}</p>
+          <p className="font-serif text-3xl font-bold text-charcoal mt-2">{stats.totalCount}</p>
         </div>
 
-        <div className="border border-lines bg-surface p-4 space-y-1">
-          <p className="text-[10px] font-sans font-bold uppercase tracking-[0.18em] text-charcoal/60">
-            {storageDict.summary.totalSize}
-          </p>
-          <p className="font-serif text-2xl font-bold text-gold">
-            {formatStorageBytes(stats.totalBytes)}
-          </p>
-        </div>
+        {/* File types ring chart */}
+        <div className="border border-lines bg-surface p-4 flex items-center gap-4">
+          <div className="shrink-0">
+            <svg
+              width="68"
+              height="68"
+              viewBox="0 0 68 68"
+              role="img"
+              aria-label={storageDict.summary.fileTypesTitle}
+              className="-rotate-90"
+            >
+              <circle
+                cx="34"
+                cy="34"
+                r={ringRadius}
+                fill="none"
+                strokeWidth="8"
+                className={fileTypeTotal > 0 ? 'stroke-charcoal/20' : 'stroke-lines'}
+              />
+              {fileTypeTotal > 0 && imageCount > 0 && (
+                <circle
+                  cx="34"
+                  cy="34"
+                  r={ringRadius}
+                  fill="none"
+                  strokeWidth="8"
+                  strokeDasharray={`${imageDashLength} ${ringCircumference}`}
+                  strokeLinecap="butt"
+                  className="stroke-gold"
+                />
+              )}
+            </svg>
+          </div>
 
-        <div className="border border-lines bg-surface p-4 space-y-1">
-          <p className="text-[10px] font-sans font-bold uppercase tracking-[0.18em] text-charcoal/60">
-            {storageDict.summary.usersCategory}
-          </p>
-          <p className="font-sans text-sm font-semibold text-charcoal">
-            {formatStorageBytes(stats.categories.users.bytes)}
-          </p>
-          <p className="font-mono text-[11px] text-charcoal/60">
-            {stats.categories.users.count} {storageDict.summary.objectsUnit}
-          </p>
-        </div>
-
-        <div className="border border-lines bg-surface p-4 space-y-1">
-          <p className="text-[10px] font-sans font-bold uppercase tracking-[0.18em] text-charcoal/60">
-            {storageDict.summary.publicationsCategory}
-          </p>
-          <p className="font-sans text-sm font-semibold text-charcoal">
-            {formatStorageBytes(stats.categories.publications.bytes)}
-          </p>
-          <p className="font-mono text-[11px] text-charcoal/60">
-            {stats.categories.publications.count} {storageDict.summary.objectsUnit}
-          </p>
-        </div>
-
-        <div className="border border-lines bg-surface p-4 space-y-1 col-span-2 lg:col-span-1">
-          <p className="text-[10px] font-sans font-bold uppercase tracking-[0.18em] text-charcoal/60">
-            {storageDict.summary.legacyCategory}
-          </p>
-          <p className="font-sans text-sm font-semibold text-charcoal">
-            {formatStorageBytes(stats.categories.legacy.bytes)}
-          </p>
-          <p className="font-mono text-[11px] text-charcoal/60">
-            {stats.categories.legacy.count} {storageDict.summary.objectsUnit}
-          </p>
+          <div className="min-w-0 flex-1 space-y-2">
+            <p className="text-[10px] font-sans font-bold uppercase tracking-[0.18em] text-charcoal/60">
+              {storageDict.summary.fileTypesTitle}
+            </p>
+            {fileTypeTotal === 0 ? (
+              <p className="font-sans text-xs text-charcoal/55">{storageDict.summary.fileTypesEmpty}</p>
+            ) : (
+              <ul className="space-y-1 text-xs font-sans">
+                <li className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-charcoal truncate">
+                    <span className="w-2 h-2 shrink-0 bg-gold" aria-hidden="true" />
+                    <span className="truncate">{storageDict.summary.fileTypesImages}</span>
+                  </span>
+                  <span className="font-mono text-[11px] text-charcoal/70 whitespace-nowrap">
+                    {imageCount} ({imagePercent}%)
+                  </span>
+                </li>
+                <li className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-charcoal/80 truncate">
+                    <span className="w-2 h-2 shrink-0 bg-charcoal/25" aria-hidden="true" />
+                    <span className="truncate">{storageDict.summary.fileTypesOther}</span>
+                  </span>
+                  <span className="font-mono text-[11px] text-charcoal/65 whitespace-nowrap">
+                    {otherCount} ({otherPercent}%)
+                  </span>
+                </li>
+              </ul>
+            )}
+          </div>
         </div>
       </section>
 

@@ -1,11 +1,13 @@
 export {
   STORAGE_SORT_OPTIONS,
   STORAGE_PREFIX_FILTERS,
+  STORAGE_BUCKET_CAPACITY_BYTES,
   type StorageSortOption,
   type StoragePrefixFilter,
   type StorageObjectCategory,
   type StorageAdapterCapabilities,
   type StorageCategoryStats,
+  type StorageFileTypeStats,
   type StorageStats,
   type ParsedStorageEntityRef,
   type ResolvedStorageEntity,

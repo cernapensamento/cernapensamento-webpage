@@ -73,6 +73,10 @@ describe('AdminStoragePage (/[lang]/admin/storage)', () => {
         publications: { count: 1, bytes: 2048 },
         legacy: { count: 0, bytes: 0 },
       },
+      fileTypes: {
+        images: 2,
+        other: 0,
+      },
     });
     mockListStorageObjects.mockResolvedValue({
       items: [],
@@ -100,6 +104,6 @@ describe('AdminStoragePage (/[lang]/admin/storage)', () => {
         pageSize: 25,
       })
     );
-    expect(screen.getByText('2.0 KB')).toBeInTheDocument();
+    expect(screen.getByText('3.0 KB')).toBeInTheDocument();
   });
 });

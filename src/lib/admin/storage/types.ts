@@ -4,6 +4,8 @@ export type StorageSortOption = (typeof STORAGE_SORT_OPTIONS)[number];
 export const STORAGE_PREFIX_FILTERS = ['users/', 'publications/'] as const;
 export type StoragePrefixFilter = (typeof STORAGE_PREFIX_FILTERS)[number];
 
+export const STORAGE_BUCKET_CAPACITY_BYTES = 1024 * 1024 * 1024; // 1 GB
+
 export type StorageObjectCategory =
   | 'user_avatar'
   | 'publication_cover'
@@ -21,6 +23,11 @@ export interface StorageCategoryStats {
   readonly bytes: number;
 }
 
+export interface StorageFileTypeStats {
+  readonly images: number;
+  readonly other: number;
+}
+
 export interface StorageStats {
   readonly totalCount: number;
   readonly totalBytes: number;
@@ -29,6 +36,7 @@ export interface StorageStats {
     readonly publications: StorageCategoryStats;
     readonly legacy: StorageCategoryStats;
   };
+  readonly fileTypes: StorageFileTypeStats;
 }
 
 export interface ParsedStorageEntityRef {

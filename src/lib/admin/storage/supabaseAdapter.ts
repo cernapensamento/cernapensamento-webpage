@@ -27,6 +27,8 @@ interface RawStorageStatsRow {
   publications_bytes: number | string | null;
   legacy_count: number | string | null;
   legacy_bytes: number | string | null;
+  image_count?: number | string | null;
+  other_count?: number | string | null;
 }
 
 interface RawStorageObjectRow {
@@ -90,6 +92,10 @@ export function createSupabaseStorageAdminAdapter(
             count: toSafeNumber(row?.legacy_count),
             bytes: toSafeNumber(row?.legacy_bytes),
           },
+        },
+        fileTypes: {
+          images: toSafeNumber(row?.image_count),
+          other: toSafeNumber(row?.other_count),
         },
       };
     },

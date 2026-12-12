@@ -131,6 +131,8 @@ describe('createSupabaseStorageAdminAdapter', () => {
           publications_bytes: '800000',
           legacy_count: '1',
           legacy_bytes: '48576',
+          image_count: '10',
+          other_count: '2',
         },
       ],
       error: null,
@@ -147,6 +149,10 @@ describe('createSupabaseStorageAdminAdapter', () => {
         users: { count: 5, bytes: 200000 },
         publications: { count: 6, bytes: 800000 },
         legacy: { count: 1, bytes: 48576 },
+      },
+      fileTypes: {
+        images: 10,
+        other: 2,
       },
     });
   });

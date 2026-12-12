@@ -26,6 +26,10 @@ const SAMPLE_STATS: StorageStats = {
     publications: { count: 30, bytes: 12 * 1024 * 1024 },
     legacy: { count: 2, bytes: 1024 * 1024 },
   },
+  fileTypes: {
+    images: 38,
+    other: 4,
+  },
 };
 
 const SAMPLE_ITEMS: StorageObjectWithEntity[] = [
@@ -95,9 +99,14 @@ describe('AdminStorageBrowser', () => {
     // Zero eager <img> elements rendered on initial load (zero-egress-by-default)
     expect(container.querySelectorAll('img')).toHaveLength(0);
 
-    // Summary stats
+    // Summary stats: total elements, storage used / capacity, and file-type ring chart
     expect(screen.getByText('42')).toBeInTheDocument();
     expect(screen.getByText('15.0 MB')).toBeInTheDocument();
+    expect(screen.getByText(/1\.00 GB/)).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Tipos de ficheiro/i })).toBeInTheDocument();
+    expect(screen.getByText('38 (90%)')).toBeInTheDocument();
+    expect(screen.getByText('4 (10%)')).toBeInTheDocument();
+    expect(screen.queryByText(/Só lectura/i)).not.toBeInTheDocument();
 
     // Resolved entity link and Missing entity badge
     const authorLink = screen.getByRole('link', { name: 'Rosalía de Castro' });

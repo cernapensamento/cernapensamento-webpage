@@ -112,7 +112,7 @@ $$;
 ALTER FUNCTION "public"."admin_count_user_publications"("target_user_id" "uuid") OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."admin_get_storage_stats"() RETURNS TABLE("total_count" bigint, "total_bytes" bigint, "users_count" bigint, "users_bytes" bigint, "publications_count" bigint, "publications_bytes" bigint, "legacy_count" bigint, "legacy_bytes" bigint)
+CREATE OR REPLACE FUNCTION "public"."admin_get_storage_stats"() RETURNS TABLE("total_count" bigint, "total_bytes" bigint, "users_count" bigint, "users_bytes" bigint, "publications_count" bigint, "publications_bytes" bigint, "legacy_count" bigint, "legacy_bytes" bigint, "image_count" bigint, "other_count" bigint)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
     AS $_$
@@ -129,7 +129,8 @@ BEGIN
       CASE
         WHEN (o.metadata->>'size') ~ '^\d+$' THEN (o.metadata->>'size')::bigint
         ELSE 0::bigint
-      END AS size_bytes
+      END AS size_bytes,
+      COALESCE(o.metadata->>'mimetype', '') AS mime_type
     FROM storage.objects AS o
     WHERE o.bucket_id = 'media'
   )
@@ -150,7 +151,9 @@ BEGIN
           AND NOT starts_with(m.name, 'publications/')
       ),
       0
-    )::bigint AS legacy_bytes
+    )::bigint AS legacy_bytes,
+    COUNT(*) FILTER (WHERE m.mime_type LIKE 'image/%')::bigint AS image_count,
+    COUNT(*) FILTER (WHERE m.mime_type NOT LIKE 'image/%')::bigint AS other_count
   FROM media_objects AS m;
 END;
 $_$;
