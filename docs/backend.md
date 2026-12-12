@@ -20,7 +20,7 @@ Every non-static HTTP request passes through `src/proxy.ts` before hitting App R
    - **`apiLimiter` (`10 req / 1 min` sliding window):** Applied to `/api/*` routes, explicitly **excluding** `/api/webhooks/` so authenticated database/cron webhooks are never dropped by edge IP throttling.
    - **`globalMutationLimiter` (`30 req / 1 min` sliding window):** Applied to state-changing HTTP methods (`POST`, `PUT`, `DELETE`, `PATCH`) across non-webhook routes.
 6. **Authentication Perimeter:**
-   Uses `@supabase/ssr` to refresh session cookies and protect `/escritorio/*` and `/admin*` routes (redirecting unauthenticated traffic to `/${lang}/login` with zero edge RBAC queries, while bouncing already-signed-in users off `/login` via post-auth priority: `desk:access` → `/${lang}/escritorio`, else `admin:access` → `/${lang}/admin`, else `/${lang}/escritorio/perfil`). Role/permission enforcement for `/admin*` (`admin:access` → `notFound()`) lives in the server layout (ADR 0004).
+   Uses `@supabase/ssr` to refresh session cookies and protect `/escritorio/*` and `/admin*` routes (redirecting unauthenticated traffic to `/${lang}/login` with zero edge RBAC DB queries, while bouncing already-signed-in users off `/login` to `/${lang}/escritorio`). Post-login redirect priority (`desk:access` → `/${lang}/escritorio`, else `admin:access` → `/${lang}/admin`, else `/${lang}/escritorio/perfil`) runs in `src/lib/auth.ts` and `src/lib/auth-client.ts`, and role/permission enforcement for `/admin*` (`admin:access` → `notFound()`) lives in the server layout (ADR 0004).
 
 ---
 
