@@ -9,8 +9,11 @@ import {
 } from '@/lib/admin/navigation';
 import { ADMIN_PAGE_SIZES, type RawSearchParams } from '@/lib/admin/searchParams';
 import {
+  PERMISSIONS,
+  getAdminEligibleAuthorOptions,
   getAdminPublicationAuthorOptions,
   getAdminPublications,
+  hasPermission,
   parseAdminPublicationsSearchParams,
 } from '@/lib/db';
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied';
@@ -48,7 +51,8 @@ export default async function AdminPublicationsPage({
   }
 
   const parsed = parseAdminPublicationsSearchParams(resolvedSearchParams ?? {});
-  const [dict, pageResult, authorOptions] = await Promise.all([
+  const canUpdateAny = hasPermission(permissions, PERMISSIONS.PUBLICATIONS_UPDATE_ANY);
+  const [dict, pageResult, authorOptions, eligibleAuthors] = await Promise.all([
     getDictionary(lang),
     getAdminPublications({
       q: parsed.q,
@@ -62,6 +66,7 @@ export default async function AdminPublicationsPage({
       newsletter: parsed.newsletter,
     }),
     getAdminPublicationAuthorOptions(),
+    canUpdateAny ? getAdminEligibleAuthorOptions() : Promise.resolve([]),
   ]);
 
   const pubDict = dict.admin.publications;
@@ -90,6 +95,7 @@ export default async function AdminPublicationsPage({
           lang={lang}
           rows={pageResult.items}
           permissions={permissions}
+          eligibleAuthors={eligibleAuthors}
         />
       )}
 

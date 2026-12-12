@@ -5,6 +5,7 @@ import { PERMISSIONS } from '@/lib/db/schema';
 const mockGetAuthenticatedUser = vi.fn();
 const mockGetAdminPublications = vi.fn();
 const mockGetAdminPublicationAuthorOptions = vi.fn();
+const mockGetAdminEligibleAuthorOptions = vi.fn();
 
 vi.mock('@/lib/auth', () => ({
   getAuthenticatedUser: (...args: unknown[]) => mockGetAuthenticatedUser(...args),
@@ -17,6 +18,8 @@ vi.mock('@/lib/db', async () => {
     getAdminPublications: (...args: unknown[]) => mockGetAdminPublications(...args),
     getAdminPublicationAuthorOptions: (...args: unknown[]) =>
       mockGetAdminPublicationAuthorOptions(...args),
+    getAdminEligibleAuthorOptions: (...args: unknown[]) =>
+      mockGetAdminEligibleAuthorOptions(...args),
   };
 });
 
@@ -89,6 +92,40 @@ describe('AdminPublicationsPage (/[lang]/admin/publications)', () => {
     expect(mockGetAdminPublications).toHaveBeenCalledWith(
       expect.objectContaining({ page: 1, sort: 'updated' })
     );
+    expect(mockGetAdminEligibleAuthorOptions).not.toHaveBeenCalled();
     expect(screen.getByRole('heading', { name: 'Publicacións' })).toBeInTheDocument();
+  });
+
+  it('fetches eligible authors when publications:update_any is held', async () => {
+    mockGetAuthenticatedUser.mockResolvedValue({
+      user: { id: 'admin-1' },
+      profile: { id: 'admin-1' },
+      roles: ['admin'],
+      permissions: [
+        PERMISSIONS.ADMIN_ACCESS,
+        PERMISSIONS.PUBLICATIONS_READ_ALL,
+        PERMISSIONS.PUBLICATIONS_UPDATE_ANY,
+      ],
+    });
+    mockGetAdminPublications.mockResolvedValue({
+      items: [],
+      totalCount: 0,
+      page: 1,
+      pageSize: 25,
+      totalPages: 0,
+    });
+    mockGetAdminPublicationAuthorOptions.mockResolvedValue([]);
+    mockGetAdminEligibleAuthorOptions.mockResolvedValue([
+      { id: 'u-1', fullName: 'Ana Silva' },
+    ]);
+
+    const element = await AdminPublicationsPage({
+      params: Promise.resolve({ lang: 'gl' }),
+      searchParams: Promise.resolve({}),
+    });
+
+    render(element);
+
+    expect(mockGetAdminEligibleAuthorOptions).toHaveBeenCalledTimes(1);
   });
 });
