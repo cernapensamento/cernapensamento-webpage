@@ -5,6 +5,7 @@ import {
   ADMIN_PUBLICATION_SORTS,
   deriveAdminLanguageBadge,
   deriveAdminNewsletterInfo,
+  getAdminEligibleAuthorOptions,
   getAdminPublications,
   parseAdminPublicationsSearchParams,
   resolveAdminPublicationTitle,
@@ -17,6 +18,8 @@ import {
   PUBLICATION_COLS,
   PUBLICATION_STATUSES,
   PUBLICATION_TYPES,
+  USER_ROLES,
+  USER_ROLE_COLS,
 } from '../schema';
 
 interface RecordedQuery {
@@ -358,5 +361,47 @@ describe('getAdminPublications DAL query', () => {
     expect(notSentMock.recorded[1].notCalls).toEqual([
       [PUBLICATION_COLS.ID, 'in', '(pub-a,pub-b)'],
     ]);
+  });
+});
+
+describe('getAdminEligibleAuthorOptions DAL query', () => {
+  it('queries user_roles for roles holding publications:create, deduplicates multi-role users, and sorts alphabetically', async () => {
+    const { client, recorded } = createMockSupabase({
+      rows: [
+        { user_id: 'u-2', user: { id: 'u-2', full_name: 'Xoán Pérez' } },
+        { user_id: 'u-1', user: { id: 'u-1', full_name: 'Ana Silva' } },
+        { user_id: 'u-1', user: { id: 'u-1', full_name: 'Ana Silva' } },
+        { user_id: 'u-3', user: [{ id: 'u-3', full_name: 'Beatriz Souto' }] },
+      ],
+    });
+
+    const options = await getAdminEligibleAuthorOptions(client);
+
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0].table).toBe(DB_TABLES.USER_ROLES);
+    expect(recorded[0].inCalls).toHaveLength(1);
+    expect(recorded[0].inCalls[0][0]).toBe(USER_ROLE_COLS.ROLE_ID);
+    const queriedRoles = recorded[0].inCalls[0][1];
+    expect(queriedRoles).toEqual(
+      expect.arrayContaining([
+        USER_ROLES.GUEST,
+        USER_ROLES.MEMBER,
+        USER_ROLES.FOUNDER,
+        USER_ROLES.ADMIN,
+      ])
+    );
+    expect(queriedRoles).not.toContain(USER_ROLES.READER);
+
+    expect(options).toEqual([
+      { id: 'u-1', fullName: 'Ana Silva' },
+      { id: 'u-3', fullName: 'Beatriz Souto' },
+      { id: 'u-2', fullName: 'Xoán Pérez' },
+    ]);
+  });
+
+  it('returns an empty list on database error', async () => {
+    const { client } = createMockSupabase({ error: { message: 'db error' } });
+    const options = await getAdminEligibleAuthorOptions(client);
+    expect(options).toEqual([]);
   });
 });
