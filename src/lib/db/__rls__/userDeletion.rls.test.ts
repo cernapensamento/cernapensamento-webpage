@@ -196,6 +196,12 @@ describe.skipIf(!isDbTestEnabled)('Protected User Deletion DB/RLS Integration Te
 
   it('allows a narrow users:delete role (without publications:read_all) to count publications across all statuses via admin_count_user_publications RPC, while rejecting callers lacking users:delete', async () => {
     const author = await createEphemeralUser('rpc-count-author');
+    const { error: authorRoleErr } = await serviceClient.from(DB_TABLES.USER_ROLES).insert({
+      [USER_ROLE_COLS.USER_ID]: author.userId,
+      [USER_ROLE_COLS.ROLE_ID]: USER_ROLES.MEMBER,
+    });
+    expect(authorRoleErr).toBeNull();
+
     await createPublicationForAuthor(author.userId, PUBLICATION_STATUSES.DRAFT);
     await createPublicationForAuthor(author.userId, PUBLICATION_STATUSES.IN_REVIEW);
     await createPublicationForAuthor(author.userId, PUBLICATION_STATUSES.PUBLISHED);
