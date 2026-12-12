@@ -85,12 +85,8 @@ describe.skipIf(!isDbTestEnabled)(
 
       const publishedId = pubs!.find((p) => p.status === 'published')!.id;
 
-      await serviceClient.from('newsletter_dispatches').upsert({
-        publication_id: publishedId,
-        attempts: 3,
-        status: 'pending',
-        last_status_code: 503,
-      });
+      // Inserting a published publication triggers trigger_publication_published_newsletter,
+      // automatically creating a newsletter_dispatches row (attempts = 1).
 
       // Admin sees all 3 publications across every status
       const { data: adminPubs, error: adminPubErr } = await adminClient
@@ -100,14 +96,15 @@ describe.skipIf(!isDbTestEnabled)(
       expect(adminPubErr).toBeNull();
       expect(adminPubs).toHaveLength(3);
 
-      // Admin sees newsletter_dispatches row
+      // Admin sees trigger-created newsletter_dispatches row
       const { data: adminDispatch, error: adminDispErr } = await adminClient
         .from('newsletter_dispatches')
         .select('publication_id, status, attempts, last_status_code')
         .eq('publication_id', publishedId);
       expect(adminDispErr).toBeNull();
       expect(adminDispatch).toHaveLength(1);
-      expect(adminDispatch?.[0]?.attempts).toBe(3);
+      expect(adminDispatch?.[0]?.publication_id).toBe(publishedId);
+      expect(adminDispatch?.[0]?.attempts).toBe(1);
 
       // Founder (no publications:read_all) sees 0 newsletter_dispatches rows
       const { data: founderDispatch, error: founderDispErr } = await founderClient
