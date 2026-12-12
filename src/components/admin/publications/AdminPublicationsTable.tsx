@@ -37,10 +37,6 @@ export interface AdminPublicationsTableProps {
   permissions: readonly PermissionValue[];
   /** Eligible authors holding `publications:create` for inline reassignment. */
   eligibleAuthors?: readonly AdminAuthorOption[];
-  /** Optional extension slot to override the author cell. */
-  renderAuthorCell?: (row: AdminPublicationRow) => React.ReactNode;
-  /** Optional extension slot to prepend extra row actions. */
-  renderExtraActions?: (row: AdminPublicationRow) => React.ReactNode;
 }
 
 type PendingModal =
@@ -62,8 +58,6 @@ export default function AdminPublicationsTable({
   rows,
   permissions,
   eligibleAuthors = [],
-  renderAuthorCell,
-  renderExtraActions,
 }: AdminPublicationsTableProps) {
   const router = useRouter();
   const toast = useToast();
@@ -260,18 +254,14 @@ export default function AdminPublicationsTable({
 
                   {/* Author */}
                   <td className="py-3 px-3 whitespace-nowrap text-charcoal/85">
-                    {renderAuthorCell ? (
-                      renderAuthorCell(row)
-                    ) : (
-                      <AdminPublicationAuthorCell
-                        row={row}
-                        displayTitle={displayTitle}
-                        lang={lang}
-                        canUpdateAny={canUpdateAny}
-                        eligibleAuthors={eligibleAuthors}
-                        disabled={isRowBusy}
-                      />
-                    )}
+                    <AdminPublicationAuthorCell
+                      row={row}
+                      displayTitle={displayTitle}
+                      lang={lang}
+                      canUpdateAny={canUpdateAny}
+                      eligibleAuthors={eligibleAuthors}
+                      disabled={isRowBusy}
+                    />
                   </td>
 
                   {/* Inline Status Override */}
@@ -383,8 +373,6 @@ export default function AdminPublicationsTable({
                   {/* Compact Row Actions */}
                   <td className="py-3 px-4 whitespace-nowrap text-right">
                     <div className="inline-flex items-center justify-end gap-2">
-                      {renderExtraActions?.(row)}
-
                       {canUpdateAny && row.slug && (
                         <Link
                           href={`/${lang}/admin/publications/${row.slug}/edit`}

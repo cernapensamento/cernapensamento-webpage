@@ -361,7 +361,7 @@ export async function getAdminPublications(
     // For `not_sent`, collect publication IDs that have an active/failed dispatch row so we can exclude them.
     let excludedDispatchIds: string[] = [];
     if (options.newsletter === ADMIN_NEWSLETTER_FILTERS.NOT_SENT) {
-      const { data: dispatchRows } = await supabase
+      const { data: dispatchRows, error: dispatchError } = await supabase
         .from(DB_TABLES.NEWSLETTER_DISPATCHES)
         .select(NEWSLETTER_DISPATCH_COLS.PUBLICATION_ID)
         .in(NEWSLETTER_DISPATCH_COLS.STATUS, [
@@ -370,6 +370,20 @@ export async function getAdminPublications(
           NEWSLETTER_DISPATCH_STATUSES.COMPLETED,
         ])
         .limit(ADMIN_DISPATCH_EXCLUSION_LIMIT);
+
+      if (dispatchError) {
+        console.warn(
+          '[DAL:adminPublications] Failed to query newsletter_dispatches for not_sent filter:',
+          formatDbError(dispatchError)
+        );
+        return {
+          items: [],
+          totalCount: 0,
+          page,
+          pageSize,
+          totalPages: 0,
+        };
+      }
 
       if (Array.isArray(dispatchRows)) {
         excludedDispatchIds = dispatchRows

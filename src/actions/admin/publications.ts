@@ -45,6 +45,7 @@ function revalidateAdminPublicationPaths(slug?: string | null): void {
   for (const loc of i18n.locales) {
     revalidatePath(`/${loc}`);
     revalidatePath(`/${loc}/articulos`);
+    revalidatePath(`/${loc}/noticias`);
     revalidatePath(`/${loc}/escritorio`);
     revalidatePath(`/${loc}/admin/publications`);
     if (slug) {
@@ -198,6 +199,22 @@ export async function adminUpdatePublicationStatusAction(
 
     const { success, error } = await updatePublicationStatus(publicationId, newStatus, supabase);
 
+    if (!success && !error) {
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.status_override',
+        entityType: 'publication',
+        entityId: publicationId,
+        status: 'blocked',
+        metadata: {
+          reason: 'rls_no_rows_affected',
+          fromStatus: meta?.status ?? null,
+          toStatus: newStatus,
+        },
+      });
+      return { success: false, error: errDict.forbidden };
+    }
+
     if (!success || error) {
       const isIncompleteDraft = isLanguageContentConstraintError(error);
       logAdminAction({
@@ -279,6 +296,18 @@ export async function adminTogglePublicationPinAction(
     const meta = await fetchPublicationLightMeta(supabase, publicationId);
 
     const { success, error } = await setPublicationPinned(publicationId, isPinned, supabase);
+    if (!success && !error) {
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.pin_toggle',
+        entityType: 'publication',
+        entityId: publicationId,
+        status: 'blocked',
+        metadata: { reason: 'rls_no_rows_affected', isPinned },
+      });
+      return { success: false, error: errDict.forbidden };
+    }
+
     if (!success || error) {
       logAdminAction({
         actorId: user.id,
@@ -578,6 +607,18 @@ export async function adminSavePublicationAction(
         metadata: { reason: 'missing_permission', editorAction: input.action },
       });
       return { success: false, error: errDict.forbidden };
+    }
+
+    if (!input?.id || typeof input.id !== 'string' || !input.id.trim()) {
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.edit',
+        entityType: 'publication',
+        entityId: targetEntityId,
+        status: 'blocked',
+        metadata: { reason: 'missing_publication_id', editorAction: input.action },
+      });
+      return { success: false, error: errDict.notFound };
     }
 
     const result = await saveArticleAction(input);

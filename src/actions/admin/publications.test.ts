@@ -146,6 +146,34 @@ describe('Admin Publication Server Actions', () => {
       expect(mockUpdatePublicationStatus).not.toHaveBeenCalled();
     });
 
+    it('returns forbidden and logs blocked when RLS rejects update with 0 affected rows', async () => {
+      setAuth([PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.PUBLICATIONS_PUBLISH]);
+      mockUpdatePublicationStatus.mockResolvedValue({
+        success: false,
+        error: null,
+        affectedRows: 0,
+      });
+
+      const res = await adminUpdatePublicationStatusAction(
+        'pub-1',
+        PUBLICATION_STATUSES.PUBLISHED,
+        'gl'
+      );
+
+      expect(res.success).toBe(false);
+      expect(res.error).toContain('permisos');
+      expect(mockRevalidatePath).not.toHaveBeenCalled();
+      expect(mockLogAdminAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: 'admin-1',
+          action: 'publication.status_override',
+          entityId: 'pub-1',
+          status: 'blocked',
+          metadata: expect.objectContaining({ reason: 'rls_no_rows_affected' }),
+        })
+      );
+    });
+
     it('surfaces publications_language_content_check constraint errors cleanly on incomplete drafts', async () => {
       setAuth([PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.PUBLICATIONS_PUBLISH]);
       mockUpdatePublicationStatus.mockResolvedValue({
@@ -439,6 +467,29 @@ describe('Admin Publication Server Actions', () => {
           entityType: 'publication',
           entityId: 'pub-1',
           status: 'blocked',
+        })
+      );
+    });
+
+    it('rejects missing publication id without delegating to saveArticleAction', async () => {
+      setAuth([
+        PERMISSIONS.ADMIN_ACCESS,
+        PERMISSIONS.PUBLICATIONS_READ_ALL,
+        PERMISSIONS.PUBLICATIONS_UPDATE_ANY,
+      ]);
+
+      const { id: _omitted, ...withoutId } = sampleInput;
+      void _omitted;
+      const res = await adminSavePublicationAction(withoutId);
+
+      expect(res.success).toBe(false);
+      expect(mockSaveArticleAction).not.toHaveBeenCalled();
+      expect(mockLogAdminAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: 'admin-1',
+          action: 'publication.edit',
+          status: 'blocked',
+          metadata: expect.objectContaining({ reason: 'missing_publication_id' }),
         })
       );
     });
