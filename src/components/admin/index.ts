@@ -13,3 +13,7 @@ export {
   ADMIN_SEARCH_DEBOUNCE_MS,
   type UseAdminSearchParamOptions,
 } from './useAdminSearchParam';
+export {
+  default as AdminStorageBrowser,
+  type AdminStorageBrowserProps,
+} from './storage/AdminStorageBrowser';
