@@ -459,9 +459,6 @@ export default function AdminUsersTable({
                               }
                               className="group inline-flex items-center gap-1.5 text-left font-sans text-sm font-semibold text-charcoal hover:text-gold transition-colors cursor-pointer"
                             >
-                              <span className="text-[11px] font-mono text-gold" aria-hidden="true">
-                                {isExpanded ? '▾' : '▸'}
-                              </span>
                               <span className="truncate">{displayName}</span>
                               {isSelf && (
                                 <span className="text-[10px] font-mono uppercase tracking-wider text-gold border border-gold/40 px-1 py-0.25">

@@ -37,7 +37,8 @@ export default function AdminSearchBar({
         search
       </span>
       <input
-        type="search"
+        type="text"
+        role="searchbox"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder ?? dict.admin.search.placeholder}
