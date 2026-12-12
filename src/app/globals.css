@@ -301,7 +301,34 @@ input[type="submit"]:disabled {
   display: none;
 }
 
+/* Radial wave theme transition (View Transitions API) */
+html[data-theme-transition='active'] *,
+html[data-theme-transition='active'] *::before,
+html[data-theme-transition='active'] *::after {
+  transition: none !important;
+}
+
+html[data-theme-transition='active']::view-transition-old(root),
+html[data-theme-transition='active']::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html[data-theme-transition='active']::view-transition-old(root) {
+  z-index: 1;
+}
+
+html[data-theme-transition='active']::view-transition-new(root) {
+  z-index: 9999;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
   .reveal-init,
   .animate-appear-instant,
   .animate-fade-in,
