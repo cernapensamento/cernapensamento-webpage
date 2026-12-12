@@ -603,5 +603,82 @@ describe.skipIf(!isDbTestEnabled)('Storage RLS Integration Tests (Local Supabase
       expect((await uploadWebp(faClient, faOrphanPath)).error).toBeNull();
       expect(await removeAndVerifyDeleted(faClient, faOrphanPath)).toBe(true);
     });
+
+    it('enforces storage:read permission on admin_get_storage_stats and admin_list_storage_objects RPCs', async () => {
+      const storageReadRole = await createCustomRole('test_st_read', ['storage:read']);
+      const { client: storageReaderClient } = await createUserWithRoles('st-reader', [storageReadRole]);
+      const { client: zeroClient } = await createUserWithRoles('st-no-read', []);
+      const { client: founderClient } = await createAuthenticatedClient('diegoaraujo@cernapensamento.org');
+      const { client: adminOpClient } = await createAuthenticatedClient('admin@cernapensamento.org');
+      const anonClient = createClient(supabaseUrl, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+
+      const marker = `rpc-test-${Date.now()}`;
+      const userPath = `users/00000000-0000-4000-8000-000000000001/${marker}-avatar.webp`;
+      const pubPath = `publications/00000000-0000-4000-8000-000000000002/${marker}-cover.webp`;
+      const orphanPath = `_orphans/${marker}-legacy.webp`;
+      createdStoragePaths.push(userPath, pubPath, orphanPath);
+
+      expect((await uploadWebp(adminClient, userPath)).error).toBeNull();
+      expect((await uploadWebp(adminClient, pubPath)).error).toBeNull();
+      expect((await uploadWebp(adminClient, orphanPath)).error).toBeNull();
+
+      // Callers without storage:read must be denied
+      for (const deniedClient of [anonClient, zeroClient, founderClient]) {
+        const statsRes = await deniedClient.rpc('admin_get_storage_stats');
+        expect(statsRes.error).not.toBeNull();
+
+        const listRes = await deniedClient.rpc('admin_list_storage_objects', {
+          p_search: marker,
+          p_limit: 10,
+        });
+        expect(listRes.error).not.toBeNull();
+      }
+
+      // Callers with storage:read (custom role & admin) succeed
+      for (const allowedClient of [storageReaderClient, adminOpClient]) {
+        const statsRes = await allowedClient.rpc('admin_get_storage_stats');
+        expect(statsRes.error).toBeNull();
+        const statsRow = Array.isArray(statsRes.data) ? statsRes.data[0] : statsRes.data;
+        expect(Number(statsRow.total_count)).toBeGreaterThanOrEqual(3);
+        expect(Number(statsRow.total_bytes)).toBeGreaterThanOrEqual(TINY_WEBP.length * 3);
+        expect(Number(statsRow.users_count)).toBeGreaterThanOrEqual(1);
+        expect(Number(statsRow.publications_count)).toBeGreaterThanOrEqual(1);
+        expect(Number(statsRow.legacy_count)).toBeGreaterThanOrEqual(1);
+
+        // Search + prefix filtering
+        const pubListRes = await allowedClient.rpc('admin_list_storage_objects', {
+          p_prefix: 'publications/',
+          p_search: marker,
+          p_sort: 'newest',
+          p_limit: 10,
+        });
+        expect(pubListRes.error).toBeNull();
+        expect(pubListRes.data).toHaveLength(1);
+        expect(pubListRes.data[0].name).toBe(pubPath);
+
+        // Keyset cursor pagination (page size 2 across 3 matching items)
+        const page1Res = await allowedClient.rpc('admin_list_storage_objects', {
+          p_search: marker,
+          p_sort: 'largest',
+          p_limit: 2,
+        });
+        expect(page1Res.error).toBeNull();
+        expect(page1Res.data).toHaveLength(3); // limit + 1 lookahead
+        const secondRow = page1Res.data[1];
+
+        const page2Res = await allowedClient.rpc('admin_list_storage_objects', {
+          p_search: marker,
+          p_sort: 'largest',
+          p_cursor_size: Number(secondRow.size_bytes),
+          p_cursor_id: secondRow.id,
+          p_limit: 2,
+        });
+        expect(page2Res.error).toBeNull();
+        expect(page2Res.data).toHaveLength(1);
+        expect(page2Res.data[0].id).toBe(page1Res.data[2].id);
+      }
+    });
   });
 });

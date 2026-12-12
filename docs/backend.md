@@ -20,7 +20,7 @@ Every non-static HTTP request passes through `src/proxy.ts` before hitting App R
    - **`apiLimiter` (`10 req / 1 min` sliding window):** Applied to `/api/*` routes, explicitly **excluding** `/api/webhooks/` so authenticated database/cron webhooks are never dropped by edge IP throttling.
    - **`globalMutationLimiter` (`30 req / 1 min` sliding window):** Applied to state-changing HTTP methods (`POST`, `PUT`, `DELETE`, `PATCH`) across non-webhook routes.
 6. **Authentication Perimeter:**
-   Uses `@supabase/ssr` to refresh session cookies and protect `/escritorio/*` routes (redirecting unauthenticated traffic to `/${lang}/login`, while bouncing already-signed-in users off `/login` into `/${lang}/escritorio`).
+   Uses `@supabase/ssr` to refresh session cookies and protect `/escritorio/*` and `/admin*` routes (redirecting unauthenticated traffic to `/${lang}/login` with zero edge RBAC queries, while bouncing already-signed-in users off `/login` via post-auth priority: `desk:access` → `/${lang}/escritorio`, else `admin:access` → `/${lang}/admin`, else `/${lang}/escritorio/perfil`). Role/permission enforcement for `/admin*` (`admin:access` → `notFound()`) lives in the server layout (ADR 0004).
 
 ---
 
@@ -58,3 +58,8 @@ Every non-static HTTP request passes through `src/proxy.ts` before hitting App R
 
 ### Authentication Actions (`src/actions/auth.ts`)
 - **`handleSignOut`:** Clears the active Supabase SSR session and redirects cleanly to the active locale's root path.
+
+### Admin Panel Server Actions & Auth Admin Isolation (ADR 0004)
+- **Zero `/api/admin/*` Route Handlers:** All Admin Panel reads and mutations run strictly through Next.js Server Components and Server Actions (`src/actions/admin/`), inheriting `globalMutationLimiter` (`30 req / 1 min` per IP) and emitting structured actor/action/target observability logs via `logAdminAction()` (`src/lib/admin/logger.ts`).
+- **RLS-First & Narrow `SECURITY DEFINER` RPCs:** Admin queries and mutations execute with the authenticated user's session under PostgreSQL RLS (`has_permission(...)`), using dedicated permission-checked `SECURITY DEFINER` RPCs only for cross-schema/privileged SQL (`admin_list_users`, `reassign_publication_author`, `admin_get_storage_stats`, `admin_list_storage_objects`).
+- **Auth Admin Service Role Isolation:** `SUPABASE_SERVICE_ROLE_KEY` is confined strictly to the server-only Auth Admin wrapper for `auth.admin.deleteUser`, re-verifying the caller's session and `users:delete` permission before every invocation.
