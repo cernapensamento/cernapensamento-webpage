@@ -83,6 +83,35 @@ CREATE TYPE "public"."publication_type" AS ENUM (
 ALTER TYPE "public"."publication_type" OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_count_user_publications"("target_user_id" "uuid") RETURNS bigint
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  v_count bigint;
+BEGIN
+  IF NOT public.has_permission('users:delete') THEN
+    RAISE EXCEPTION 'Permission denied: users:delete required'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF target_user_id IS NULL THEN
+    RETURN 0::bigint;
+  END IF;
+
+  SELECT COUNT(*)::bigint
+  INTO v_count
+  FROM public.publications AS p
+  WHERE p.author_id = target_user_id;
+
+  RETURN COALESCE(v_count, 0::bigint);
+END;
+$$;
+
+
+ALTER FUNCTION "public"."admin_count_user_publications"("target_user_id" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."admin_get_storage_stats"() RETURNS TABLE("total_count" bigint, "total_bytes" bigint, "users_count" bigint, "users_bytes" bigint, "publications_count" bigint, "publications_bytes" bigint, "legacy_count" bigint, "legacy_bytes" bigint)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -1677,6 +1706,13 @@ GRANT USAGE ON SCHEMA "public" TO "supabase_auth_admin";
 
 
 
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_count_user_publications"("target_user_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_count_user_publications"("target_user_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."admin_count_user_publications"("target_user_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_count_user_publications"("target_user_id" "uuid") TO "service_role";
 
 
 
