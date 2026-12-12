@@ -1077,6 +1077,61 @@
       "impactSummaryTitle": "Resumo de impacto",
       "typeToConfirmPrefix": "Escribe",
       "typeToConfirmSuffix": "para confirmar"
+    },
+    "tags": {
+      "title": "Etiquetas",
+      "totalCount": "{count} etiquetas",
+      "searchPlaceholder": "Buscar por slug ou nome (gl / es)...",
+      "columns": {
+        "slug": "Slug",
+        "gl": "Galego",
+        "es": "Español",
+        "usage": "Publicacións",
+        "actions": "Eliminar"
+      },
+      "create": {
+        "slugPlaceholder": "slug-da-etiqueta",
+        "glPlaceholder": "Nome en galego",
+        "esPlaceholder": "Nome en español",
+        "submit": "Crear etiqueta",
+        "creating": "Creando...",
+        "success": "Etiqueta creada correctamente.",
+        "slugAria": "Slug da nova etiqueta",
+        "glAria": "Nome en galego da nova etiqueta",
+        "esAria": "Nome en español da nova etiqueta"
+      },
+      "edit": {
+        "clickToEdit": "Preme para editar",
+        "save": "Gardar",
+        "cancel": "Cancelar",
+        "saving": "Gardando...",
+        "success": "Etiqueta actualizada correctamente.",
+        "slugUrlNote": "Cambiar o slug actualiza os URLs do arquivo (/{lang}/articulos?tag={slug}).",
+        "editSlugAria": "Editar slug de {slug}",
+        "editGlAria": "Editar nome en galego de {slug}",
+        "editEsAria": "Editar nome en español de {slug}"
+      },
+      "delete": {
+        "button": "Eliminar",
+        "eyebrow": "Eliminar etiqueta",
+        "title": "Eliminar a etiqueta «{name}»?",
+        "description": "Esta acción elimina permanentemente a etiqueta e as súas traducións. As publicacións asociadas quedarán sen esta etiqueta.",
+        "impactSlug": "Slug",
+        "impactAttached": "Publicacións que quedarán sen etiqueta",
+        "confirm": "Eliminar etiqueta",
+        "success": "Etiqueta eliminada correctamente."
+      },
+      "empty": "Aínda non hai etiquetas rexistradas.",
+      "errors": {
+        "forbidden": "Non tes permisos para realizar esta acción sobre as etiquetas.",
+        "bothNamesRequired": "Os nomes en galego e español son obrigatorios.",
+        "invalidSlug": "O slug non é válido. Usa letras, números ou guións.",
+        "duplicateSlug": "Xa existe unha etiqueta con ese slug.",
+        "notFound": "Non se atopou a etiqueta solicitada.",
+        "createFailed": "Non se puido crear a etiqueta.",
+        "updateFailed": "Non se puido actualizar a etiqueta.",
+        "deleteFailed": "Non se puido eliminar a etiqueta."
+      }
     }
   }
 }

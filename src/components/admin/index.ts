@@ -8,6 +8,7 @@ export {
   type AdminConfirmImpactItem,
 } from './AdminConfirmModal';
 export { default as AdminSearchBar, type AdminSearchBarProps } from './AdminSearchBar';
+export { default as AdminTagsTable, type AdminTagsTableProps } from './AdminTagsTable';
 export {
   useAdminSearchParam,
   ADMIN_SEARCH_DEBOUNCE_MS,
