@@ -1,7 +1,7 @@
 export const STORAGE_SORT_OPTIONS = ['newest', 'largest'] as const;
 export type StorageSortOption = (typeof STORAGE_SORT_OPTIONS)[number];
 
-export const STORAGE_PREFIX_FILTERS = ['users/', 'publications/', '_orphans/'] as const;
+export const STORAGE_PREFIX_FILTERS = ['users/', 'publications/'] as const;
 export type StoragePrefixFilter = (typeof STORAGE_PREFIX_FILTERS)[number];
 
 export type StorageObjectCategory =
@@ -9,7 +9,6 @@ export type StorageObjectCategory =
   | 'publication_cover'
   | 'publication_inline'
   | 'publication_asset'
-  | 'orphan'
   | 'legacy';
 
 export interface StorageAdapterCapabilities {

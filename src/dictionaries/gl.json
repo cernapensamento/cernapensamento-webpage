@@ -1060,6 +1060,7 @@
       "clearAria": "Limpar busca"
     },
     "pagination": {
+      "ariaLabel": "Paxinación",
       "previous": "Anterior",
       "next": "Seguinte",
       "backToFirstPage": "Volver á páxina 1",
@@ -1361,7 +1362,6 @@
         "prefixAll": "Todos os prefixos",
         "prefixUsers": "Avatares (users/)",
         "prefixPublications": "Publicacións (publications/)",
-        "prefixOrphans": "Orfos (_orphans/)",
         "searchPlaceholder": "Buscar por nome ou ruta...",
         "sortLabel": "Ordenar por",
         "sortNewest": "Máis recentes",
@@ -1383,7 +1383,6 @@
         "publication_cover": "Portada",
         "publication_inline": "Imaxe en texto",
         "publication_asset": "Recurso",
-        "orphan": "Orfo",
         "legacy": "Legado"
       },
       "missingEntity": "Entidade ausente",

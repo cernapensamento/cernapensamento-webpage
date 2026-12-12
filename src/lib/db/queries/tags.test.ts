@@ -75,7 +75,9 @@ describe('Admin tags DAL', () => {
                 return {
                   ilike: vi.fn((col: string, pattern: string) => {
                     ilikeCalls.push({ table, col, pattern });
-                    return Promise.resolve({ data: [{ id: 't-1' }], error: null });
+                    return {
+                      limit: vi.fn().mockResolvedValue({ data: [{ id: 't-1' }], error: null }),
+                    };
                   }),
                 };
               }
@@ -108,7 +110,9 @@ describe('Admin tags DAL', () => {
             select: vi.fn(() => ({
               ilike: vi.fn((col: string, pattern: string) => {
                 ilikeCalls.push({ table, col, pattern });
-                return Promise.resolve({ data: [{ tag_id: 't-1' }], error: null });
+                return {
+                  limit: vi.fn().mockResolvedValue({ data: [{ tag_id: 't-1' }], error: null }),
+                };
               }),
             })),
           };
@@ -228,13 +232,15 @@ describe('Admin tags DAL', () => {
         select: vi.fn((expr: string) => {
           selectedExpr = expr;
           return {
-            eq: vi.fn().mockResolvedValue({
-              data: [
-                { publications: { slug: 'artigo-a' } },
-                { publications: { slug: 'artigo-b' } },
-                { publications: { slug: 'artigo-a' } },
-              ],
-              error: null,
+            eq: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue({
+                data: [
+                  { publications: { slug: 'artigo-a' } },
+                  { publications: { slug: 'artigo-b' } },
+                  { publications: { slug: 'artigo-a' } },
+                ],
+                error: null,
+              }),
             }),
           };
         }),

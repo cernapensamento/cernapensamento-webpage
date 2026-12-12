@@ -31,7 +31,8 @@ import {
   parseAdminSearchParams,
   type RawSearchParams,
 } from '@/lib/admin/searchParams';
-import { resolveLocale, type Locale } from '@/i18n-config';
+import { isValidUuid } from '@/lib/admin/validation';
+import { i18n, resolveLocale, type Locale } from '@/i18n-config';
 import { getAvailablePublicationLocales, resolvePublicationLocale } from '@/lib/i18n/publicationLanguage';
 
 export const ADMIN_PUBLICATION_SORTS = {
@@ -62,7 +63,8 @@ const PENDING_DISPATCH_STATUSES: readonly NewsletterDispatchStatusValue[] = [
   NEWSLETTER_DISPATCH_STATUSES.CLAIMED,
 ];
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ADMIN_DISPATCH_EXCLUSION_LIMIT = 5000;
+const ADMIN_AUTHOR_OPTIONS_LIMIT = 500;
 
 export interface RawNewsletterDispatch {
   status?: string | null;
@@ -256,7 +258,7 @@ export function parseAdminPublicationsSearchParams(
   });
 
   const rawAuthor = parsed.filters[ADMIN_QUERY_KEYS.AUTHOR];
-  const author = rawAuthor && UUID_REGEX.test(rawAuthor) ? rawAuthor : undefined;
+  const author = isValidUuid(rawAuthor) ? rawAuthor : undefined;
 
   const rawPinned = parsed.filters[ADMIN_QUERY_KEYS.PINNED];
   const pinned = rawPinned === 'true' ? true : rawPinned === 'false' ? false : undefined;
@@ -366,7 +368,8 @@ export async function getAdminPublications(
           ...PENDING_DISPATCH_STATUSES,
           NEWSLETTER_DISPATCH_STATUSES.FAILED,
           NEWSLETTER_DISPATCH_STATUSES.COMPLETED,
-        ]);
+        ])
+        .limit(ADMIN_DISPATCH_EXCLUSION_LIMIT);
 
       if (Array.isArray(dispatchRows)) {
         excludedDispatchIds = dispatchRows
@@ -461,7 +464,7 @@ export async function getAdminPublications(
         title: row.title ?? {},
         status: row.status,
         type: row.type,
-        originalLanguage: row.original_language ?? 'gl',
+        originalLanguage: row.original_language ?? i18n.defaultLocale,
         isPinned: Boolean(row.is_pinned),
         createdAt: row.created_at,
         updatedAt: row.updated_at,
@@ -502,7 +505,8 @@ export async function getAdminPublicationAuthorOptions(
     const { data, error } = await supabase
       .from(DB_TABLES.USERS)
       .select(`${USER_COLS.ID}, ${USER_COLS.FULL_NAME}`)
-      .order(USER_COLS.FULL_NAME, { ascending: true });
+      .order(USER_COLS.FULL_NAME, { ascending: true })
+      .limit(ADMIN_AUTHOR_OPTIONS_LIMIT);
 
     if (error || !Array.isArray(data)) {
       return [];
@@ -547,7 +551,8 @@ export async function getAdminEligibleAuthorOptions(
       .select(
         `${USER_ROLE_COLS.USER_ID}, user:${DB_TABLES.USERS} (${USER_COLS.ID}, ${USER_COLS.FULL_NAME})`
       )
-      .in(USER_ROLE_COLS.ROLE_ID, [...ELIGIBLE_AUTHOR_ROLES]);
+      .in(USER_ROLE_COLS.ROLE_ID, [...ELIGIBLE_AUTHOR_ROLES])
+      .limit(ADMIN_AUTHOR_OPTIONS_LIMIT);
 
     if (error || !Array.isArray(data)) {
       return [];

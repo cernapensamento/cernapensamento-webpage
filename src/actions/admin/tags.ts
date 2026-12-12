@@ -63,11 +63,14 @@ function isDuplicateSlugError(err: unknown): boolean {
   return code === '23505';
 }
 
-function revalidateTagPaths(affectedPublicationSlugs: readonly string[] = []) {
+function revalidateTagPaths(
+  affectedPublicationSlugs: readonly string[] = [],
+  alwaysRevalidateHome = false
+) {
   for (const loc of i18n.locales) {
     revalidatePath(`/${loc}/admin/tags`);
     revalidatePath(`/${loc}/articulos`);
-    if (affectedPublicationSlugs.length > 0) {
+    if (alwaysRevalidateHome || affectedPublicationSlugs.length > 0) {
       revalidatePath(`/${loc}`);
       for (const pubSlug of affectedPublicationSlugs) {
         revalidatePath(`/${loc}/articulo/${pubSlug}`);
@@ -303,14 +306,7 @@ export async function deleteAdminTagAction(
   }
 
   // Always revalidate homepage, archive, admin/tags, and every affected article
-  for (const loc of i18n.locales) {
-    revalidatePath(`/${loc}/admin/tags`);
-    revalidatePath(`/${loc}/articulos`);
-    revalidatePath(`/${loc}`);
-    for (const pubSlug of affectedSlugs) {
-      revalidatePath(`/${loc}/articulo/${pubSlug}`);
-    }
-  }
+  revalidateTagPaths(affectedSlugs, true);
 
   logAdminAction({
     actorId: user.id,

@@ -8,7 +8,6 @@ import { resolveClient } from '../resolveClient';
 import {
   DB_RPCS,
   DB_TABLES,
-  PUBLICATION_COLS,
   USER_COLS,
   USER_ROLES,
   USER_ROLE_COLS,
@@ -243,24 +242,25 @@ export async function deleteUserRole(
 }
 
 /**
- * Counts all publications owned by a user across every status (`draft`, `in_review`, `published`).
- * Uses a lightweight HEAD count query (never selects `content`).
+ * Counts all publications owned by a user across every status (`draft`, `in_review`, `published`)
+ * via the `admin_count_user_publications` SECURITY DEFINER RPC (guarded by `has_permission('users:delete')`).
+ * Works accurately even for narrow roles lacking `publications:read_all`.
  */
 export async function countUserPublications(
   userId: string,
   client?: SupabaseClient
 ): Promise<{ count: number; error: PostgrestError | null }> {
   const supabase = await resolveClient(client);
-  const { count, error } = await supabase
-    .from(DB_TABLES.PUBLICATIONS)
-    .select(PUBLICATION_COLS.ID, { count: 'exact', head: true })
-    .eq(PUBLICATION_COLS.AUTHOR_ID, userId);
+  const { data, error } = await supabase.rpc(DB_RPCS.ADMIN_COUNT_USER_PUBLICATIONS, {
+    target_user_id: userId,
+  });
 
   if (error) {
     return { count: 0, error };
   }
 
-  return { count: count ?? 0, error: null };
+  const parsed = Number(data ?? 0);
+  return { count: Number.isFinite(parsed) && parsed >= 0 ? parsed : 0, error: null };
 }
 
 /**

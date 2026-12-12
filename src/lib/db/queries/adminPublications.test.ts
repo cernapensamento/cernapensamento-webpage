@@ -33,6 +33,7 @@ interface RecordedQuery {
   inCalls: Array<[string, unknown[]]>;
   orderCalls: Array<[string, Record<string, unknown> | undefined]>;
   rangeCalls: Array<[number, number]>;
+  limitCalls: number[];
 }
 
 function createMockSupabase(options: {
@@ -53,6 +54,7 @@ function createMockSupabase(options: {
       inCalls: [],
       orderCalls: [],
       rangeCalls: [],
+      limitCalls: [],
     };
     recorded.push(entry);
 
@@ -90,6 +92,10 @@ function createMockSupabase(options: {
       }),
       range: vi.fn((fromIdx: number, toIdx: number) => {
         entry.rangeCalls.push([fromIdx, toIdx]);
+        return builder;
+      }),
+      limit: vi.fn((count: number) => {
+        entry.limitCalls.push(count);
         return builder;
       }),
       then: (resolve: (val: unknown) => void) => {

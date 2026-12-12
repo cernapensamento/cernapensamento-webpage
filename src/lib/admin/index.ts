@@ -30,6 +30,8 @@ export {
   type AdminActionLogInput,
 } from './logger';
 
+export { isValidUuid } from './validation';
+
 export {
   STORAGE_SORT_OPTIONS,
   STORAGE_PREFIX_FILTERS,

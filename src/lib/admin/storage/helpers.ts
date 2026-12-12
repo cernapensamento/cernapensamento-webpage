@@ -1,10 +1,9 @@
+import { isValidUuid } from '../validation';
 import type {
   ParsedStorageEntityRef,
   StorageObjectCategory,
   StorageSortOption,
 } from './types';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface DecodedNewestCursor {
   readonly sort: 'newest';
@@ -32,7 +31,6 @@ export function classifyStoragePath(path: string): StorageObjectCategory {
     if (filename.startsWith('cover-')) return 'publication_cover';
     return 'publication_asset';
   }
-  if (path.startsWith('_orphans/')) return 'orphan';
   return 'legacy';
 }
 
@@ -54,7 +52,7 @@ export function parseStorageEntityRef(path: string): ParsedStorageEntityRef | nu
   if (segments.length < 3) return null;
 
   const [root, candidateId] = segments;
-  if (!candidateId || !UUID_REGEX.test(candidateId)) return null;
+  if (!isValidUuid(candidateId)) return null;
 
   if (root === 'users') {
     return { kind: 'user', id: candidateId.toLowerCase() };
@@ -108,7 +106,7 @@ export function decodeStorageCursor(
 
     const record = parsed as Record<string, unknown>;
     if (record.v !== 1 || record.sort !== expectedSort) return null;
-    if (typeof record.id !== 'string' || !UUID_REGEX.test(record.id)) return null;
+    if (typeof record.id !== 'string' || !isValidUuid(record.id)) return null;
 
     if (expectedSort === 'newest') {
       if (typeof record.createdAt !== 'string' || Number.isNaN(Date.parse(record.createdAt))) {

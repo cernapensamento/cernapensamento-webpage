@@ -23,6 +23,7 @@ export const DB_RPCS = {
   UNSUBSCRIBE_NEWSLETTER_BY_EMAIL: 'unsubscribe_newsletter_by_email',
   GET_SUBSCRIBERS_EMAILS: 'get_subscribers_emails',
   ADMIN_LIST_USERS: 'admin_list_users',
+  ADMIN_COUNT_USER_PUBLICATIONS: 'admin_count_user_publications',
   ADMIN_GET_STORAGE_STATS: 'admin_get_storage_stats',
   ADMIN_LIST_STORAGE_OBJECTS: 'admin_list_storage_objects',
   REASSIGN_PUBLICATION_AUTHOR: 'reassign_publication_author',

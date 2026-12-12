@@ -372,7 +372,7 @@ export default function AdminCommentsModeration({
       {/* Offset Pagination Controls */}
       {totalPages > 1 && !isOutOfRange && (
         <nav
-          aria-label="Pagination"
+          aria-label={pDict.ariaLabel}
           className="flex items-center justify-between gap-4 pt-2 border-t border-lines"
         >
           <p className="text-xs font-mono text-charcoal/65">

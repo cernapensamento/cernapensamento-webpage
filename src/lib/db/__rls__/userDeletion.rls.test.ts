@@ -2,10 +2,14 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import {
   COMMENT_COLS,
+  DB_RPCS,
   DB_TABLES,
+  PERMISSIONS,
   PUBLICATION_COLS,
   PUBLICATION_STATUSES,
   PUBLICATION_TYPES,
+  ROLE_COLS,
+  ROLE_PERMISSION_COLS,
   USER_COLS,
   USER_ROLES,
   USER_ROLE_COLS,
@@ -15,6 +19,9 @@ const isDbTestEnabled = process.env.RUN_DB_TESTS === '1';
 
 describe.skipIf(!isDbTestEnabled)('Protected User Deletion DB/RLS Integration Tests (Local Supabase)', () => {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321';
+  const anonKey =
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0';
   const serviceRoleKey =
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU';
@@ -25,6 +32,7 @@ describe.skipIf(!isDbTestEnabled)('Protected User Deletion DB/RLS Integration Te
 
   const createdPublicationIds: string[] = [];
   const createdUserIds: string[] = [];
+  const createdRoleIds: string[] = [];
 
   afterAll(async () => {
     for (const pubId of createdPublicationIds) {
@@ -33,7 +41,21 @@ describe.skipIf(!isDbTestEnabled)('Protected User Deletion DB/RLS Integration Te
     for (const userId of createdUserIds) {
       await serviceClient.auth.admin.deleteUser(userId);
     }
+    for (const roleId of createdRoleIds) {
+      await serviceClient.from(DB_TABLES.ROLES).delete().eq(ROLE_COLS.ID, roleId);
+    }
   });
+
+  async function createAuthenticatedClient(email: string, password = 'Password123!') {
+    const client = createClient(supabaseUrl, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await client.auth.signInWithPassword({ email, password });
+    if (error || !data.user) {
+      throw new Error(`Failed to sign in as ${email}: ${error?.message}`);
+    }
+    return { client, user: data.user };
+  }
 
   async function createEphemeralUser(prefix: string) {
     const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -170,5 +192,67 @@ describe.skipIf(!isDbTestEnabled)('Protected User Deletion DB/RLS Integration Te
         .maybeSingle();
       expect(stillAdmin).not.toBeNull();
     }
+  });
+
+  it('allows a narrow users:delete role (without publications:read_all) to count publications across all statuses via admin_count_user_publications RPC, while rejecting callers lacking users:delete', async () => {
+    const author = await createEphemeralUser('rpc-count-author');
+    const { error: authorRoleErr } = await serviceClient.from(DB_TABLES.USER_ROLES).insert({
+      [USER_ROLE_COLS.USER_ID]: author.userId,
+      [USER_ROLE_COLS.ROLE_ID]: USER_ROLES.MEMBER,
+    });
+    expect(authorRoleErr).toBeNull();
+
+    await createPublicationForAuthor(author.userId, PUBLICATION_STATUSES.DRAFT);
+    await createPublicationForAuthor(author.userId, PUBLICATION_STATUSES.IN_REVIEW);
+    await createPublicationForAuthor(author.userId, PUBLICATION_STATUSES.PUBLISHED);
+
+    // Create a custom narrow role holding ONLY admin:access + users:delete (no publications:read_all)
+    const narrowRoleId = `narrow_deleter_${Date.now()}`;
+    const { error: roleErr } = await serviceClient.from(DB_TABLES.ROLES).insert({
+      [ROLE_COLS.ID]: narrowRoleId,
+      [ROLE_COLS.IS_PUBLIC]: false,
+      [ROLE_COLS.PUBLIC_PRIORITY]: null,
+    });
+    expect(roleErr).toBeNull();
+    createdRoleIds.push(narrowRoleId);
+
+    const { error: permErr } = await serviceClient.from(DB_TABLES.ROLE_PERMISSIONS).insert([
+      { [ROLE_PERMISSION_COLS.ROLE_ID]: narrowRoleId, [ROLE_PERMISSION_COLS.PERMISSION]: PERMISSIONS.ADMIN_ACCESS },
+      { [ROLE_PERMISSION_COLS.ROLE_ID]: narrowRoleId, [ROLE_PERMISSION_COLS.PERMISSION]: PERMISSIONS.USERS_DELETE },
+    ]);
+    expect(permErr).toBeNull();
+
+    const narrowDeleter = await createEphemeralUser('narrow-deleter');
+    const { error: assignErr } = await serviceClient.from(DB_TABLES.USER_ROLES).insert({
+      [USER_ROLE_COLS.USER_ID]: narrowDeleter.userId,
+      [USER_ROLE_COLS.ROLE_ID]: narrowRoleId,
+    });
+    expect(assignErr).toBeNull();
+
+    const { client: narrowClient } = await createAuthenticatedClient(narrowDeleter.email);
+
+    // Direct RLS query only sees the published row (cannot see draft/in_review without publications:read_all)
+    const { count: rlsVisibleCount } = await narrowClient
+      .from(DB_TABLES.PUBLICATIONS)
+      .select(PUBLICATION_COLS.ID, { count: 'exact', head: true })
+      .eq(PUBLICATION_COLS.AUTHOR_ID, author.userId);
+    expect(rlsVisibleCount).toBe(1);
+
+    // SECURITY DEFINER RPC accurately counts all 3 statuses (draft + in_review + published)
+    const { data: rpcCount, error: rpcErr } = await narrowClient.rpc(
+      DB_RPCS.ADMIN_COUNT_USER_PUBLICATIONS,
+      { target_user_id: author.userId }
+    );
+    expect(rpcErr).toBeNull();
+    expect(Number(rpcCount)).toBe(3);
+
+    // Caller without users:delete (default reader) is rejected with 42501
+    const reader = await createEphemeralUser('rpc-count-reader');
+    const { client: readerClient } = await createAuthenticatedClient(reader.email);
+    const { error: deniedErr } = await readerClient.rpc(DB_RPCS.ADMIN_COUNT_USER_PUBLICATIONS, {
+      target_user_id: author.userId,
+    });
+    expect(deniedErr).not.toBeNull();
+    expect(deniedErr?.code).toBe('42501');
   });
 });
