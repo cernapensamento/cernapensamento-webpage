@@ -153,6 +153,76 @@ describe('AdminConfirmModal tiered confirmation flows', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onConfirm).not.toHaveBeenCalled();
   });
+
+  it('resets typed confirmation value when closed externally or when confirmPhrase changes', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const onConfirm = vi.fn();
+
+    const { rerender } = render(
+      <AdminConfirmModal
+        open
+        lang="gl"
+        title="Eliminar usuario"
+        confirmPhrase="usuario@cerna.org"
+        confirmLabel="Eliminar"
+        onClose={onClose}
+        onConfirm={onConfirm}
+      />
+    );
+
+    const input = screen.getByRole('textbox');
+    await user.type(input, 'usuario@cerna.org');
+    expect(screen.getByRole('button', { name: 'Eliminar' })).toBeEnabled();
+
+    // Parent closes modal externally (e.g., after onConfirm resolves)
+    rerender(
+      <AdminConfirmModal
+        open={false}
+        lang="gl"
+        title="Eliminar usuario"
+        confirmPhrase="usuario@cerna.org"
+        confirmLabel="Eliminar"
+        onClose={onClose}
+        onConfirm={onConfirm}
+      />
+    );
+
+    // Reopening with the same phrase must start empty & disabled
+    rerender(
+      <AdminConfirmModal
+        open
+        lang="gl"
+        title="Eliminar usuario"
+        confirmPhrase="usuario@cerna.org"
+        confirmLabel="Eliminar"
+        onClose={onClose}
+        onConfirm={onConfirm}
+      />
+    );
+
+    expect(screen.getByRole('textbox')).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Eliminar' })).toBeDisabled();
+
+    // Typing and switching confirmPhrase while open must also reset
+    await user.type(screen.getByRole('textbox'), 'usuario@cerna.org');
+    expect(screen.getByRole('button', { name: 'Eliminar' })).toBeEnabled();
+
+    rerender(
+      <AdminConfirmModal
+        open
+        lang="gl"
+        title="Eliminar usuario"
+        confirmPhrase="outro@cerna.org"
+        confirmLabel="Eliminar"
+        onClose={onClose}
+        onConfirm={onConfirm}
+      />
+    );
+
+    expect(screen.getByRole('textbox')).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Eliminar' })).toBeDisabled();
+  });
 });
 
 describe('AdminSearchBar debounced search & pagination reset', () => {
@@ -168,8 +238,9 @@ describe('AdminSearchBar debounced search & pagination reset', () => {
   });
 
   it('debounces ~300ms and calls router.replace resetting page and clearing cursor', () => {
+    const glDict = getDictionaryClient('gl');
     render(<AdminSearchBar lang="gl" />);
-    const input = screen.getByRole('searchbox');
+    const input = screen.getByRole('searchbox', { name: glDict.admin.search.placeholder });
 
     fireEvent.change(input, { target: { value: 'ensaio' } });
     expect(mockReplace).not.toHaveBeenCalled();

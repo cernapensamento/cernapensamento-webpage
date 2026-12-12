@@ -24,26 +24,12 @@ export {
   type ParsedAdminSearchParams,
 } from './searchParams';
 
-export {
-  logAdminAction,
-  type AdminActionStatus,
-  type AdminActionLogInput,
-} from './logger';
-
 export { isValidUuid } from './validation';
 
 export {
   STORAGE_SORT_OPTIONS,
   STORAGE_PREFIX_FILTERS,
   STORAGE_BUCKET_CAPACITY_BYTES,
-  classifyStoragePath,
-  extractFilename,
-  parseStorageEntityRef,
-  formatStorageBytes,
-  encodeStorageCursor,
-  decodeStorageCursor,
-  createSupabaseStorageAdminAdapter,
-  resolveStorageEntities,
   type StorageSortOption,
   type StoragePrefixFilter,
   type StorageObjectCategory,
@@ -58,4 +44,13 @@ export {
   type ListStorageObjectsParams,
   type ListStorageObjectsResult,
   type StorageAdminAdapter,
-} from './storage';
+} from './storage/types';
+
+export {
+  classifyStoragePath,
+  extractFilename,
+  parseStorageEntityRef,
+  formatStorageBytes,
+  encodeStorageCursor,
+  decodeStorageCursor,
+} from './storage/helpers';

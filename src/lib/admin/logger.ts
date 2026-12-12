@@ -1,3 +1,4 @@
+import 'server-only';
 import * as Sentry from '@sentry/nextjs';
 
 export type AdminActionStatus = 'success' | 'blocked' | 'error';

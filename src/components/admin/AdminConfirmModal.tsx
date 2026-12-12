@@ -48,10 +48,20 @@ export default function AdminConfirmModal({
   onConfirm,
 }: AdminConfirmModalProps) {
   const [typedValue, setTypedValue] = useState('');
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [prevConfirmPhrase, setPrevConfirmPhrase] = useState(confirmPhrase);
   const titleId = useId();
   const inputId = useId();
   const dict = getDictionaryClient(lang);
   const modalDict = dict.admin.modal;
+
+  if (open !== prevOpen || confirmPhrase !== prevConfirmPhrase) {
+    setPrevOpen(open);
+    setPrevConfirmPhrase(confirmPhrase);
+    if (!open || confirmPhrase !== prevConfirmPhrase) {
+      setTypedValue('');
+    }
+  }
 
   const handleClose = () => {
     if (isPending) return;

@@ -39,6 +39,7 @@ export default function AdminSearchBar({
       <input
         type="text"
         role="searchbox"
+        aria-label={placeholder ?? dict.admin.search.placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder ?? dict.admin.search.placeholder}
