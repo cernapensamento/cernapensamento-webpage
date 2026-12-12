@@ -320,6 +320,8 @@ interface RawAdminTagRow {
 }
 
 const ADMIN_TAGS_FETCH_CHUNK = 1000;
+const ADMIN_TAGS_SEARCH_LIMIT = 1000;
+const TAG_PUBLICATION_SLUGS_LIMIT = 1000;
 
 function mapRawAdminTag(row: RawAdminTagRow): AdminTagRow {
   const translations = row.tag_translations ?? [];
@@ -364,11 +366,13 @@ export async function listAdminTags(
         supabase
           .from(DB_TABLES.TAGS)
           .select(TAG_COLS.ID)
-          .ilike(TAG_COLS.SLUG, pattern),
+          .ilike(TAG_COLS.SLUG, pattern)
+          .limit(ADMIN_TAGS_SEARCH_LIMIT),
         supabase
           .from(DB_TABLES.TAG_TRANSLATIONS)
           .select(TAG_TRANSLATION_COLS.TAG_ID)
-          .ilike(TAG_TRANSLATION_COLS.NAME, pattern),
+          .ilike(TAG_TRANSLATION_COLS.NAME, pattern)
+          .limit(ADMIN_TAGS_SEARCH_LIMIT),
       ]);
 
       if (slugRes.error) {
@@ -519,7 +523,8 @@ export async function getPublicationSlugsByTagId(
     const { data, error } = await supabase
       .from(DB_TABLES.PUBLICATION_TAGS)
       .select(`${DB_TABLES.PUBLICATIONS} (${PUBLICATION_COLS.SLUG})`)
-      .eq(PUBLICATION_TAG_COLS.TAG_ID, tagId);
+      .eq(PUBLICATION_TAG_COLS.TAG_ID, tagId)
+      .limit(TAG_PUBLICATION_SLUGS_LIMIT);
 
     if (error || !data) {
       if (error) {
