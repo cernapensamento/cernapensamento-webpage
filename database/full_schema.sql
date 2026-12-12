@@ -986,6 +986,10 @@ CREATE INDEX "idx_comments_publication_id" ON "public"."comments" USING "btree" 
 
 
 
+CREATE INDEX "idx_comments_updated_at_desc" ON "public"."comments" USING "btree" ("updated_at" DESC);
+
+
+
 CREATE INDEX "idx_publication_tags_publication_id" ON "public"."publication_tags" USING "btree" ("publication_id");
 
 
@@ -1183,9 +1187,9 @@ CREATE POLICY "Public and authorized read publications" ON "public"."publication
 
 
 
-CREATE POLICY "Public read comments" ON "public"."comments" FOR SELECT USING ((EXISTS ( SELECT 1
+CREATE POLICY "Public read comments" ON "public"."comments" FOR SELECT USING (("public"."has_permission"('publications:read_all'::"text") OR "public"."has_permission"('comments:delete_any'::"text") OR (EXISTS ( SELECT 1
    FROM "public"."publications" "p"
-  WHERE (("p"."id" = "comments"."publication_id") AND (("p"."status" = 'published'::"public"."publication_status") OR ("p"."author_id" = "auth"."uid"()) OR (("p"."status" = 'in_review'::"public"."publication_status") AND "public"."has_permission"('publications:review'::"text")) OR "public"."has_permission"('publications:update_any'::"text") OR "public"."has_permission"('publications:delete_any'::"text") OR "public"."has_permission"('comments:delete_any'::"text"))))));
+  WHERE (("p"."id" = "comments"."publication_id") AND (("p"."status" = 'published'::"public"."publication_status") OR ("p"."author_id" = "auth"."uid"()) OR (("p"."status" = 'in_review'::"public"."publication_status") AND "public"."has_permission"('publications:review'::"text")) OR "public"."has_permission"('publications:update_any'::"text") OR "public"."has_permission"('publications:delete_any'::"text")))))));
 
 
 
