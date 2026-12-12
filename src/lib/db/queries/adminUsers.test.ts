@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { DB_RPCS, USER_ROLES } from '../schema';
 import { MAX_PAGE_SIZE } from '@/lib/admin/searchParams';
-import { getAdminUsers } from './adminUsers';
+import { countUserPublications, getAdminUsers } from './adminUsers';
 
 function createMockRpcClient(response: { data: unknown; error: unknown }) {
   const rpc = vi.fn().mockResolvedValue(response);
@@ -124,5 +124,28 @@ describe('getAdminUsers DAL query', () => {
       totalPages: 0,
     });
     warnSpy.mockRestore();
+  });
+});
+
+describe('countUserPublications DAL query', () => {
+  it('invokes admin_count_user_publications RPC and parses numeric count', async () => {
+    const { client, rpc } = createMockRpcClient({ data: '3', error: null });
+    const targetId = '22222222-2222-4222-8222-222222222222';
+
+    const result = await countUserPublications(targetId, client);
+
+    expect(rpc).toHaveBeenCalledWith(DB_RPCS.ADMIN_COUNT_USER_PUBLICATIONS, {
+      target_user_id: targetId,
+    });
+    expect(result).toEqual({ count: 3, error: null });
+  });
+
+  it('surfaces RPC permission error without swallowing it', async () => {
+    const rpcError = { message: 'Permission denied: users:delete required', code: '42501' };
+    const { client } = createMockRpcClient({ data: null, error: rpcError });
+
+    const result = await countUserPublications('22222222-2222-4222-8222-222222222222', client);
+
+    expect(result).toEqual({ count: 0, error: rpcError });
   });
 });
