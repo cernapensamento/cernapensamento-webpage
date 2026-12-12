@@ -19,6 +19,9 @@ describe.skipIf(!isDbTestEnabled)('RBAC RLS Integration Tests (Local Supabase)',
   const createdUserIds: string[] = [];
 
   afterAll(async () => {
+    if (createdUserIds.length > 0) {
+      await serviceClient.from('publications').delete().in('author_id', createdUserIds);
+    }
     for (const userId of createdUserIds) {
       await serviceClient.auth.admin.deleteUser(userId);
     }
@@ -165,11 +168,24 @@ describe.skipIf(!isDbTestEnabled)('RBAC RLS Integration Tests (Local Supabase)',
     expect(founderInsertError).not.toBeNull();
     expect(founderInsertError?.code).toBe('42501');
 
-    const { error: lastAdminDeleteError } = await adminClient
-      .from('user_roles')
-      .delete()
-      .eq('user_id', adminUser.id)
-      .eq('role_id', 'admin');
+    let lastAdminDeleteError: { message: string } | null = null;
+    try {
+      const { error } = await adminClient
+        .from('user_roles')
+        .delete()
+        .eq('user_id', adminUser.id)
+        .eq('role_id', 'admin');
+      lastAdminDeleteError = error;
+    } finally {
+      if (!lastAdminDeleteError) {
+        await serviceClient
+          .from('user_roles')
+          .upsert(
+            { user_id: adminUser.id, role_id: 'admin' },
+            { onConflict: 'user_id,role_id', ignoreDuplicates: true }
+          );
+      }
+    }
     expect(lastAdminDeleteError).not.toBeNull();
     expect(lastAdminDeleteError?.message).toMatch(/last remaining admin/i);
   });

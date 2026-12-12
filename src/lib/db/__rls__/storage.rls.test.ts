@@ -420,6 +420,13 @@ describe.skipIf(!isDbTestEnabled)('Storage RLS Integration Tests (Local Supabase
         const { error } = await adminClient.from('publications').delete().eq('id', pubId);
         if (error) cleanupErrors.push(`publication ${pubId}: ${error.message}`);
       }
+      if (createdUserIds.length > 0) {
+        const { error } = await adminClient
+          .from('publications')
+          .delete()
+          .in('author_id', createdUserIds);
+        if (error) cleanupErrors.push(`publications by fixture users: ${error.message}`);
+      }
       for (const userId of createdUserIds) {
         const { error } = await adminClient.auth.admin.deleteUser(userId);
         if (error) cleanupErrors.push(`user ${userId}: ${error.message}`);
