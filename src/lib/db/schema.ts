@@ -25,6 +25,7 @@ export const DB_RPCS = {
   ADMIN_LIST_USERS: 'admin_list_users',
   ADMIN_GET_STORAGE_STATS: 'admin_get_storage_stats',
   ADMIN_LIST_STORAGE_OBJECTS: 'admin_list_storage_objects',
+  REASSIGN_PUBLICATION_AUTHOR: 'reassign_publication_author',
 } as const;
 
 export const DESK_FILTERS = {
