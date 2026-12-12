@@ -1152,6 +1152,61 @@
         "unexpectedError": "No se pudo actualizar el rol. Inténtalo de nuevo."
       }
     },
+    "tags": {
+      "title": "Etiquetas",
+      "totalCount": "{count} etiquetas",
+      "searchPlaceholder": "Buscar por slug o nombre (gl / es)...",
+      "columns": {
+        "slug": "Slug",
+        "gl": "Galego",
+        "es": "Español",
+        "usage": "Publicaciones",
+        "actions": "Eliminar"
+      },
+      "create": {
+        "slugPlaceholder": "slug-de-la-etiqueta",
+        "glPlaceholder": "Nombre en gallego",
+        "esPlaceholder": "Nombre en español",
+        "submit": "Crear etiqueta",
+        "creating": "Creando...",
+        "success": "Etiqueta creada correctamente.",
+        "slugAria": "Slug de la nueva etiqueta",
+        "glAria": "Nombre en gallego de la nueva etiqueta",
+        "esAria": "Nombre en español de la nueva etiqueta"
+      },
+      "edit": {
+        "clickToEdit": "Haz clic para editar",
+        "save": "Guardar",
+        "cancel": "Cancelar",
+        "saving": "Guardando...",
+        "success": "Etiqueta actualizada correctamente.",
+        "slugUrlNote": "Cambiar el slug actualiza las URLs del archivo (/{lang}/articulos?tag={slug}).",
+        "editSlugAria": "Editar slug de {slug}",
+        "editGlAria": "Editar nombre en gallego de {slug}",
+        "editEsAria": "Editar nombre en español de {slug}"
+      },
+      "delete": {
+        "button": "Eliminar",
+        "eyebrow": "Eliminar etiqueta",
+        "title": "¿Eliminar la etiqueta «{name}»?",
+        "description": "Esta acción elimina permanentemente la etiqueta y sus traducciones. Las publicaciones asociadas quedarán sin esta etiqueta.",
+        "impactSlug": "Slug",
+        "impactAttached": "Publicaciones que quedarán sin etiqueta",
+        "confirm": "Eliminar etiqueta",
+        "success": "Etiqueta eliminada correctamente."
+      },
+      "empty": "Todavía no hay etiquetas registradas.",
+      "errors": {
+        "forbidden": "No tienes permisos para realizar esta acción sobre las etiquetas.",
+        "bothNamesRequired": "Los nombres en gallego y español son obligatorios.",
+        "invalidSlug": "El slug no es válido. Usa letras, números o guiones.",
+        "duplicateSlug": "Ya existe una etiqueta con ese slug.",
+        "notFound": "No se encontró la etiqueta solicitada.",
+        "createFailed": "No se pudo crear la etiqueta.",
+        "updateFailed": "No se pudo actualizar la etiqueta.",
+        "deleteFailed": "No se pudo eliminar la etiqueta."
+      }
+    },
     "storage": {
       "title": "Almacenamiento de medios",
       "subtitle": "Vista de solo lectura del depósito canónico `media`. Las miniaturas no se cargan por defecto para preservar el consumo de salida.",

@@ -9,6 +9,7 @@ export {
 } from './AdminConfirmModal';
 export { default as AdminSearchBar, type AdminSearchBarProps } from './AdminSearchBar';
 export { default as AdminUsersTable, type AdminUsersTableProps } from './AdminUsersTable';
+export { default as AdminTagsTable, type AdminTagsTableProps } from './AdminTagsTable';
 export {
   useAdminSearchParam,
   ADMIN_SEARCH_DEBOUNCE_MS,
