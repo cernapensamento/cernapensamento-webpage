@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { PERMISSIONS } from '@/lib/db/schema';
@@ -29,7 +28,12 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/components/ui/FeedbackProvider', () => ({
   useToast: () => ({
-    toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    warning: vi.fn(),
+    dismiss: vi.fn(),
+    clear: vi.fn(),
   }),
 }));
 

@@ -31,12 +31,12 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/components/ui/FeedbackProvider', () => ({
   useToast: () => ({
-    toast: {
-      success: mockToastSuccess,
-      error: mockToastError,
-      info: vi.fn(),
-      warning: vi.fn(),
-    },
+    success: mockToastSuccess,
+    error: mockToastError,
+    info: vi.fn(),
+    warning: vi.fn(),
+    dismiss: vi.fn(),
+    clear: vi.fn(),
   }),
 }));
 

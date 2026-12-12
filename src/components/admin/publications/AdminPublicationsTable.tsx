@@ -61,7 +61,7 @@ export default function AdminPublicationsTable({
   renderExtraActions,
 }: AdminPublicationsTableProps) {
   const router = useRouter();
-  const { toast } = useToast();
+  const toast = useToast();
   const dict = getDictionaryClient(lang);
   const pubDict = dict.admin.publications;
 
