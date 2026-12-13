@@ -144,4 +144,17 @@ describe('ProfileDashboard multi-role identity rendering', () => {
     render(<ProfileDashboard profile={null} user={mockUser} />);
     expect(screen.getByText(glDict.dashboard.reader)).toBeInTheDocument();
   });
+
+  it('shows Admin Panel link strictly when profile holds admin:access', () => {
+    const glDict = getDictionaryClient('gl');
+
+    const { unmount } = render(
+      <ProfileDashboard profile={buildProfile([USER_ROLES.FOUNDER])} user={mockUser} />
+    );
+    expect(screen.queryByRole('link', { name: new RegExp(glDict.dashboard.adminPanelLink, 'i') })).not.toBeInTheDocument();
+    unmount();
+
+    render(<ProfileDashboard profile={buildProfile([USER_ROLES.ADMIN])} user={mockUser} />);
+    expect(screen.getByRole('link', { name: new RegExp(glDict.dashboard.adminPanelLink, 'i') })).toHaveAttribute('href', '/gl/admin');
+  });
 });

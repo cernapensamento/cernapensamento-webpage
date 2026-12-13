@@ -83,6 +83,353 @@ CREATE TYPE "public"."publication_type" AS ENUM (
 ALTER TYPE "public"."publication_type" OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_count_user_publications"("target_user_id" "uuid") RETURNS bigint
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  v_count bigint;
+BEGIN
+  IF NOT public.has_permission('users:delete') THEN
+    RAISE EXCEPTION 'Permission denied: users:delete required'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF target_user_id IS NULL THEN
+    RETURN 0::bigint;
+  END IF;
+
+  SELECT COUNT(*)::bigint
+  INTO v_count
+  FROM public.publications AS p
+  WHERE p.author_id = target_user_id;
+
+  RETURN COALESCE(v_count, 0::bigint);
+END;
+$$;
+
+
+ALTER FUNCTION "public"."admin_count_user_publications"("target_user_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_get_storage_stats"() RETURNS TABLE("total_count" bigint, "total_bytes" bigint, "users_count" bigint, "users_bytes" bigint, "publications_count" bigint, "publications_bytes" bigint, "legacy_count" bigint, "legacy_bytes" bigint, "image_count" bigint, "other_count" bigint)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $_$
+BEGIN
+  IF NOT public.has_permission('storage:read') THEN
+    RAISE EXCEPTION 'Permission denied: storage:read required'
+      USING ERRCODE = '42501';
+  END IF;
+
+  RETURN QUERY
+  WITH media_objects AS (
+    SELECT
+      o.name,
+      CASE
+        WHEN (o.metadata->>'size') ~ '^\d+$' THEN (o.metadata->>'size')::bigint
+        ELSE 0::bigint
+      END AS size_bytes,
+      COALESCE(o.metadata->>'mimetype', '') AS mime_type
+    FROM storage.objects AS o
+    WHERE o.bucket_id = 'media'
+  )
+  SELECT
+    COUNT(*)::bigint AS total_count,
+    COALESCE(SUM(m.size_bytes), 0)::bigint AS total_bytes,
+    COUNT(*) FILTER (WHERE starts_with(m.name, 'users/'))::bigint AS users_count,
+    COALESCE(SUM(m.size_bytes) FILTER (WHERE starts_with(m.name, 'users/')), 0)::bigint AS users_bytes,
+    COUNT(*) FILTER (WHERE starts_with(m.name, 'publications/'))::bigint AS publications_count,
+    COALESCE(SUM(m.size_bytes) FILTER (WHERE starts_with(m.name, 'publications/')), 0)::bigint AS publications_bytes,
+    COUNT(*) FILTER (
+      WHERE NOT starts_with(m.name, 'users/')
+        AND NOT starts_with(m.name, 'publications/')
+    )::bigint AS legacy_count,
+    COALESCE(
+      SUM(m.size_bytes) FILTER (
+        WHERE NOT starts_with(m.name, 'users/')
+          AND NOT starts_with(m.name, 'publications/')
+      ),
+      0
+    )::bigint AS legacy_bytes,
+    COUNT(*) FILTER (WHERE m.mime_type LIKE 'image/%')::bigint AS image_count,
+    COUNT(*) FILTER (WHERE m.mime_type NOT LIKE 'image/%')::bigint AS other_count
+  FROM media_objects AS m;
+END;
+$_$;
+
+
+ALTER FUNCTION "public"."admin_get_storage_stats"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_is_last_admin"("target_user_id" "uuid") RETURNS boolean
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  v_is_admin boolean;
+  v_admin_count bigint;
+BEGIN
+  IF NOT public.has_permission('users:delete') THEN
+    RAISE EXCEPTION 'Permission denied: users:delete required'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF target_user_id IS NULL THEN
+    RETURN false;
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.user_roles AS ur
+    WHERE ur.user_id = target_user_id
+      AND ur.role_id = 'admin'
+  ) INTO v_is_admin;
+
+  IF NOT v_is_admin THEN
+    RETURN false;
+  END IF;
+
+  SELECT COUNT(*)::bigint
+  INTO v_admin_count
+  FROM public.user_roles AS ur
+  WHERE ur.role_id = 'admin';
+
+  RETURN v_admin_count <= 1;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."admin_is_last_admin"("target_user_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_list_storage_objects"("p_prefix" "text" DEFAULT NULL::"text", "p_search" "text" DEFAULT NULL::"text", "p_sort" "text" DEFAULT 'newest'::"text", "p_cursor_created_at" timestamp with time zone DEFAULT NULL::timestamp with time zone, "p_cursor_size" bigint DEFAULT NULL::bigint, "p_cursor_id" "uuid" DEFAULT NULL::"uuid", "p_limit" integer DEFAULT 25) RETURNS TABLE("id" "uuid", "name" "text", "size_bytes" bigint, "mime_type" "text", "created_at" timestamp with time zone, "updated_at" timestamp with time zone)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $_$
+DECLARE
+  v_limit integer := LEAST(GREATEST(COALESCE(p_limit, 25), 1), 100);
+  v_prefix text := NULLIF(BTRIM(COALESCE(p_prefix, '')), '');
+  v_search_raw text := NULLIF(BTRIM(COALESCE(p_search, '')), '');
+  v_search_escaped text := NULL;
+  v_sort text := CASE WHEN p_sort = 'largest' THEN 'largest' ELSE 'newest' END;
+BEGIN
+  IF NOT public.has_permission('storage:read') THEN
+    RAISE EXCEPTION 'Permission denied: storage:read required'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF v_prefix IS NOT NULL AND length(v_prefix) > 200 THEN
+    RAISE EXCEPTION 'Prefix exceeds maximum length of 200 characters.'
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF v_search_raw IS NOT NULL THEN
+    IF length(v_search_raw) > 200 THEN
+      RAISE EXCEPTION 'Search query exceeds maximum length of 200 characters.'
+        USING ERRCODE = '22023';
+    END IF;
+
+    v_search_escaped := replace(
+      replace(
+        replace(v_search_raw, '\', '\\'),
+        '%', '\%'
+      ),
+      '_', '\_'
+    );
+  END IF;
+
+  IF v_sort = 'largest' THEN
+    RETURN QUERY
+    WITH sized AS (
+      SELECT
+        o.id,
+        o.name,
+        CASE
+          WHEN (o.metadata->>'size') ~ '^\d+$' THEN (o.metadata->>'size')::bigint
+          ELSE 0::bigint
+        END AS size_bytes,
+        NULLIF(o.metadata->>'mimetype', '') AS mime_type,
+        o.created_at,
+        o.updated_at
+      FROM storage.objects AS o
+      WHERE o.bucket_id = 'media'
+        AND (v_prefix IS NULL OR starts_with(o.name, v_prefix))
+        AND (v_search_escaped IS NULL OR o.name ILIKE ('%' || v_search_escaped || '%') ESCAPE '\')
+    )
+    SELECT
+      s.id,
+      s.name,
+      s.size_bytes,
+      s.mime_type,
+      s.created_at,
+      s.updated_at
+    FROM sized AS s
+    WHERE (
+      p_cursor_id IS NULL
+      OR p_cursor_size IS NULL
+      OR (s.size_bytes, s.id) < (p_cursor_size, p_cursor_id)
+    )
+    ORDER BY s.size_bytes DESC, s.id DESC
+    LIMIT v_limit + 1;
+  ELSE
+    RETURN QUERY
+    WITH items AS (
+      SELECT
+        o.id,
+        o.name,
+        CASE
+          WHEN (o.metadata->>'size') ~ '^\d+$' THEN (o.metadata->>'size')::bigint
+          ELSE 0::bigint
+        END AS size_bytes,
+        NULLIF(o.metadata->>'mimetype', '') AS mime_type,
+        o.created_at,
+        o.updated_at,
+        COALESCE(o.created_at, to_timestamp(0)) AS sort_created_at
+      FROM storage.objects AS o
+      WHERE o.bucket_id = 'media'
+        AND (v_prefix IS NULL OR starts_with(o.name, v_prefix))
+        AND (v_search_escaped IS NULL OR o.name ILIKE ('%' || v_search_escaped || '%') ESCAPE '\')
+    )
+    SELECT
+      i.id,
+      i.name,
+      i.size_bytes,
+      i.mime_type,
+      i.created_at,
+      i.updated_at
+    FROM items AS i
+    WHERE (
+      p_cursor_id IS NULL
+      OR p_cursor_created_at IS NULL
+      OR (i.sort_created_at, i.id) < (p_cursor_created_at, p_cursor_id)
+    )
+    ORDER BY i.sort_created_at DESC, i.id DESC
+    LIMIT v_limit + 1;
+  END IF;
+END;
+$_$;
+
+
+ALTER FUNCTION "public"."admin_list_storage_objects"("p_prefix" "text", "p_search" "text", "p_sort" "text", "p_cursor_created_at" timestamp with time zone, "p_cursor_size" bigint, "p_cursor_id" "uuid", "p_limit" integer) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_list_users"("p_search" "text" DEFAULT NULL::"text", "p_role" "text" DEFAULT NULL::"text", "p_newsletter_subscribed" boolean DEFAULT NULL::boolean, "p_limit" integer DEFAULT 25, "p_offset" integer DEFAULT 0) RETURNS TABLE("id" "uuid", "full_name" "text", "slug" "text", "avatar_url" "text", "newsletter_subscribed" boolean, "email" "text", "created_at" timestamp with time zone, "last_sign_in_at" timestamp with time zone, "email_confirmed_at" timestamp with time zone, "roles" "text"[], "draft_count" integer, "in_review_count" integer, "published_count" integer, "comments_count" integer, "total_count" bigint)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  v_limit integer;
+  v_offset integer;
+  v_search text;
+  v_pattern text;
+  v_role text;
+BEGIN
+  IF NOT public.has_permission('users:read') THEN
+    RAISE EXCEPTION 'Forbidden: missing users:read permission.'
+      USING ERRCODE = '42501';
+  END IF;
+
+  v_limit := LEAST(GREATEST(COALESCE(p_limit, 25), 1), 100);
+  v_offset := LEAST(GREATEST(COALESCE(p_offset, 0), 0), 250000);
+
+  v_search := NULLIF(btrim(COALESCE(p_search, '')), '');
+  IF v_search IS NOT NULL THEN
+    IF length(v_search) > 200 THEN
+      RAISE EXCEPTION 'Search query exceeds maximum length of 200 characters.'
+        USING ERRCODE = '22023';
+    END IF;
+    v_pattern := '%' || replace(replace(replace(v_search, '\', '\\'), '%', '\%'), '_', '\_') || '%';
+  END IF;
+
+  v_role := NULLIF(btrim(COALESCE(p_role, '')), '');
+
+  RETURN QUERY
+  WITH filtered AS (
+    SELECT
+      u.id,
+      u.full_name,
+      u.slug,
+      u.avatar_url,
+      u.newsletter_subscribed,
+      au.email::text AS email,
+      au.created_at,
+      au.last_sign_in_at,
+      au.email_confirmed_at,
+      COUNT(*) OVER () AS total_count
+    FROM public.users u
+    INNER JOIN auth.users au ON au.id = u.id
+    WHERE
+      (
+        v_pattern IS NULL
+        OR u.full_name ILIKE v_pattern ESCAPE '\'
+        OR COALESCE(u.slug, '') ILIKE v_pattern ESCAPE '\'
+        OR COALESCE(au.email::text, '') ILIKE v_pattern ESCAPE '\'
+      )
+      AND (
+        v_role IS NULL
+        OR EXISTS (
+          SELECT 1
+          FROM public.user_roles ur_filter
+          WHERE ur_filter.user_id = u.id
+            AND ur_filter.role_id = v_role
+        )
+      )
+      AND (
+        p_newsletter_subscribed IS NULL
+        OR u.newsletter_subscribed = p_newsletter_subscribed
+      )
+    ORDER BY au.created_at DESC NULLS LAST, u.id DESC
+    LIMIT v_limit
+    OFFSET v_offset
+  )
+  SELECT
+    f.id,
+    f.full_name,
+    f.slug,
+    f.avatar_url,
+    f.newsletter_subscribed,
+    f.email,
+    f.created_at,
+    f.last_sign_in_at,
+    f.email_confirmed_at,
+    COALESCE(
+      (
+        SELECT array_agg(ur.role_id ORDER BY ur.role_id)
+        FROM public.user_roles ur
+        WHERE ur.user_id = f.id
+      ),
+      ARRAY[]::text[]
+    ) AS roles,
+    COALESCE(pub_counts.draft_count, 0) AS draft_count,
+    COALESCE(pub_counts.in_review_count, 0) AS in_review_count,
+    COALESCE(pub_counts.published_count, 0) AS published_count,
+    COALESCE(
+      (
+        SELECT COUNT(*)::integer
+        FROM public.comments c
+        WHERE c.author_id = f.id
+      ),
+      0
+    ) AS comments_count,
+    f.total_count
+  FROM filtered f
+  LEFT JOIN LATERAL (
+    SELECT
+      COUNT(*) FILTER (WHERE p.status = 'draft'::public.publication_status)::integer AS draft_count,
+      COUNT(*) FILTER (WHERE p.status = 'in_review'::public.publication_status)::integer AS in_review_count,
+      COUNT(*) FILTER (WHERE p.status = 'published'::public.publication_status)::integer AS published_count
+    FROM public.publications p
+    WHERE p.author_id = f.id
+  ) pub_counts ON true
+  ORDER BY f.created_at DESC NULLS LAST, f.id DESC;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."admin_list_users"("p_search" "text", "p_role" "text", "p_newsletter_subscribed" boolean, "p_limit" integer, "p_offset" integer) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."can_edit_publication"("p_publication_id" "uuid") RETURNS boolean
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -481,6 +828,103 @@ $$;
 ALTER FUNCTION "public"."prevent_removing_last_admin"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."reassign_publication_author"("p_publication_id" "uuid", "p_new_author_id" "uuid") RETURNS TABLE("publication_id" "uuid", "previous_author_id" "uuid", "new_author_id" "uuid", "slug" "text", "previous_author_slug" "text", "new_author_slug" "text")
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+DECLARE
+  v_prev_author_id uuid;
+  v_slug text;
+  v_prev_author_slug text;
+  v_new_author_slug text;
+  v_is_eligible boolean;
+BEGIN
+  IF NOT (
+    public.has_permission('admin:access')
+    AND public.has_permission('publications:update_any')
+  ) THEN
+    RAISE EXCEPTION 'Forbidden: missing admin:access or publications:update_any permission.'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF p_publication_id IS NULL OR p_new_author_id IS NULL THEN
+    RAISE EXCEPTION 'Publication ID and new author ID are required.'
+      USING ERRCODE = '22023';
+  END IF;
+
+  SELECT p.author_id, p.slug
+  INTO v_prev_author_id, v_slug
+  FROM public.publications p
+  WHERE p.id = p_publication_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Publication not found.'
+      USING ERRCODE = 'P0002';
+  END IF;
+
+  SELECT u.slug
+  INTO v_new_author_slug
+  FROM public.users u
+  WHERE u.id = p_new_author_id
+  FOR KEY SHARE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Target author not found.'
+      USING ERRCODE = 'P0002';
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.user_roles ur
+    JOIN public.role_permissions rp ON rp.role_id = ur.role_id
+    WHERE ur.user_id = p_new_author_id
+      AND rp.permission = 'publications:create'
+  ) INTO v_is_eligible;
+
+  IF NOT v_is_eligible THEN
+    RAISE EXCEPTION 'Target author is not eligible: missing publications:create permission.'
+      USING ERRCODE = '22023';
+  END IF;
+
+  -- Short-circuit no-op self-reassignment to avoid unnecessary UPDATE / updated_at churn
+  IF p_new_author_id = v_prev_author_id THEN
+    RETURN QUERY
+    SELECT
+      p_publication_id,
+      v_prev_author_id,
+      p_new_author_id,
+      v_slug,
+      v_new_author_slug,
+      v_new_author_slug;
+    RETURN;
+  END IF;
+
+  SELECT u.slug
+  INTO v_prev_author_slug
+  FROM public.users u
+  WHERE u.id = v_prev_author_id;
+
+  UPDATE public.publications
+  SET author_id = p_new_author_id,
+      updated_at = now()
+  WHERE id = p_publication_id;
+
+  RETURN QUERY
+  SELECT
+    p_publication_id,
+    v_prev_author_id,
+    p_new_author_id,
+    v_slug,
+    v_prev_author_slug,
+    v_new_author_slug;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."reassign_publication_author"("p_publication_id" "uuid", "p_new_author_id" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."reconcile_newsletter_dispatches"() RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -838,6 +1282,10 @@ CREATE INDEX "idx_comments_publication_id" ON "public"."comments" USING "btree" 
 
 
 
+CREATE INDEX "idx_comments_updated_at_desc" ON "public"."comments" USING "btree" ("updated_at" DESC);
+
+
+
 CREATE INDEX "idx_publication_tags_publication_id" ON "public"."publication_tags" USING "btree" ("publication_id");
 
 
@@ -855,6 +1303,10 @@ CREATE INDEX "idx_publications_status_created" ON "public"."publications" USING 
 
 
 CREATE INDEX "idx_publications_status_published_at" ON "public"."publications" USING "btree" ("status", "published_at" DESC NULLS LAST, "created_at" DESC);
+
+
+
+CREATE INDEX "idx_publications_updated_at_desc" ON "public"."publications" USING "btree" ("updated_at" DESC);
 
 
 
@@ -920,7 +1372,7 @@ ALTER TABLE ONLY "public"."publication_tags"
 
 
 ALTER TABLE ONLY "public"."publications"
-    ADD CONSTRAINT "publications_author_id_fkey" FOREIGN KEY ("author_id") REFERENCES "public"."users"("id") ON DELETE CASCADE;
+    ADD CONSTRAINT "publications_author_id_fkey" FOREIGN KEY ("author_id") REFERENCES "public"."users"("id") ON DELETE RESTRICT;
 
 
 
@@ -965,17 +1417,21 @@ CREATE POLICY "Authenticated read assigned or manageable role permissions" ON "p
 
 CREATE POLICY "Authenticated read visible roles" ON "public"."roles" FOR SELECT TO "authenticated" USING ((("is_public" = true) OR (EXISTS ( SELECT 1
    FROM "public"."user_roles" "ur"
-  WHERE (("ur"."user_id" = "auth"."uid"()) AND ("ur"."role_id" = "roles"."id")))) OR "public"."has_permission"('users:assign_role'::"text") OR "public"."has_permission"('users:revoke_role'::"text")));
+  WHERE (("ur"."user_id" = "auth"."uid"()) AND ("ur"."role_id" = "roles"."id")))) OR "public"."has_permission"('users:read'::"text") OR "public"."has_permission"('users:assign_role'::"text") OR "public"."has_permission"('users:revoke_role'::"text")));
 
 
 
-CREATE POLICY "Authenticated read visible user roles" ON "public"."user_roles" FOR SELECT TO "authenticated" USING ((("user_id" = "auth"."uid"()) OR "public"."is_public_role"("role_id") OR "public"."has_permission"('users:assign_role'::"text") OR "public"."has_permission"('users:revoke_role'::"text")));
+CREATE POLICY "Authenticated read visible user roles" ON "public"."user_roles" FOR SELECT TO "authenticated" USING ((("user_id" = "auth"."uid"()) OR "public"."is_public_role"("role_id") OR "public"."has_permission"('users:read'::"text") OR "public"."has_permission"('users:assign_role'::"text") OR "public"."has_permission"('users:revoke_role'::"text")));
 
 
 
 CREATE POLICY "Authenticated users can create comments" ON "public"."comments" FOR INSERT TO "authenticated" WITH CHECK ((("auth"."uid"() = "author_id") AND (EXISTS ( SELECT 1
    FROM "public"."publications" "p"
   WHERE (("p"."id" = "comments"."publication_id") AND ("p"."status" = 'published'::"public"."publication_status"))))));
+
+
+
+CREATE POLICY "Authorized users can read newsletter dispatches" ON "public"."newsletter_dispatches" FOR SELECT TO "authenticated" USING ("public"."has_permission"('publications:read_all'::"text"));
 
 
 
@@ -1031,13 +1487,13 @@ CREATE POLICY "Pinners can pin published publications" ON "public"."publications
 
 
 
-CREATE POLICY "Public and authorized read publications" ON "public"."publications" FOR SELECT USING ((("status" = 'published'::"public"."publication_status") OR ("auth"."uid"() = "author_id") OR (("status" = 'in_review'::"public"."publication_status") AND "public"."has_permission"('publications:review'::"text")) OR "public"."has_permission"('publications:update_any'::"text") OR "public"."has_permission"('publications:delete_any'::"text")));
+CREATE POLICY "Public and authorized read publications" ON "public"."publications" FOR SELECT USING ((("status" = 'published'::"public"."publication_status") OR ("auth"."uid"() = "author_id") OR (("status" = 'in_review'::"public"."publication_status") AND "public"."has_permission"('publications:review'::"text")) OR "public"."has_permission"('publications:read_all'::"text") OR "public"."has_permission"('publications:update_any'::"text") OR "public"."has_permission"('publications:delete_any'::"text")));
 
 
 
-CREATE POLICY "Public read comments" ON "public"."comments" FOR SELECT USING ((EXISTS ( SELECT 1
+CREATE POLICY "Public read comments" ON "public"."comments" FOR SELECT USING (("public"."has_permission"('publications:read_all'::"text") OR "public"."has_permission"('comments:delete_any'::"text") OR (EXISTS ( SELECT 1
    FROM "public"."publications" "p"
-  WHERE (("p"."id" = "comments"."publication_id") AND (("p"."status" = 'published'::"public"."publication_status") OR ("p"."author_id" = "auth"."uid"()) OR (("p"."status" = 'in_review'::"public"."publication_status") AND "public"."has_permission"('publications:review'::"text")) OR "public"."has_permission"('publications:update_any'::"text") OR "public"."has_permission"('publications:delete_any'::"text") OR "public"."has_permission"('comments:delete_any'::"text"))))));
+  WHERE (("p"."id" = "comments"."publication_id") AND (("p"."status" = 'published'::"public"."publication_status") OR ("p"."author_id" = "auth"."uid"()) OR (("p"."status" = 'in_review'::"public"."publication_status") AND "public"."has_permission"('publications:review'::"text")) OR "public"."has_permission"('publications:update_any'::"text") OR "public"."has_permission"('publications:delete_any'::"text")))))));
 
 
 
@@ -1312,6 +1768,36 @@ GRANT USAGE ON SCHEMA "public" TO "supabase_auth_admin";
 
 
 
+REVOKE ALL ON FUNCTION "public"."admin_count_user_publications"("target_user_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_count_user_publications"("target_user_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_count_user_publications"("target_user_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_get_storage_stats"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_get_storage_stats"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_get_storage_stats"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_is_last_admin"("target_user_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_is_last_admin"("target_user_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_is_last_admin"("target_user_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_list_storage_objects"("p_prefix" "text", "p_search" "text", "p_sort" "text", "p_cursor_created_at" timestamp with time zone, "p_cursor_size" bigint, "p_cursor_id" "uuid", "p_limit" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_list_storage_objects"("p_prefix" "text", "p_search" "text", "p_sort" "text", "p_cursor_created_at" timestamp with time zone, "p_cursor_size" bigint, "p_cursor_id" "uuid", "p_limit" integer) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_list_storage_objects"("p_prefix" "text", "p_search" "text", "p_sort" "text", "p_cursor_created_at" timestamp with time zone, "p_cursor_size" bigint, "p_cursor_id" "uuid", "p_limit" integer) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_list_users"("p_search" "text", "p_role" "text", "p_newsletter_subscribed" boolean, "p_limit" integer, "p_offset" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_list_users"("p_search" "text", "p_role" "text", "p_newsletter_subscribed" boolean, "p_limit" integer, "p_offset" integer) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_list_users"("p_search" "text", "p_role" "text", "p_newsletter_subscribed" boolean, "p_limit" integer, "p_offset" integer) TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."can_edit_publication"("p_publication_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."can_edit_publication"("p_publication_id" "uuid") TO "anon";
 GRANT ALL ON FUNCTION "public"."can_edit_publication"("p_publication_id" "uuid") TO "authenticated";
@@ -1432,6 +1918,11 @@ GRANT ALL ON FUNCTION "public"."prevent_removing_last_admin"() TO "service_role"
 
 
 
+REVOKE ALL ON FUNCTION "public"."reassign_publication_author"("p_publication_id" "uuid", "p_new_author_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."reassign_publication_author"("p_publication_id" "uuid", "p_new_author_id" "uuid") TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."reconcile_newsletter_dispatches"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."reconcile_newsletter_dispatches"() TO "service_role";
 
@@ -1488,6 +1979,26 @@ GRANT ALL ON TABLE "public"."comments" TO "service_role";
 
 
 GRANT SELECT ON TABLE "public"."newsletter_dispatches" TO "service_role";
+
+
+
+GRANT SELECT("publication_id") ON TABLE "public"."newsletter_dispatches" TO "authenticated";
+
+
+
+GRANT SELECT("attempts") ON TABLE "public"."newsletter_dispatches" TO "authenticated";
+
+
+
+GRANT SELECT("status") ON TABLE "public"."newsletter_dispatches" TO "authenticated";
+
+
+
+GRANT SELECT("next_attempt_at") ON TABLE "public"."newsletter_dispatches" TO "authenticated";
+
+
+
+GRANT SELECT("last_status_code") ON TABLE "public"."newsletter_dispatches" TO "authenticated";
 
 
 

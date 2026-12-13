@@ -7,8 +7,10 @@ import {
 } from './constants';
 import { prepareImageForUpload } from './compress';
 import {
+  decodeSafeStoragePath,
   extractBucketAndPathFromUrl,
   extractInlineStoragePaths,
+  isOwnedPublicationAssetUrl,
 } from './paths';
 
 export * from './constants';
@@ -157,10 +159,19 @@ export async function removeStorageImages(
   }
 }
 
+export interface PublicationAssetOwnership {
+  publicationId: string;
+  authorId: string | null;
+}
+
 /**
  * Attempts deletion of the cover and unique recognized inline image paths from
  * all locale entries present in `content` (and legacy `contentGl`/`contentEs` params).
  * Inline paths are resolved in `media`; the cover retains its recognized bucket.
+ * When `ownership` is provided, every extracted candidate path (cover and inline)
+ * is verified via `isOwnedPublicationAssetUrl` after path extraction and before
+ * calling `removeStorageImages`, preventing HTML-level regex bypasses from deleting
+ * foreign or unowned storage objects.
  * Returned storage errors are ignored, while thrown SDK errors propagate.
  * Empty input performs no deletions.
  */
@@ -171,11 +182,13 @@ export async function cleanupPublicationImages(
     content,
     contentGl,
     contentEs,
+    ownership,
   }: {
     coverUrl?: string | null;
     content?: Record<string, string | null | undefined> | null;
     contentGl?: string | null;
     contentEs?: string | null;
+    ownership?: PublicationAssetOwnership;
   }
 ): Promise<void> {
   const htmlValues: (string | null | undefined)[] = [
@@ -185,9 +198,15 @@ export async function cleanupPublicationImages(
   ];
   const inlinePaths = htmlValues.flatMap((html) => extractInlineStoragePaths(html));
 
-  const allItems = Array.from(
+  const candidateItems = Array.from(
     new Set([...(coverUrl ? [coverUrl] : []), ...inlinePaths])
   );
+
+  const allItems = ownership
+    ? candidateItems.filter((item) =>
+        isOwnedPublicationAssetUrl(item, ownership.publicationId, ownership.authorId)
+      )
+    : candidateItems;
 
   if (allItems.length > 0) {
     await removeStorageImages(supabase, allItems);
@@ -247,5 +266,120 @@ export async function sweepPublicationStorageFolder(
       paths,
       `Failed to sweep storage folder '${rootPrefix}'`
     );
+  }
+}
+
+export interface UserAvatarSweepResult {
+  ok: boolean;
+  removedCount: number;
+  warnings: string[];
+}
+
+function isOwnedUserAvatarPath(path: string, userId: string): boolean {
+  if (!userId) return false;
+  const decoded = decodeSafeStoragePath(path);
+  if (!decoded) return false;
+
+  return (
+    decoded.startsWith(`users/${userId}/`) ||
+    decoded.startsWith(`profiles/${userId}/`) ||
+    decoded.startsWith(`avatares/${userId}/`)
+  );
+}
+
+/**
+ * Best-effort sweep of a deleted user's avatar folder (`users/{userId}/`) in `media`,
+ * plus any owned legacy avatar URL (e.g. `profiles/{userId}/...`).
+ * Uses the caller's authenticated RLS-backed client (`media:delete_any`) and never
+ * throws so Storage failures cannot mask a completed account deletion.
+ */
+export async function sweepUserAvatarStorageFolder(
+  supabase: SupabaseClient,
+  userId: string,
+  legacyAvatarUrl?: string | null
+): Promise<UserAvatarSweepResult> {
+  const safeId = userId.trim();
+  if (!safeId) {
+    return { ok: true, removedCount: 0, warnings: [] };
+  }
+
+  const rootPrefix = `users/${safeId}`;
+  const pathsByBucket = new Map<string, Set<string>>();
+  const warnings: string[] = [];
+
+  const addPath = (bucket: string, path: string) => {
+    if (!pathsByBucket.has(bucket)) {
+      pathsByBucket.set(bucket, new Set());
+    }
+    pathsByBucket.get(bucket)!.add(path);
+  };
+
+  try {
+    let offset = 0;
+
+    while (true) {
+      const { data, error } = await supabase.storage
+        .from(STORAGE_BUCKET)
+        .list(rootPrefix, { limit: STORAGE_LIST_PAGE_SIZE, offset });
+
+      if (error) {
+        const msg = `Failed to list storage folder '${rootPrefix}': ${error.message}`;
+        console.error(msg);
+        warnings.push(msg);
+        break;
+      }
+
+      const items = data ?? [];
+      for (const item of items) {
+        if (!item.name || item.id === null) continue;
+        addPath(STORAGE_BUCKET, `${rootPrefix}/${item.name}`);
+      }
+
+      if (items.length < STORAGE_LIST_PAGE_SIZE) {
+        break;
+      }
+
+      offset += items.length;
+    }
+
+    if (legacyAvatarUrl) {
+      const extracted = extractBucketAndPathFromUrl(legacyAvatarUrl);
+      if (extracted && isOwnedUserAvatarPath(extracted.path, safeId)) {
+        addPath(extracted.bucket, extracted.path);
+      }
+    }
+
+    let removedCount = 0;
+    for (const [bucket, pathSet] of pathsByBucket.entries()) {
+      const paths = Array.from(pathSet);
+      for (let i = 0; i < paths.length; i += STORAGE_REMOVE_BATCH_SIZE) {
+        const chunk = paths.slice(i, i + STORAGE_REMOVE_BATCH_SIZE);
+        const { error } = await supabase.storage.from(bucket).remove(chunk);
+        if (error) {
+          const msg = `Failed to sweep user avatar storage in '${bucket}': ${error.message}`;
+          console.error(msg);
+          warnings.push(msg);
+        } else {
+          removedCount += chunk.length;
+        }
+      }
+    }
+
+    return {
+      ok: warnings.length === 0,
+      removedCount,
+      warnings,
+    };
+  } catch (err) {
+    const msg = `Unexpected error sweeping user avatar storage '${rootPrefix}': ${
+      err instanceof Error ? err.message : String(err)
+    }`;
+    console.error(msg);
+    warnings.push(msg);
+    return {
+      ok: false,
+      removedCount: 0,
+      warnings,
+    };
   }
 }

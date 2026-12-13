@@ -1028,8 +1028,14 @@ describe('deleteArticleAction', () => {
     expect(storageModule.sweepPublicationStorageFolder).toHaveBeenCalledWith(expect.anything(), 'pub-123');
     expect(storageModule.cleanupPublicationImages).toHaveBeenCalledWith(expect.anything(), {
       coverUrl: 'https://example.supabase.co/storage/v1/object/public/media/publications/pub-123/cover-1.webp',
-      contentGl: '<p><img src="https://example.supabase.co/storage/v1/object/public/media/publications/pub-123/inline/gl.webp" /></p>',
-      contentEs: '<p><img src="https://example.supabase.co/storage/v1/object/public/media/publications/pub-123/inline/es.webp" /></p>',
+      content: {
+        gl: '<p><img src="https://example.supabase.co/storage/v1/object/public/media/publications/pub-123/inline/gl.webp" /></p>',
+        es: '<p><img src="https://example.supabase.co/storage/v1/object/public/media/publications/pub-123/inline/es.webp" /></p>',
+      },
+      ownership: {
+        publicationId: 'pub-123',
+        authorId: 'member-1',
+      },
     });
     expect(revalidatePath).toHaveBeenCalledWith('/gl');
     expect(revalidatePath).toHaveBeenCalledWith('/gl/articulos');
@@ -1064,61 +1070,100 @@ describe('deleteArticleAction', () => {
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
-  it('filters out foreign publication URLs, user avatars, and _orphans before privileged cleanup', async () => {
-    vi.mocked(authModule.getAuthenticatedUser).mockResolvedValue(
-      makeAuthSession('member-1', USER_ROLES.MEMBER)
-    );
+  it('filters out foreign publication URLs, user avatars, _orphans, and regex-bypass payloads before storage.remove', async () => {
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
+    try {
+      const mockRemove = vi.fn().mockResolvedValue({ data: [], error: null });
+      const mockStorageFrom = vi.fn().mockReturnValue({ remove: mockRemove });
+      vi.mocked(supabaseServerModule.createClient).mockResolvedValue({
+        storage: { from: mockStorageFrom },
+      } as unknown as SupabaseClient);
 
-    vi.mocked(dbModule.getPublicationAssetsForCleanup).mockResolvedValue({
-      author_id: 'member-1',
-      cover_image_url: 'https://example.supabase.co/storage/v1/object/public/media/publications/other-pub/cover.webp',
-      content: {
-        gl: [
-          '<p><img src="https://example.supabase.co/storage/v1/object/public/media/users/member-1/avatar.webp" /></p>',
-          '<p><img src="https://example.supabase.co/storage/v1/object/public/media/_orphans/old.webp" /></p>',
-          '<p><img src="https://example.supabase.co/storage/v1/object/public/media/portadas/other-author/cover.webp" /></p>',
-          '<p><img src="https://example.supabase.co/storage/v1/object/public/media/publications/covers/member-1/owned-legacy.webp" /></p>',
-        ].join(''),
-        es: '<p><img src="https://example.supabase.co/storage/v1/object/public/media/publications/pub-other/inline/fig.webp" /></p>',
-      },
-    });
+      const actualStorage = await vi.importActual<typeof import('@/lib/storage')>('@/lib/storage');
+      vi.mocked(storageModule.cleanupPublicationImages).mockImplementationOnce(
+        actualStorage.cleanupPublicationImages
+      );
 
-    vi.mocked(dbModule.deletePublication).mockResolvedValue({ success: true, error: null });
+      vi.mocked(authModule.getAuthenticatedUser).mockResolvedValue(
+        makeAuthSession('member-1', USER_ROLES.MEMBER)
+      );
 
-    const result = await deleteArticleAction('pub-123', 'gl');
+      vi.mocked(dbModule.getPublicationAssetsForCleanup).mockResolvedValue({
+        author_id: 'member-1',
+        cover_image_url: 'https://example.supabase.co/storage/v1/object/public/media/publications/other-pub/cover.webp',
+        content: {
+          gl: [
+            '<p><img src="https://example.supabase.co/storage/v1/object/public/media/users/member-1/avatar.webp" /></p>',
+            '<p><img src="https://example.supabase.co/storage/v1/object/public/media/_orphans/old.webp" /></p>',
+            '<p><img src="https://example.supabase.co/storage/v1/object/public/media/portadas/other-author/cover.webp" /></p>',
+            '<p><img src="https://example.supabase.co/storage/v1/object/public/media/publications/covers/member-1/owned-legacy.webp" /></p>',
+            '<p><img data-src="users/victim-1/avatar.webp" /></p>',
+            '<p><img alt=""src="publications/other-pub/cover-nospace.webp" /></p>',
+            `<p><img src="publications/other-pub/mismatch.webp' /></p>`,
+            '<p><img src="users/victim-1/unclosed.webp"',
+          ].join(''),
+          es: '<p><img src="https://example.supabase.co/storage/v1/object/public/media/publications/pub-other/inline/fig.webp" /></p>',
+        },
+      });
 
-    expect(result).toEqual({ success: true });
-    expect(storageModule.cleanupPublicationImages).toHaveBeenCalledTimes(1);
-    expect(storageModule.cleanupPublicationImages).toHaveBeenCalledWith(expect.anything(), {
-      coverUrl: null,
-      contentGl:
-        '<p></p><p></p><p></p><p><img src="https://example.supabase.co/storage/v1/object/public/media/publications/covers/member-1/owned-legacy.webp" /></p>',
-      contentEs: null,
-    });
+      vi.mocked(dbModule.deletePublication).mockResolvedValue({ success: true, error: null });
+
+      const result = await deleteArticleAction('pub-123', 'gl');
+
+      expect(result).toEqual({ success: true });
+      expect(storageModule.cleanupPublicationImages).toHaveBeenCalledTimes(1);
+      expect(mockStorageFrom).toHaveBeenCalledWith('media');
+      expect(mockRemove).toHaveBeenCalledTimes(1);
+      expect(mockRemove).toHaveBeenCalledWith(['publications/covers/member-1/owned-legacy.webp']);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
-  it('skips cleanupPublicationImages completely when draft only references non-owned URLs', async () => {
-    vi.mocked(authModule.getAuthenticatedUser).mockResolvedValue(
-      makeAuthSession('member-1', USER_ROLES.MEMBER)
-    );
+  it('never calls storage.remove when draft only references non-owned URLs or bypass payloads', async () => {
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
+    try {
+      const mockRemove = vi.fn().mockResolvedValue({ data: [], error: null });
+      const mockStorageFrom = vi.fn().mockReturnValue({ remove: mockRemove });
+      vi.mocked(supabaseServerModule.createClient).mockResolvedValue({
+        storage: { from: mockStorageFrom },
+      } as unknown as SupabaseClient);
 
-    vi.mocked(dbModule.getPublicationAssetsForCleanup).mockResolvedValue({
-      author_id: 'member-1',
-      cover_image_url: 'https://example.supabase.co/storage/v1/object/public/media/users/victim-1/avatar.webp',
-      content: {
-        gl: '<p><img src="https://example.supabase.co/storage/v1/object/public/media/publications/other-pub/inline/fig.webp" /></p>',
-        es: '<p><img src="https://example.supabase.co/storage/v1/object/public/imagenes-articulos/portadas/flat-legacy.webp" /></p>',
-      },
-    });
+      const actualStorage = await vi.importActual<typeof import('@/lib/storage')>('@/lib/storage');
+      vi.mocked(storageModule.cleanupPublicationImages).mockImplementationOnce(
+        actualStorage.cleanupPublicationImages
+      );
 
-    vi.mocked(dbModule.deletePublication).mockResolvedValue({ success: true, error: null });
+      vi.mocked(authModule.getAuthenticatedUser).mockResolvedValue(
+        makeAuthSession('member-1', USER_ROLES.MEMBER)
+      );
 
-    const result = await deleteArticleAction('pub-123', 'gl');
+      vi.mocked(dbModule.getPublicationAssetsForCleanup).mockResolvedValue({
+        author_id: 'member-1',
+        cover_image_url: 'https://example.supabase.co/storage/v1/object/public/media/users/victim-1/avatar.webp',
+        content: {
+          gl: [
+            '<p><img src="https://example.supabase.co/storage/v1/object/public/media/publications/other-pub/inline/fig.webp" /></p>',
+            '<p><img data-src="users/victim-1/avatar.webp" /></p>',
+            '<p><img alt=""src="publications/other-pub/cover.webp" /></p>',
+            `<p><img src="users/victim-1/mismatch.webp' /></p>`,
+            '<p><img src="users/victim-1/unclosed.webp"',
+          ].join(''),
+          es: '<p><img src="https://example.supabase.co/storage/v1/object/public/imagenes-articulos/portadas/flat-legacy.webp" /></p>',
+        },
+      });
 
-    expect(result).toEqual({ success: true });
-    expect(storageModule.sweepPublicationStorageFolder).toHaveBeenCalledWith(expect.anything(), 'pub-123');
-    expect(storageModule.cleanupPublicationImages).not.toHaveBeenCalled();
-    expect(revalidatePath).toHaveBeenCalled();
+      vi.mocked(dbModule.deletePublication).mockResolvedValue({ success: true, error: null });
+
+      const result = await deleteArticleAction('pub-123', 'gl');
+
+      expect(result).toEqual({ success: true });
+      expect(storageModule.sweepPublicationStorageFolder).toHaveBeenCalledWith(expect.anything(), 'pub-123');
+      expect(mockRemove).not.toHaveBeenCalled();
+      expect(revalidatePath).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('returns success and revalidates paths even when storage sweep or legacy cleanup throws after DB deletion', async () => {

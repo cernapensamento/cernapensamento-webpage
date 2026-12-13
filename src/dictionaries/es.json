@@ -73,6 +73,7 @@
       "profile": "Tu Perfil",
       "myArticles": "Mis Publicaciones",
       "newArticle": "Nuevo Artículo",
+      "admin": "Panel de Administración",
       "logout": "Cerrar Sesión"
     }
   },
@@ -380,6 +381,7 @@
     "collapseSidebar": "Plegar barra lateral",
     "expandSidebar": "Desplegar barra lateral",
     "logout": "Cerrar Sesión",
+    "adminPanelLink": "Panel de Administración",
     "deleteArticle": "Eliminar artículo",
     "deleting": "Eliminando...",
     "delete": "Eliminar",
@@ -1029,5 +1031,424 @@
     "deleteError": "Error de permisos o sesión caducada al intentar borrar. Recarga la página.",
     "postError": "Error al publicar el comentario.",
     "unknownUser": "Usuario"
+  },
+  "admin": {
+    "eyebrow": "Administración del dominio",
+    "title": "Panel de Administración",
+    "subNavAria": "Secciones del panel de administración",
+    "sections": {
+      "publications": "Publicaciones",
+      "users": "Usuarios",
+      "tags": "Etiquetas",
+      "comments": "Comentarios",
+      "storage": "Almacenamiento"
+    },
+    "accessDenied": {
+      "eyebrow": "Acceso restringido · 403",
+      "title": "Sin permisos para esta sección",
+      "description": "Tu cuenta tiene acceso al panel de administración, pero no dispone de los permisos necesarios para ver esta sección.",
+      "backToAdmin": "Volver al panel"
+    },
+    "emptySections": {
+      "eyebrow": "Panel de Administración",
+      "title": "No hay secciones disponibles",
+      "description": "Tu cuenta dispone de acceso administrativo, pero actualmente no tiene permisos asignados para ninguna sección operativa.",
+      "backToProfile": "Ir a tu perfil"
+    },
+    "search": {
+      "placeholder": "Buscar...",
+      "clearAria": "Limpiar búsqueda"
+    },
+    "pagination": {
+      "ariaLabel": "Paginación",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "backToFirstPage": "Volver a la página 1",
+      "backToStart": "Volver al inicio",
+      "pageOf": "Página {page} de {total}",
+      "outOfRange": "Esta página está fuera del rango disponible.",
+      "noResults": "No se encontraron resultados con los filtros actuales."
+    },
+    "modal": {
+      "cancel": "Cancelar",
+      "confirm": "Confirmar",
+      "close": "Cerrar",
+      "processing": "Procesando...",
+      "blockedTitle": "Operación bloqueada",
+      "impactSummaryTitle": "Resumen de impacto",
+      "typeToConfirmPrefix": "Escribe",
+      "typeToConfirmSuffix": "para confirmar"
+    },
+    "publications": {
+      "heading": "Publicaciones",
+      "description": "Consulta, filtra y gestiona todas las publicaciones de la revista en cualquier estado, incluido el estado de la newsletter.",
+      "searchPlaceholder": "Buscar por título o slug...",
+      "showingRange": "Mostrando {from}–{to} de {total}",
+      "clearFilters": "Limpiar filtros",
+      "filters": {
+        "statusAll": "Todos los estados",
+        "typeAll": "Todos los tipos",
+        "authorAll": "Todos los autores",
+        "pinnedAll": "Fijado: todos",
+        "pinnedOnly": "Solo fijadas",
+        "unpinnedOnly": "No fijadas",
+        "newsletterAll": "Newsletter: todos",
+        "newsletterPending": "Pendiente / Reintentando",
+        "newsletterFailed": "Fallida",
+        "sortLabel": "Ordenar por",
+        "sortUpdated": "Última actualización",
+        "sortPublished": "Fecha de publicación"
+      },
+      "columns": {
+        "title": "Publicación",
+        "author": "Autoría",
+        "status": "Estado",
+        "type": "Tipo",
+        "language": "Idioma",
+        "pinned": "Fijada",
+        "dates": "Fechas",
+        "newsletter": "Newsletter",
+        "actions": "Acciones"
+      },
+      "statuses": {
+        "draft": "Borrador",
+        "in_review": "En revisión",
+        "published": "Publicado"
+      },
+      "types": {
+        "article": "Artículo",
+        "essay": "Ensayo",
+        "reportage": "Reportaje",
+        "column": "Columna",
+        "interview": "Entrevista",
+        "poetry": "Poesía",
+        "news": "Noticia"
+      },
+      "newsletter": {
+        "sent": "Enviada",
+        "pending": "Pendiente / Reintentando {attempts}/{max}",
+        "failed": "Fallida {attempts}/{max}",
+        "notSent": "No enviada",
+        "detailsAria": "Ver detalles de envío de la newsletter",
+        "attemptsLabel": "Intentos",
+        "statusCodeLabel": "Último código HTTP",
+        "nextAttemptLabel": "Próximo intento",
+        "sentAtLabel": "Enviada el",
+        "noneValue": "—"
+      },
+      "dates": {
+        "updated": "Act.",
+        "published": "Pub."
+      },
+      "actions": {
+        "pinAria": "Fijar publicación",
+        "unpinAria": "Desfijar publicación",
+        "pinnedLabel": "Fijada",
+        "unpinnedLabel": "No fijada",
+        "edit": "Editar",
+        "viewLive": "Ver",
+        "delete": "Eliminar",
+        "statusAria": "Cambiar estado de {title}",
+        "reassignAuthorAria": "Reasignar autoría de {title}",
+        "selectAuthorAria": "Seleccionar nueva autoría para {title}",
+        "cancelReassignAria": "Cancelar reasignación de autoría"
+      },
+      "editor": {
+        "backToPublications": "Volver a Publicaciones",
+        "eyebrow": "Editor directo · Administración",
+        "heading": "Editar publicación",
+        "description": "Los cambios guardados desde el panel de administración se aplican directamente a la publicación sin requerir acceso al Escritorio."
+      },
+      "modals": {
+        "publishNewsletterEyebrow": "Confirmación de publicación",
+        "publishNewsletterTitle": "¿Publicar y enviar newsletter?",
+        "publishNewsletterDescription": "Esta publicación todavía no se ha enviado por newsletter. Al publicarla, se activará el envío automático a las personas suscritas.",
+        "publishNewsletterConfirm": "Publicar y enviar",
+        "unpublishEyebrow": "Retirada de publicación",
+        "unpublishTitle": "¿Despublicar esta publicación?",
+        "unpublishDescription": "La publicación desaparecerá del sitio público y se borrará su fecha de publicación (published_at).",
+        "unpublishConfirm": "Confirmar despublicación",
+        "deleteEyebrow": "Eliminación permanente",
+        "deleteTitle": "¿Eliminar publicación permanentemente?",
+        "deleteDescription": "Esta acción elimina definitivamente la publicación, sus comentarios, etiquetas asociadas, registros de newsletter e imágenes almacenadas. No se puede deshacer.",
+        "deleteConfirm": "Eliminar definitivamente",
+        "impactStatus": "Estado actual",
+        "impactComments": "Comentarios",
+        "impactTags": "Etiquetas",
+        "impactNewsletter": "Newsletter"
+      },
+      "feedback": {
+        "statusUpdated": "Estado de la publicación actualizado.",
+        "pinned": "Publicación fijada en la portada.",
+        "unpinned": "Publicación desfijada.",
+        "deleted": "Publicación eliminada permanentemente.",
+        "authorReassigned": "Autoría de la publicación reasignada."
+      },
+      "errors": {
+        "unauthorized": "Debes iniciar sesión para realizar esta acción.",
+        "forbidden": "No tienes permisos suficientes para realizar esta operación.",
+        "invalidStatus": "Estado de publicación no válido.",
+        "notFound": "No se encontró la publicación solicitada.",
+        "incompleteDraft": "No se puede publicar: falta el título o el contenido completo en los idiomas configurados.",
+        "statusUpdateFailed": "No se pudo actualizar el estado de la publicación.",
+        "pinUpdateFailed": "No se pudo actualizar el estado de fijado.",
+        "deleteFailed": "No se pudo eliminar la publicación.",
+        "ineligibleAuthor": "El usuario seleccionado no tiene permiso para ser autor de publicaciones.",
+        "reassignAuthorFailed": "No se pudo reasignar la autoría de la publicación.",
+        "serverError": "Se produjo un error inesperado en el servidor."
+      }
+    },
+    "users": {
+      "heading": "Usuarios y roles",
+      "summaryCount": "{count} usuarios",
+      "searchPlaceholder": "Buscar por nombre, slug o correo...",
+      "filters": {
+        "roleLabel": "Filtrar por rol",
+        "allRoles": "Todos los roles",
+        "newsletterLabel": "Filtrar por boletín",
+        "newsletterAll": "Boletín: todos",
+        "newsletterSubscribed": "Suscritos al boletín",
+        "newsletterUnsubscribed": "No suscritos"
+      },
+      "columns": {
+        "user": "Usuario",
+        "roles": "Roles",
+        "activity": "Actividad",
+        "newsletter": "Boletín",
+        "lastSignIn": "Último acceso",
+        "actions": "Acciones"
+      },
+      "roles": {
+        "admin": "Admin",
+        "founder": "Fundador",
+        "member": "Miembro",
+        "guest": "Invitado",
+        "reader": "Lector"
+      },
+      "youBadge": "Tú",
+      "noName": "Sin nombre",
+      "neverSignedIn": "Nunca",
+      "unconfirmed": "Sin confirmar",
+      "publicationsCount": "{count} pub.",
+      "commentsCount": "{count} com.",
+      "newsletterYes": "Suscrito",
+      "newsletterNo": "No",
+      "details": {
+        "toggleLabel": "Ver detalles",
+        "createdAt": "Cuenta creada",
+        "lastSignInAt": "Último inicio de sesión",
+        "emailConfirmedAt": "Correo confirmado",
+        "publicationsBreakdown": "Publicaciones (Pub / Rev / Borr)",
+        "draft": "Borradores",
+        "inReview": "En revisión",
+        "published": "Publicadas",
+        "viewAuthorProfile": "Ver perfil de autor"
+      },
+      "roleManagement": {
+        "addRoleAria": "Asignar rol a {name}",
+        "addRoleTitle": "Asignar rol",
+        "revokeRoleAria": "Revocar rol {role} a {name}",
+        "grantEyebrow": "Asignación de rol",
+        "grantTitle": "Asignar rol {role}",
+        "grantDescription": "Vas a asignar el rol {role} a la cuenta de {name} ({email}). Los permisos se aplicarán de inmediato.",
+        "grantConfirm": "Asignar rol",
+        "revokeEyebrow": "Revocación de rol",
+        "revokeTitle": "Revocar rol {role}",
+        "revokeDescription": "Vas a retirar el rol {role} de la cuenta de {name} ({email}). Los permisos asociados se retirarán de inmediato.",
+        "revokeConfirm": "Revocar rol",
+        "grantSuccess": "Rol {role} asignado a {name}.",
+        "revokeSuccess": "Rol {role} revocado a {name}."
+      },
+      "errors": {
+        "unauthorized": "Debes iniciar sesión para realizar esta operación.",
+        "forbiddenAssign": "No tienes permiso para asignar roles.",
+        "forbiddenRevoke": "No tienes permiso para revocar roles.",
+        "invalidInput": "Los datos del usuario o del rol no son válidos.",
+        "selfDemotionBlocked": "No puedes revocar tu propio rol de administrador.",
+        "lastRoleBlocked": "Un usuario debe conservar al menos un rol asignado. Asigna otro rol (por ejemplo, lector) antes de revocar este.",
+        "lastAdminBlocked": "No se puede revocar el rol de administrador de la última cuenta administradora activa.",
+        "roleAlreadyAssigned": "Esta cuenta ya tiene asignado el rol seleccionado.",
+        "roleNotAssigned": "Esta cuenta no tiene asignado el rol seleccionado.",
+        "unexpectedError": "No se pudo actualizar el rol. Inténtalo de nuevo."
+      },
+      "deleteAction": "Eliminar",
+      "deleteActionAria": "Eliminar cuenta de {name}",
+      "deleteModal": {
+        "eyebrow": "Eliminación de cuenta",
+        "title": "Eliminar usuario",
+        "description": "Esta acción elimina de forma permanente la cuenta de {name} ({email}), sus roles asignados, sus comentarios y su avatar almacenado.",
+        "rolesLabel": "Roles asignados",
+        "commentsLabel": "Comentarios a eliminar",
+        "noRoles": "Sin roles",
+        "confirmLabel": "Eliminar cuenta",
+        "success": "Cuenta de {name} eliminada correctamente."
+      },
+      "deleteErrors": {
+        "forbidden": "No tienes permiso para eliminar cuentas de usuario.",
+        "selfDeletionBlocked": "No puedes eliminar tu propia cuenta de administrador.",
+        "lastAdminBlocked": "No se puede eliminar la última cuenta administradora activa.",
+        "hasPublicationsBlocked": "Esta cuenta tiene {count} publicación(es) asociadas (borradores, en revisión o publicadas). Elimina o reasigna primero sus publicaciones antes de eliminar la cuenta.",
+        "configMissing": "La configuración de administración de autenticación no está disponible en el servidor.",
+        "unexpectedError": "No se pudo eliminar la cuenta de usuario. Inténtalo de nuevo."
+      }
+    },
+    "tags": {
+      "title": "Etiquetas",
+      "totalCount": "{count} etiquetas",
+      "searchPlaceholder": "Buscar por slug o nombre (gl / es)...",
+      "columns": {
+        "slug": "Slug",
+        "gl": "Galego",
+        "es": "Español",
+        "usage": "Publicaciones",
+        "actions": "Eliminar"
+      },
+      "create": {
+        "slugPlaceholder": "slug-de-la-etiqueta",
+        "glPlaceholder": "Nombre en gallego",
+        "esPlaceholder": "Nombre en español",
+        "submit": "Crear etiqueta",
+        "creating": "Creando...",
+        "success": "Etiqueta creada correctamente.",
+        "slugAria": "Slug de la nueva etiqueta",
+        "glAria": "Nombre en gallego de la nueva etiqueta",
+        "esAria": "Nombre en español de la nueva etiqueta"
+      },
+      "edit": {
+        "clickToEdit": "Haz clic para editar",
+        "save": "Guardar",
+        "cancel": "Cancelar",
+        "saving": "Guardando...",
+        "success": "Etiqueta actualizada correctamente.",
+        "slugUrlNote": "Cambiar el slug actualiza las URLs del archivo (/{lang}/articulos?tag={slug}).",
+        "editSlugAria": "Editar slug de {slug}",
+        "editGlAria": "Editar nombre en gallego de {slug}",
+        "editEsAria": "Editar nombre en español de {slug}"
+      },
+      "delete": {
+        "button": "Eliminar",
+        "eyebrow": "Eliminar etiqueta",
+        "title": "¿Eliminar la etiqueta «{name}»?",
+        "description": "Esta acción elimina permanentemente la etiqueta y sus traducciones. Las publicaciones asociadas quedarán sin esta etiqueta.",
+        "impactSlug": "Slug",
+        "impactAttached": "Publicaciones que quedarán sin etiqueta",
+        "confirm": "Eliminar etiqueta",
+        "success": "Etiqueta eliminada correctamente."
+      },
+      "empty": "Todavía no hay etiquetas registradas.",
+      "errors": {
+        "unauthorized": "Debes iniciar sesión para realizar esta acción.",
+        "forbidden": "No tienes permisos para realizar esta acción sobre las etiquetas.",
+        "bothNamesRequired": "Los nombres en gallego y español son obligatorios.",
+        "invalidSlug": "El slug no es válido. Usa letras, números o guiones.",
+        "duplicateSlug": "Ya existe una etiqueta con ese slug.",
+        "notFound": "No se encontró la etiqueta solicitada.",
+        "createFailed": "No se pudo crear la etiqueta.",
+        "updateFailed": "No se pudo actualizar la etiqueta.",
+        "deleteFailed": "No se pudo eliminar la etiqueta."
+      }
+    },
+    "storage": {
+      "title": "Almacenamiento de medios",
+      "subtitle": "Vista del depósito canónico media. Las miniaturas no se cargan por defecto para preservar el consumo de salida.",
+      "summary": {
+        "totalObjects": "Elementos totales",
+        "totalSize": "Espacio usado",
+        "capacityUsedPercent": "{percent}% de la capacidad",
+        "fileTypesTitle": "Tipos de archivo",
+        "fileTypesImages": "Imágenes",
+        "fileTypesOther": "Otros archivos",
+        "fileTypesEmpty": "Sin archivos"
+      },
+      "filters": {
+        "prefixLabel": "Prefijo",
+        "prefixAll": "Todos los prefijos",
+        "prefixUsers": "Avatares (users/)",
+        "prefixPublications": "Publicaciones (publications/)",
+        "searchPlaceholder": "Buscar por nombre o ruta...",
+        "sortLabel": "Ordenar por",
+        "sortNewest": "Más recientes",
+        "sortLargest": "Más grandes"
+      },
+      "table": {
+        "caption": "Objetos en el depósito media",
+        "colType": "Tipo",
+        "colPath": "Ruta / Archivo",
+        "colCategory": "Categoría",
+        "colSize": "Tamaño",
+        "colMime": "MIME",
+        "colCreated": "Creado",
+        "colEntity": "Entidad",
+        "colActions": "Acciones"
+      },
+      "categories": {
+        "user_avatar": "Avatar",
+        "publication_cover": "Portada",
+        "publication_inline": "Imagen en texto",
+        "publication_asset": "Recurso",
+        "legacy": "Legado"
+      },
+      "missingEntity": "Entidad ausente",
+      "actions": {
+        "preview": "Previsualizar",
+        "open": "Abrir"
+      },
+      "previewModal": {
+        "eyebrow": "Previsualización bajo demanda",
+        "openInNewTab": "Abrir en nueva pestaña",
+        "sizeLabel": "Tamaño",
+        "mimeLabel": "Tipo MIME",
+        "pathLabel": "Ruta"
+      },
+      "empty": "No hay objetos de almacenamiento que coincidan con los filtros actuales."
+    },
+    "comments": {
+      "title": "Moderación de comentarios",
+      "description": "Inspecciona, filtra y elimina comentarios en todas las publicaciones del diario.",
+      "searchPlaceholder": "Buscar en el texto de los comentarios...",
+      "filterPublicationLabel": "Publicación",
+      "allPublications": "Todas las publicaciones",
+      "filterAuthorLabel": "Autor",
+      "allAuthors": "Todos los autores",
+      "clearFilters": "Limpiar filtros",
+      "totalCountSingular": "{count} comentario",
+      "totalCountPlural": "{count} comentarios",
+      "columns": {
+        "author": "Autor",
+        "comment": "Comentario",
+        "publication": "Publicación",
+        "date": "Fecha",
+        "actions": "Acciones"
+      },
+      "expandComment": "Ver comentario completo",
+      "collapseComment": "Contraer comentario",
+      "unknownAuthor": "Usuario desconocido",
+      "unknownPublication": "Publicación sin acceso",
+      "untitledPublication": "Sin título",
+      "statusBadge": {
+        "draft": "Borrador",
+        "in_review": "En revisión",
+        "published": "Publicado"
+      },
+      "deleteAction": "Eliminar",
+      "empty": "Todavía no hay comentarios registrados.",
+      "deleteModal": {
+        "eyebrow": "Moderación de comentarios",
+        "title": "Eliminar comentario",
+        "description": "Esta acción elimina el comentario de forma inmediata y permanente.",
+        "authorLabel": "Autor",
+        "snippetLabel": "Extracto",
+        "confirmLabel": "Eliminar comentario"
+      },
+      "toast": {
+        "deleted": "Comentario eliminado correctamente."
+      },
+      "errors": {
+        "unauthorized": "Debes iniciar sesión para realizar esta acción.",
+        "forbidden": "No tienes permisos para eliminar comentarios desde el panel de administración.",
+        "invalidCommentId": "Identificador de comentario no válido.",
+        "deleteFailed": "No se pudo eliminar el comentario."
+      }
+    }
   }
 }

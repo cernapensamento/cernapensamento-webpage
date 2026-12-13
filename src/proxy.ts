@@ -158,9 +158,10 @@ async function handleAuthProtection(
   });
 
   const isEscritorio = /^(\/[a-z]{2})?\/escritorio/.test(pathname);
+  const isAdmin = /^(\/[a-z]{2})?\/admin(\/|$)/.test(pathname);
   const isLogin = /^(\/[a-z]{2})?\/login$/.test(pathname);
 
-  if (!isEscritorio && !isLogin) {
+  if (!isEscritorio && !isAdmin && !isLogin) {
     return withVaryAccept(response);
   }
 
@@ -189,7 +190,7 @@ async function handleAuthProtection(
 
     const { data: { user } } = await supabase.auth.getUser();
 
-    if (!user && isEscritorio) {
+    if (!user && (isEscritorio || isAdmin)) {
       const url = request.nextUrl.clone();
       url.pathname = `/${currentLocale}/login`;
       return NextResponse.redirect(url);

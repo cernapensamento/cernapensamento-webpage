@@ -463,6 +463,13 @@ describe.skipIf(!isDbTestEnabled)('Publications RLS Integration Tests (Local Sup
         const { error } = await serviceClient.from('publications').delete().eq('id', pubId);
         if (error) cleanupErrors.push(`publication ${pubId}: ${error.message}`);
       }
+      if (createdUserIds.length > 0) {
+        const { error } = await serviceClient
+          .from('publications')
+          .delete()
+          .in('author_id', createdUserIds);
+        if (error) cleanupErrors.push(`publications by fixture users: ${error.message}`);
+      }
       for (const tagId of createdTagIds) {
         const { error } = await serviceClient.from('tags').delete().eq('id', tagId);
         if (error) cleanupErrors.push(`tag ${tagId}: ${error.message}`);

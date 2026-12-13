@@ -3,6 +3,19 @@ import { NextRequest } from 'next/server';
 
 const mockApiLimit = vi.fn();
 const mockGlobalLimit = vi.fn();
+const mockGetUser = vi.fn();
+const mockSupabaseFrom = vi.fn();
+const mockSupabaseRpc = vi.fn();
+
+vi.mock('@supabase/ssr', () => ({
+  createServerClient: vi.fn().mockImplementation(() => ({
+    auth: {
+      getUser: mockGetUser,
+    },
+    from: mockSupabaseFrom,
+    rpc: mockSupabaseRpc,
+  })),
+}));
 
 vi.mock('@upstash/redis', () => ({
   Redis: vi.fn().mockImplementation(() => ({})),
@@ -61,5 +74,52 @@ describe('Edge proxy rate limiting', () => {
     await proxy(req);
     expect(mockApiLimit).toHaveBeenCalledWith('5.6.7.8');
     expect(mockGlobalLimit).not.toHaveBeenCalled();
+  });
+});
+
+describe('Edge proxy admin auth-only protection', () => {
+  const originalSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const originalSupabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key';
+    mockApiLimit.mockResolvedValue({ success: true, limit: 10, remaining: 9, reset: 1000 });
+    mockGlobalLimit.mockResolvedValue({ success: true, limit: 30, remaining: 29, reset: 1000 });
+  });
+
+  afterEach(() => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = originalSupabaseUrl;
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalSupabaseAnonKey;
+  });
+
+  it('redirects unauthenticated visitors on /[lang]/admin and sub-routes to /[lang]/login with zero DB RBAC queries', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: null } });
+    const { proxy } = await import('./proxy');
+
+    for (const [path, expectedLocation] of [
+      ['http://localhost:3000/gl/admin', 'http://localhost:3000/gl/login'],
+      ['http://localhost:3000/es/admin/publications', 'http://localhost:3000/es/login'],
+      ['http://localhost:3000/gl/admin/users', 'http://localhost:3000/gl/login'],
+    ]) {
+      const res = await proxy(new NextRequest(path));
+      expect(res.status).toBe(307);
+      expect(res.headers.get('location')).toBe(expectedLocation);
+    }
+
+    expect(mockSupabaseFrom).not.toHaveBeenCalled();
+    expect(mockSupabaseRpc).not.toHaveBeenCalled();
+  });
+
+  it('allows authenticated visitors through /[lang]/admin* without edge RBAC DB queries', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
+    const { proxy } = await import('./proxy');
+
+    const res = await proxy(new NextRequest('http://localhost:3000/es/admin/tags'));
+    expect(res.status).toBe(200);
+    expect(mockSupabaseFrom).not.toHaveBeenCalled();
+    expect(mockSupabaseRpc).not.toHaveBeenCalled();
   });
 });

@@ -238,4 +238,29 @@ describe('PublicNavBar atomic permission gating & role badge resolution', () => 
     expect(screen.getByRole('menuitem', { name: new RegExp(glDict.nav.userMenu.myArticles, 'i') })).toHaveAttribute('href', '/gl/escritorio');
     expect(screen.queryByRole('menuitem', { name: new RegExp(glDict.nav.userMenu.newArticle, 'i') })).not.toBeInTheDocument();
   });
+
+  it('shows Admin Panel link in user menu strictly when user holds admin:access', async () => {
+    const user = userEvent.setup();
+
+    mockAuthState.profile = {
+      roles: [USER_ROLES.FOUNDER],
+      permissions: resolvePermissionsForRoles([USER_ROLES.FOUNDER]),
+      avatar_url: null,
+      full_name: 'Fundador',
+    };
+    const { unmount } = renderNav();
+    await user.click(screen.getByRole('button', { name: 'Menú de usuario' }));
+    expect(screen.queryByRole('menuitem', { name: new RegExp(glDict.nav.userMenu.admin, 'i') })).not.toBeInTheDocument();
+    unmount();
+
+    mockAuthState.profile = {
+      roles: [],
+      permissions: [PERMISSIONS.ADMIN_ACCESS],
+      avatar_url: null,
+      full_name: 'Operador',
+    };
+    renderNav();
+    await user.click(screen.getByRole('button', { name: 'Menú de usuario' }));
+    expect(screen.getByRole('menuitem', { name: new RegExp(glDict.nav.userMenu.admin, 'i') })).toHaveAttribute('href', '/gl/admin');
+  });
 });

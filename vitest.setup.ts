@@ -8,6 +8,45 @@ afterEach(() => {
   cleanup();
 });
 
+// Node 25+ exposes an experimental global localStorage that is undefined without
+// --localstorage-file; provide an in-memory Storage stub when unavailable.
+if (
+  typeof window !== 'undefined' &&
+  (!window.localStorage || typeof window.localStorage.getItem !== 'function')
+) {
+  const store = new Map<string, string>();
+  const memoryStorage: Storage = {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.has(key) ? store.get(key)! : null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    writable: true,
+    value: memoryStorage,
+  });
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    writable: true,
+    value: memoryStorage,
+  });
+}
+
 // Polyfill DOM geometry APIs required by ProseMirror/TipTap in jsdom
 if (typeof Range !== 'undefined') {
   if (!Range.prototype.getClientRects) {

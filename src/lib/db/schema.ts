@@ -14,6 +14,7 @@ export const DB_TABLES = {
   ROLES: 'roles',
   ROLE_PERMISSIONS: 'role_permissions',
   USER_ROLES: 'user_roles',
+  NEWSLETTER_DISPATCHES: 'newsletter_dispatches',
 } as const;
 
 export type DbTableName = (typeof DB_TABLES)[keyof typeof DB_TABLES];
@@ -21,6 +22,12 @@ export type DbTableName = (typeof DB_TABLES)[keyof typeof DB_TABLES];
 export const DB_RPCS = {
   UNSUBSCRIBE_NEWSLETTER_BY_EMAIL: 'unsubscribe_newsletter_by_email',
   GET_SUBSCRIBERS_EMAILS: 'get_subscribers_emails',
+  ADMIN_LIST_USERS: 'admin_list_users',
+  ADMIN_COUNT_USER_PUBLICATIONS: 'admin_count_user_publications',
+  ADMIN_IS_LAST_ADMIN: 'admin_is_last_admin',
+  ADMIN_GET_STORAGE_STATS: 'admin_get_storage_stats',
+  ADMIN_LIST_STORAGE_OBJECTS: 'admin_list_storage_objects',
+  REASSIGN_PUBLICATION_AUTHOR: 'reassign_publication_author',
 } as const;
 
 export const DESK_FILTERS = {
@@ -106,6 +113,26 @@ export const USER_ROLE_COLS = {
   CREATED_AT: 'created_at',
 } as const;
 
+export const NEWSLETTER_DISPATCH_COLS = {
+  PUBLICATION_ID: 'publication_id',
+  REQUEST_ID: 'request_id',
+  ATTEMPTS: 'attempts',
+  STATUS: 'status',
+  NEXT_ATTEMPT_AT: 'next_attempt_at',
+  LAST_STATUS_CODE: 'last_status_code',
+} as const;
+
+export const NEWSLETTER_DISPATCH_STATUSES = {
+  PENDING: 'pending',
+  DISPATCHED: 'dispatched',
+  CLAIMED: 'claimed',
+  COMPLETED: 'completed',
+  FAILED: 'failed',
+} as const;
+
+export type NewsletterDispatchStatusValue =
+  (typeof NEWSLETTER_DISPATCH_STATUSES)[keyof typeof NEWSLETTER_DISPATCH_STATUSES];
+
 export const USER_ROLES = {
   READER: 'reader',
   GUEST: 'guest',
@@ -117,10 +144,11 @@ export const USER_ROLES = {
 export type UserRoleValue = (typeof USER_ROLES)[keyof typeof USER_ROLES];
 
 /**
- * Canonical 19 atomic resource:action permissions seeded in public.role_permissions.
+ * Canonical 24 atomic resource:action permissions seeded in public.role_permissions.
  */
 export const PERMISSIONS = {
   DESK_ACCESS: 'desk:access',
+  ADMIN_ACCESS: 'admin:access',
   AI_TRANSLATE: 'ai:translate',
   PUBLICATIONS_CREATE: 'publications:create',
   PUBLICATIONS_UPDATE_OWN: 'publications:update_own',
@@ -131,14 +159,18 @@ export const PERMISSIONS = {
   PUBLICATIONS_PIN: 'publications:pin',
   PUBLICATIONS_UPDATE_ANY: 'publications:update_any',
   PUBLICATIONS_DELETE_ANY: 'publications:delete_any',
+  PUBLICATIONS_READ_ALL: 'publications:read_all',
   MEDIA_UPLOAD_PUBLICATION: 'media:upload_publication',
   MEDIA_DELETE_ANY: 'media:delete_any',
+  STORAGE_READ: 'storage:read',
   TAGS_CREATE: 'tags:create',
   TAGS_UPDATE: 'tags:update',
   TAGS_DELETE: 'tags:delete',
   COMMENTS_DELETE_ANY: 'comments:delete_any',
   USERS_ASSIGN_ROLE: 'users:assign_role',
   USERS_REVOKE_ROLE: 'users:revoke_role',
+  USERS_READ: 'users:read',
+  USERS_DELETE: 'users:delete',
 } as const;
 
 export type PermissionValue = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -175,6 +207,11 @@ const ADMIN_PERMISSION_LIST: readonly PermissionValue[] = [
   ...FOUNDER_PERMISSION_LIST,
   PERMISSIONS.USERS_ASSIGN_ROLE,
   PERMISSIONS.USERS_REVOKE_ROLE,
+  PERMISSIONS.ADMIN_ACCESS,
+  PERMISSIONS.USERS_READ,
+  PERMISSIONS.USERS_DELETE,
+  PERMISSIONS.PUBLICATIONS_READ_ALL,
+  PERMISSIONS.STORAGE_READ,
 ];
 
 export const ROLE_PERMISSIONS: Readonly<Record<UserRoleValue, readonly PermissionValue[]>> = {
