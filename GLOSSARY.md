@@ -31,3 +31,11 @@ _Avoid_: Tier, User type
 **Permission**:
 An atomic capability that authorizes a specific action in the system.
 _Avoid_: Privilege, Capability, Claim
+
+**Author Desk** (*Escritorio*):
+The editorial workspace where authors draft and submit manuscripts and the Editorial Board reviews and publishes them.
+_Avoid_: Admin Panel, Backoffice, Writer Portal
+
+**Admin Panel** (*Panel de Administración*):
+The operational workspace for managing users, Roles, publications, Tags, comments, and media storage across the journal.
+_Avoid_: Backoffice, Dashboard, Author Desk, Escritorio
