@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { i18n, resolveLocale, type Locale } from '@/i18n-config';
 import { getDictionary } from '@/dictionaries';
-import { getAuthenticatedUser } from '@/lib/auth';
+import { requireAdminPermission } from './auth';
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server';
 import {
   DB_RPCS,
@@ -15,7 +15,6 @@ import {
   deletePublication,
   formatDbError,
   getPublicationAssetsForCleanup,
-  hasPermission,
   setPublicationPinned,
   updatePublicationStatus,
   type PublicationStatus,
@@ -26,12 +25,12 @@ import {
   type SaveArticleResult,
 } from '@/actions/articles';
 import {
-  STORAGE_BUCKET,
   cleanupPublicationImages,
-  extractBucketAndPathFromUrl,
+  isOwnedPublicationAssetUrl,
   sweepPublicationStorageFolder,
 } from '@/lib/storage';
 import { logAdminAction } from '@/lib/admin/logger';
+import { isValidUuid } from '@/lib/admin/validation';
 
 export interface AdminPublicationActionResult {
   success: boolean;
@@ -41,13 +40,21 @@ export interface AdminPublicationActionResult {
 const VALID_STATUS_SET = new Set<string>(Object.values(PUBLICATION_STATUSES));
 const INLINE_IMG_TAG_REGEX = /<img\b[^>]*\ssrc=(["'])([^"']+)\1[^>]*>/gi;
 
-function revalidateAdminPublicationPaths(slug?: string | null): void {
+function revalidateAdminPublicationPaths(
+  slug?: string | null,
+  options: { includeCascadeTargets?: boolean } = {}
+): void {
   for (const loc of i18n.locales) {
     revalidatePath(`/${loc}`);
     revalidatePath(`/${loc}/articulos`);
     revalidatePath(`/${loc}/noticias`);
     revalidatePath(`/${loc}/escritorio`);
     revalidatePath(`/${loc}/admin/publications`);
+    if (options.includeCascadeTargets) {
+      revalidatePath(`/${loc}/admin/comments`);
+      revalidatePath(`/${loc}/admin/tags`);
+      revalidatePath(`/${loc}/autores`);
+    }
     if (slug) {
       revalidatePath(`/${loc}/articulo/${slug}`);
     }
@@ -80,47 +87,6 @@ function isLanguageContentConstraintError(error: unknown): boolean {
     combined.includes('publications_language_content_check') ||
     (err.code === '23514' && combined.includes('language_content'))
   );
-}
-
-function isOwnedPublicationAssetUrl(
-  url: string,
-  publicationId: string,
-  authorId: string | null
-): boolean {
-  const safePubId = publicationId.trim();
-  if (!safePubId) return false;
-
-  const extracted = extractBucketAndPathFromUrl(url);
-  if (!extracted) return false;
-
-  const { bucket, path } = extracted;
-  if (path.includes('..') || bucket !== STORAGE_BUCKET) return false;
-
-  const segments = path.split('/').filter(Boolean);
-  if (segments.length === 0) return false;
-
-  if (
-    segments.length >= 3 &&
-    segments[0] === 'publications' &&
-    segments[1] === safePubId &&
-    safePubId !== 'covers' &&
-    safePubId !== 'inline'
-  ) {
-    return true;
-  }
-
-  if (!authorId) return false;
-
-  if (
-    segments.length >= 4 &&
-    segments[0] === 'publications' &&
-    (segments[1] === 'covers' || segments[1] === 'inline') &&
-    segments[2] === authorId
-  ) {
-    return true;
-  }
-
-  return false;
 }
 
 function filterOwnedPublicationInlineHtml(
@@ -157,10 +123,27 @@ export async function adminUpdatePublicationStatusAction(
   const errDict = dict.admin.publications.errors;
 
   try {
-    const { user, permissions } = await getAuthenticatedUser();
-    if (!user) {
-      return { success: false, error: errDict.unauthorized };
+    const requiredPermission =
+      newStatus === PUBLICATION_STATUSES.PUBLISHED
+        ? PERMISSIONS.PUBLICATIONS_PUBLISH
+        : PERMISSIONS.PUBLICATIONS_UPDATE_ANY;
+
+    const auth = await requireAdminPermission(requiredPermission);
+    if (!auth.ok) {
+      if (auth.code === 'UNAUTHORIZED') {
+        return { success: false, error: errDict.unauthorized };
+      }
+      logAdminAction({
+        actorId: auth.user.id,
+        action: 'publication.status_override',
+        entityType: 'publication',
+        entityId: publicationId,
+        status: 'blocked',
+        metadata: { reason: 'missing_permission', requiredPermission, toStatus: newStatus },
+      });
+      return { success: false, error: errDict.forbidden };
     }
+    const { user } = auth;
 
     if (!VALID_STATUS_SET.has(newStatus)) {
       logAdminAction({
@@ -174,24 +157,16 @@ export async function adminUpdatePublicationStatusAction(
       return { success: false, error: errDict.invalidStatus };
     }
 
-    const requiredPermission =
-      newStatus === PUBLICATION_STATUSES.PUBLISHED
-        ? PERMISSIONS.PUBLICATIONS_PUBLISH
-        : PERMISSIONS.PUBLICATIONS_UPDATE_ANY;
-
-    if (
-      !hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS) ||
-      !hasPermission(permissions, requiredPermission)
-    ) {
+    if (!isValidUuid(publicationId)) {
       logAdminAction({
         actorId: user.id,
         action: 'publication.status_override',
         entityType: 'publication',
         entityId: publicationId,
         status: 'blocked',
-        metadata: { reason: 'missing_permission', requiredPermission, toStatus: newStatus },
+        metadata: { reason: 'invalid_publication_id', toStatus: newStatus },
       });
-      return { success: false, error: errDict.forbidden };
+      return { success: false, error: errDict.notFound };
     }
 
     const supabase = await createServerSupabaseClient();
@@ -272,17 +247,13 @@ export async function adminTogglePublicationPinAction(
   const errDict = dict.admin.publications.errors;
 
   try {
-    const { user, permissions } = await getAuthenticatedUser();
-    if (!user) {
-      return { success: false, error: errDict.unauthorized };
-    }
-
-    if (
-      !hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS) ||
-      !hasPermission(permissions, PERMISSIONS.PUBLICATIONS_PIN)
-    ) {
+    const auth = await requireAdminPermission(PERMISSIONS.PUBLICATIONS_PIN);
+    if (!auth.ok) {
+      if (auth.code === 'UNAUTHORIZED') {
+        return { success: false, error: errDict.unauthorized };
+      }
       logAdminAction({
-        actorId: user.id,
+        actorId: auth.user.id,
         action: 'publication.pin_toggle',
         entityType: 'publication',
         entityId: publicationId,
@@ -290,6 +261,31 @@ export async function adminTogglePublicationPinAction(
         metadata: { reason: 'missing_permission', isPinned },
       });
       return { success: false, error: errDict.forbidden };
+    }
+    const { user } = auth;
+
+    if (!isValidUuid(publicationId)) {
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.pin_toggle',
+        entityType: 'publication',
+        entityId: publicationId,
+        status: 'blocked',
+        metadata: { reason: 'invalid_publication_id' },
+      });
+      return { success: false, error: errDict.notFound };
+    }
+
+    if (typeof isPinned !== 'boolean') {
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.pin_toggle',
+        entityType: 'publication',
+        entityId: publicationId,
+        status: 'blocked',
+        metadata: { reason: 'invalid_pinned_flag' },
+      });
+      return { success: false, error: errDict.pinUpdateFailed };
     }
 
     const supabase = await createServerSupabaseClient();
@@ -353,17 +349,13 @@ export async function adminDeletePublicationAction(
   const errDict = dict.admin.publications.errors;
 
   try {
-    const { user, permissions } = await getAuthenticatedUser();
-    if (!user) {
-      return { success: false, error: errDict.unauthorized };
-    }
-
-    if (
-      !hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS) ||
-      !hasPermission(permissions, PERMISSIONS.PUBLICATIONS_DELETE_ANY)
-    ) {
+    const auth = await requireAdminPermission(PERMISSIONS.PUBLICATIONS_DELETE_ANY);
+    if (!auth.ok) {
+      if (auth.code === 'UNAUTHORIZED') {
+        return { success: false, error: errDict.unauthorized };
+      }
       logAdminAction({
-        actorId: user.id,
+        actorId: auth.user.id,
         action: 'publication.delete',
         entityType: 'publication',
         entityId: publicationId,
@@ -371,6 +363,19 @@ export async function adminDeletePublicationAction(
         metadata: { reason: 'missing_permission' },
       });
       return { success: false, error: errDict.forbidden };
+    }
+    const { user } = auth;
+
+    if (!isValidUuid(publicationId)) {
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.delete',
+        entityType: 'publication',
+        entityId: publicationId,
+        status: 'blocked',
+        metadata: { reason: 'invalid_publication_id' },
+      });
+      return { success: false, error: errDict.notFound };
     }
 
     const supabase = await createServerSupabaseClient();
@@ -435,7 +440,7 @@ export async function adminDeletePublicationAction(
       }
     }
 
-    revalidateAdminPublicationPaths(meta?.slug);
+    revalidateAdminPublicationPaths(meta?.slug, { includeCascadeTargets: true });
 
     logAdminAction({
       actorId: user.id,
@@ -491,17 +496,13 @@ export async function adminReassignPublicationAuthorAction(
   const errDict = dict.admin.publications.errors;
 
   try {
-    const { user, permissions } = await getAuthenticatedUser();
-    if (!user) {
-      return { success: false, error: errDict.unauthorized };
-    }
-
-    if (
-      !hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS) ||
-      !hasPermission(permissions, PERMISSIONS.PUBLICATIONS_UPDATE_ANY)
-    ) {
+    const auth = await requireAdminPermission(PERMISSIONS.PUBLICATIONS_UPDATE_ANY);
+    if (!auth.ok) {
+      if (auth.code === 'UNAUTHORIZED') {
+        return { success: false, error: errDict.unauthorized };
+      }
       logAdminAction({
-        actorId: user.id,
+        actorId: auth.user.id,
         action: 'publication.reassign_author',
         entityType: 'publication',
         entityId: publicationId,
@@ -509,6 +510,19 @@ export async function adminReassignPublicationAuthorAction(
         metadata: { reason: 'missing_permission', newAuthorId },
       });
       return { success: false, error: errDict.forbidden };
+    }
+    const { user } = auth;
+
+    if (!isValidUuid(publicationId) || !isValidUuid(newAuthorId)) {
+      logAdminAction({
+        actorId: user.id,
+        action: 'publication.reassign_author',
+        entityType: 'publication',
+        entityId: publicationId,
+        status: 'blocked',
+        metadata: { reason: 'invalid_uuid', newAuthorId },
+      });
+      return { success: false, error: errDict.notFound };
     }
 
     const supabase = await createServerSupabaseClient();
@@ -589,17 +603,13 @@ export async function adminSavePublicationAction(
   const targetEntityId = input.id ?? 'unknown';
 
   try {
-    const { user, permissions } = await getAuthenticatedUser();
-    if (!user) {
-      return { success: false, error: errDict.unauthorized };
-    }
-
-    if (
-      !hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS) ||
-      !hasPermission(permissions, PERMISSIONS.PUBLICATIONS_UPDATE_ANY)
-    ) {
+    const auth = await requireAdminPermission(PERMISSIONS.PUBLICATIONS_UPDATE_ANY);
+    if (!auth.ok) {
+      if (auth.code === 'UNAUTHORIZED') {
+        return { success: false, error: errDict.unauthorized };
+      }
       logAdminAction({
-        actorId: user.id,
+        actorId: auth.user.id,
         action: 'publication.edit',
         entityType: 'publication',
         entityId: targetEntityId,
@@ -608,15 +618,16 @@ export async function adminSavePublicationAction(
       });
       return { success: false, error: errDict.forbidden };
     }
+    const { user } = auth;
 
-    if (!input?.id || typeof input.id !== 'string' || !input.id.trim()) {
+    if (!isValidUuid(input?.id)) {
       logAdminAction({
         actorId: user.id,
         action: 'publication.edit',
         entityType: 'publication',
         entityId: targetEntityId,
         status: 'blocked',
-        metadata: { reason: 'missing_publication_id', editorAction: input.action },
+        metadata: { reason: 'invalid_publication_id', editorAction: input.action },
       });
       return { success: false, error: errDict.notFound };
     }

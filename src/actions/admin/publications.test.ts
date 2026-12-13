@@ -78,6 +78,11 @@ function mockSupabaseMetadata(meta: { slug?: string; status?: string } | null) {
   mockCreateServerSupabaseClient.mockResolvedValue({ from, rpc: mockRpc });
 }
 
+const PUB_ID = '11111111-1111-4111-8111-111111111111';
+const USER_NEW_ID = '22222222-2222-4222-8222-222222222222';
+const READER_ID = '33333333-3333-4333-8333-333333333333';
+const USER_OLD_ID = '44444444-4444-4444-8444-444444444444';
+
 function setAuth(permissions: PermissionValue[], userId = 'admin-1') {
   mockGetAuthenticatedUser.mockResolvedValue({
     user: { id: userId },
@@ -103,7 +108,19 @@ describe('Admin Publication Server Actions', () => {
       });
 
       const res = await adminUpdatePublicationStatusAction(
-        'pub-1',
+        PUB_ID,
+        PUBLICATION_STATUSES.PUBLISHED,
+        'gl'
+      );
+      expect(res.success).toBe(false);
+      expect(mockUpdatePublicationStatus).not.toHaveBeenCalled();
+    });
+
+    it('rejects malformed non-UUID publicationId before hitting the database', async () => {
+      setAuth([PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.PUBLICATIONS_PUBLISH]);
+
+      const res = await adminUpdatePublicationStatusAction(
+        'not-a-uuid',
         PUBLICATION_STATUSES.PUBLISHED,
         'gl'
       );
@@ -115,7 +132,7 @@ describe('Admin Publication Server Actions', () => {
       setAuth([PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.PUBLICATIONS_UPDATE_ANY]);
 
       const res = await adminUpdatePublicationStatusAction(
-        'pub-1',
+        PUB_ID,
         PUBLICATION_STATUSES.PUBLISHED,
         'gl'
       );
@@ -127,7 +144,7 @@ describe('Admin Publication Server Actions', () => {
           actorId: 'admin-1',
           action: 'publication.status_override',
           entityType: 'publication',
-          entityId: 'pub-1',
+          entityId: PUB_ID,
           status: 'blocked',
         })
       );
@@ -137,7 +154,7 @@ describe('Admin Publication Server Actions', () => {
       setAuth([PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.PUBLICATIONS_PUBLISH]);
 
       const res = await adminUpdatePublicationStatusAction(
-        'pub-1',
+        PUB_ID,
         PUBLICATION_STATUSES.DRAFT,
         'es'
       );
@@ -155,7 +172,7 @@ describe('Admin Publication Server Actions', () => {
       });
 
       const res = await adminUpdatePublicationStatusAction(
-        'pub-1',
+        PUB_ID,
         PUBLICATION_STATUSES.PUBLISHED,
         'gl'
       );
@@ -167,7 +184,7 @@ describe('Admin Publication Server Actions', () => {
         expect.objectContaining({
           actorId: 'admin-1',
           action: 'publication.status_override',
-          entityId: 'pub-1',
+          entityId: PUB_ID,
           status: 'blocked',
           metadata: expect.objectContaining({ reason: 'rls_no_rows_affected' }),
         })
@@ -186,7 +203,7 @@ describe('Admin Publication Server Actions', () => {
       });
 
       const res = await adminUpdatePublicationStatusAction(
-        'pub-1',
+        PUB_ID,
         PUBLICATION_STATUSES.PUBLISHED,
         'gl'
       );
@@ -197,7 +214,7 @@ describe('Admin Publication Server Actions', () => {
         expect.objectContaining({
           actorId: 'admin-1',
           action: 'publication.status_override',
-          entityId: 'pub-1',
+          entityId: PUB_ID,
           status: 'error',
         })
       );
@@ -212,14 +229,14 @@ describe('Admin Publication Server Actions', () => {
       mockUpdatePublicationStatus.mockResolvedValue({ success: true, error: null });
 
       const res = await adminUpdatePublicationStatusAction(
-        'pub-1',
+        PUB_ID,
         PUBLICATION_STATUSES.PUBLISHED,
         'gl'
       );
 
       expect(res).toEqual({ success: true });
       expect(mockUpdatePublicationStatus).toHaveBeenCalledWith(
-        'pub-1',
+        PUB_ID,
         PUBLICATION_STATUSES.PUBLISHED,
         expect.anything()
       );
@@ -238,7 +255,7 @@ describe('Admin Publication Server Actions', () => {
           actorId: 'admin-1',
           action: 'publication.status_override',
           entityType: 'publication',
-          entityId: 'pub-1',
+          entityId: PUB_ID,
           status: 'success',
         })
       );
@@ -249,8 +266,23 @@ describe('Admin Publication Server Actions', () => {
     it('denies callers without publications:pin', async () => {
       setAuth([PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.PUBLICATIONS_READ_ALL]);
 
-      const res = await adminTogglePublicationPinAction('pub-1', true, 'gl');
+      const res = await adminTogglePublicationPinAction(PUB_ID, true, 'gl');
       expect(res.success).toBe(false);
+      expect(mockSetPublicationPinned).not.toHaveBeenCalled();
+    });
+
+    it('rejects non-UUID publicationId and non-boolean isPinned values', async () => {
+      setAuth([PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.PUBLICATIONS_PIN]);
+
+      const badId = await adminTogglePublicationPinAction('bad-id', true, 'gl');
+      expect(badId.success).toBe(false);
+
+      const badFlag = await adminTogglePublicationPinAction(
+        PUB_ID,
+        'true' as unknown as boolean,
+        'gl'
+      );
+      expect(badFlag.success).toBe(false);
       expect(mockSetPublicationPinned).not.toHaveBeenCalled();
     });
 
@@ -258,10 +290,10 @@ describe('Admin Publication Server Actions', () => {
       setAuth([PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.PUBLICATIONS_PIN]);
       mockSetPublicationPinned.mockResolvedValue({ success: true, error: null });
 
-      const res = await adminTogglePublicationPinAction('pub-1', true, 'gl');
+      const res = await adminTogglePublicationPinAction(PUB_ID, true, 'gl');
 
       expect(res).toEqual({ success: true });
-      expect(mockSetPublicationPinned).toHaveBeenCalledWith('pub-1', true, expect.anything());
+      expect(mockSetPublicationPinned).toHaveBeenCalledWith(PUB_ID, true, expect.anything());
       expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/admin/publications');
       expect(mockRevalidatePath).toHaveBeenCalledWith('/es/admin/publications');
       expect(mockRevalidatePath).toHaveBeenCalledWith('/gl');
@@ -270,7 +302,7 @@ describe('Admin Publication Server Actions', () => {
           actorId: 'admin-1',
           action: 'publication.pin_toggle',
           entityType: 'publication',
-          entityId: 'pub-1',
+          entityId: PUB_ID,
           status: 'success',
           metadata: expect.objectContaining({ isPinned: true }),
         })
@@ -282,7 +314,7 @@ describe('Admin Publication Server Actions', () => {
     it('denies callers without publications:delete_any', async () => {
       setAuth([PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.PUBLICATIONS_DELETE_OWN]);
 
-      const res = await adminDeletePublicationAction('pub-1', 'gl');
+      const res = await adminDeletePublicationAction(PUB_ID, 'gl');
       expect(res.success).toBe(false);
       expect(mockDeletePublication).not.toHaveBeenCalled();
     });
@@ -293,27 +325,27 @@ describe('Admin Publication Server Actions', () => {
       mockGetPublicationAssetsForCleanup.mockResolvedValue({
         author_id: 'author-9',
         cover_image_url:
-          'https://example.supabase.co/storage/v1/object/public/media/publications/pub-1/cover.webp',
+          `https://example.supabase.co/storage/v1/object/public/media/publications/${PUB_ID}/cover.webp`,
         content: {
-          gl: '<p><img src="https://example.supabase.co/storage/v1/object/public/media/publications/pub-1/inline/gl.webp" /></p>',
-          es: '<p><img src="https://example.supabase.co/storage/v1/object/public/media/publications/pub-1/inline/es.webp" /></p>',
+          gl: `<p><img src="https://example.supabase.co/storage/v1/object/public/media/publications/${PUB_ID}/inline/gl.webp" /></p>`,
+          es: `<p><img src="https://example.supabase.co/storage/v1/object/public/media/publications/${PUB_ID}/inline/es.webp" /></p>`,
         },
       });
       mockDeletePublication.mockResolvedValue({ success: true, error: null });
       mockSweepPublicationStorageFolder.mockRejectedValueOnce(new Error('storage transient error'));
       mockCleanupPublicationImages.mockResolvedValue(undefined);
 
-      const res = await adminDeletePublicationAction('pub-1', 'gl');
+      const res = await adminDeletePublicationAction(PUB_ID, 'gl');
 
       // Storage error must not mask completed DB deletion
       expect(res).toEqual({ success: true });
-      expect(mockDeletePublication).toHaveBeenCalledWith('pub-1', expect.anything());
-      expect(mockSweepPublicationStorageFolder).toHaveBeenCalledWith(expect.anything(), 'pub-1');
+      expect(mockDeletePublication).toHaveBeenCalledWith(PUB_ID, expect.anything());
+      expect(mockSweepPublicationStorageFolder).toHaveBeenCalledWith(expect.anything(), PUB_ID);
       expect(mockCleanupPublicationImages).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({
           coverUrl:
-            'https://example.supabase.co/storage/v1/object/public/media/publications/pub-1/cover.webp',
+            `https://example.supabase.co/storage/v1/object/public/media/publications/${PUB_ID}/cover.webp`,
           contentGl: expect.stringContaining('gl.webp'),
           contentEs: expect.stringContaining('es.webp'),
         })
@@ -328,12 +360,18 @@ describe('Admin Publication Server Actions', () => {
       expect(mockRevalidatePath).toHaveBeenCalledWith('/es/articulo/publicado-a-borrar');
       expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/admin/publications');
       expect(mockRevalidatePath).toHaveBeenCalledWith('/es/admin/publications');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/admin/comments');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/es/admin/comments');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/admin/tags');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/es/admin/tags');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/autores');
+      expect(mockRevalidatePath).toHaveBeenCalledWith('/es/autores');
       expect(mockLogAdminAction).toHaveBeenCalledWith(
         expect.objectContaining({
           actorId: 'admin-1',
           action: 'publication.delete',
           entityType: 'publication',
-          entityId: 'pub-1',
+          entityId: PUB_ID,
           status: 'success',
         })
       );
@@ -349,7 +387,7 @@ describe('Admin Publication Server Actions', () => {
         permissions: [],
       });
 
-      const res = await adminReassignPublicationAuthorAction('pub-1', 'user-2', 'gl');
+      const res = await adminReassignPublicationAuthorAction(PUB_ID, USER_NEW_ID, 'gl');
       expect(res.success).toBe(false);
       expect(mockRpc).not.toHaveBeenCalled();
     });
@@ -357,7 +395,7 @@ describe('Admin Publication Server Actions', () => {
     it('denies callers without publications:update_any and logs blocked action', async () => {
       setAuth([PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.PUBLICATIONS_READ_ALL]);
 
-      const res = await adminReassignPublicationAuthorAction('pub-1', 'user-2', 'gl');
+      const res = await adminReassignPublicationAuthorAction(PUB_ID, USER_NEW_ID, 'gl');
       expect(res.success).toBe(false);
       expect(mockRpc).not.toHaveBeenCalled();
       expect(mockLogAdminAction).toHaveBeenCalledWith(
@@ -365,10 +403,18 @@ describe('Admin Publication Server Actions', () => {
           actorId: 'admin-1',
           action: 'publication.reassign_author',
           entityType: 'publication',
-          entityId: 'pub-1',
+          entityId: PUB_ID,
           status: 'blocked',
         })
       );
+    });
+
+    it('rejects malformed non-UUID publicationId or newAuthorId before invoking RPC', async () => {
+      setAuth([PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.PUBLICATIONS_UPDATE_ANY]);
+
+      const res = await adminReassignPublicationAuthorAction(PUB_ID, 'not-a-uuid', 'gl');
+      expect(res.success).toBe(false);
+      expect(mockRpc).not.toHaveBeenCalled();
     });
 
     it('maps ineligible target author RPC errors cleanly', async () => {
@@ -381,14 +427,14 @@ describe('Admin Publication Server Actions', () => {
         },
       });
 
-      const res = await adminReassignPublicationAuthorAction('pub-1', 'reader-1', 'gl');
+      const res = await adminReassignPublicationAuthorAction(PUB_ID, READER_ID, 'gl');
       expect(res.success).toBe(false);
       expect(res.error).toContain('non ten permiso para ser autor');
       expect(mockLogAdminAction).toHaveBeenCalledWith(
         expect.objectContaining({
           actorId: 'admin-1',
           action: 'publication.reassign_author',
-          entityId: 'pub-1',
+          entityId: PUB_ID,
           status: 'error',
         })
       );
@@ -399,9 +445,9 @@ describe('Admin Publication Server Actions', () => {
       mockRpc.mockResolvedValue({
         data: [
           {
-            publication_id: 'pub-1',
-            previous_author_id: 'user-old',
-            new_author_id: 'user-new',
+            publication_id: PUB_ID,
+            previous_author_id: USER_OLD_ID,
+            new_author_id: USER_NEW_ID,
             slug: 'ensaio-cerna',
             previous_author_slug: 'ana-silva',
             new_author_slug: 'xoan-perez',
@@ -410,12 +456,12 @@ describe('Admin Publication Server Actions', () => {
         error: null,
       });
 
-      const res = await adminReassignPublicationAuthorAction('pub-1', 'user-new', 'gl');
+      const res = await adminReassignPublicationAuthorAction(PUB_ID, USER_NEW_ID, 'gl');
 
       expect(res).toEqual({ success: true });
       expect(mockRpc).toHaveBeenCalledWith(DB_RPCS.REASSIGN_PUBLICATION_AUTHOR, {
-        p_publication_id: 'pub-1',
-        p_new_author_id: 'user-new',
+        p_publication_id: PUB_ID,
+        p_new_author_id: USER_NEW_ID,
       });
       expect(mockRevalidatePath).toHaveBeenCalledWith('/gl/admin/publications');
       expect(mockRevalidatePath).toHaveBeenCalledWith('/es/admin/publications');
@@ -432,11 +478,11 @@ describe('Admin Publication Server Actions', () => {
           actorId: 'admin-1',
           action: 'publication.reassign_author',
           entityType: 'publication',
-          entityId: 'pub-1',
+          entityId: PUB_ID,
           status: 'success',
           metadata: expect.objectContaining({
-            previousAuthorId: 'user-old',
-            newAuthorId: 'user-new',
+            previousAuthorId: USER_OLD_ID,
+            newAuthorId: USER_NEW_ID,
             slug: 'ensaio-cerna',
           }),
         })
@@ -446,7 +492,7 @@ describe('Admin Publication Server Actions', () => {
 
   describe('adminSavePublicationAction', () => {
     const sampleInput = {
-      id: 'pub-1',
+      id: PUB_ID,
       title: { gl: 'Título corrixido' },
       content: { gl: '<p>Contido corrixido</p>' },
       action: EDITOR_ACTIONS.DRAFT,
@@ -465,13 +511,13 @@ describe('Admin Publication Server Actions', () => {
           actorId: 'admin-1',
           action: 'publication.edit',
           entityType: 'publication',
-          entityId: 'pub-1',
+          entityId: PUB_ID,
           status: 'blocked',
         })
       );
     });
 
-    it('rejects missing publication id without delegating to saveArticleAction', async () => {
+    it('rejects missing or non-UUID publication id without delegating to saveArticleAction', async () => {
       setAuth([
         PERMISSIONS.ADMIN_ACCESS,
         PERMISSIONS.PUBLICATIONS_READ_ALL,
@@ -489,7 +535,7 @@ describe('Admin Publication Server Actions', () => {
           actorId: 'admin-1',
           action: 'publication.edit',
           status: 'blocked',
-          metadata: expect.objectContaining({ reason: 'missing_publication_id' }),
+          metadata: expect.objectContaining({ reason: 'invalid_publication_id' }),
         })
       );
     });
@@ -503,7 +549,7 @@ describe('Admin Publication Server Actions', () => {
       ]);
       mockSaveArticleAction.mockResolvedValue({
         success: true,
-        id: 'pub-1',
+        id: PUB_ID,
         slug: 'titulo-corrixido',
       });
 
@@ -511,7 +557,7 @@ describe('Admin Publication Server Actions', () => {
 
       expect(res).toEqual({
         success: true,
-        id: 'pub-1',
+        id: PUB_ID,
         slug: 'titulo-corrixido',
       });
       expect(mockSaveArticleAction).toHaveBeenCalledWith(sampleInput);
@@ -528,7 +574,7 @@ describe('Admin Publication Server Actions', () => {
           actorId: 'admin-1',
           action: 'publication.edit',
           entityType: 'publication',
-          entityId: 'pub-1',
+          entityId: PUB_ID,
           status: 'success',
           metadata: expect.objectContaining({
             slug: 'titulo-corrixido',

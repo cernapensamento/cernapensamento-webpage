@@ -16,6 +16,7 @@ import {
 } from '@/lib/db';
 import { slugify } from '@/lib/utils/slug';
 import { logAdminAction } from '@/lib/admin/logger';
+import { isValidUuid } from '@/lib/admin/validation';
 
 export interface CreateAdminTagInput {
   slug?: string;
@@ -90,8 +91,11 @@ export async function createAdminTagAction(
 
   const auth = await requireAdminPermission(PERMISSIONS.TAGS_CREATE);
   if (!auth.ok) {
+    if (auth.code === 'UNAUTHORIZED') {
+      return { success: false, error: errors.unauthorized };
+    }
     logAdminAction({
-      actorId: auth.code === 'FORBIDDEN' ? auth.user.id : 'anonymous',
+      actorId: auth.user.id,
       action: 'tags.create',
       entityType: DB_TABLES.TAGS,
       entityId: 'new',
@@ -172,8 +176,11 @@ export async function updateAdminTagAction(
 
   const auth = await requireAdminPermission(PERMISSIONS.TAGS_UPDATE);
   if (!auth.ok) {
+    if (auth.code === 'UNAUTHORIZED') {
+      return { success: false, error: errors.unauthorized };
+    }
     logAdminAction({
-      actorId: auth.code === 'FORBIDDEN' ? auth.user.id : 'anonymous',
+      actorId: auth.user.id,
       action: 'tags.update',
       entityType: DB_TABLES.TAGS,
       entityId: input.tagId || 'unknown',
@@ -186,7 +193,7 @@ export async function updateAdminTagAction(
   const tagId = input.tagId?.trim() ?? '';
   const nameGl = input.nameGl?.trim() ?? '';
   const nameEs = input.nameEs?.trim() ?? '';
-  if (!tagId) {
+  if (!isValidUuid(tagId)) {
     return { success: false, error: errors.notFound };
   }
   if (!nameGl || !nameEs) {
@@ -257,8 +264,11 @@ export async function deleteAdminTagAction(
 
   const auth = await requireAdminPermission(PERMISSIONS.TAGS_DELETE);
   if (!auth.ok) {
+    if (auth.code === 'UNAUTHORIZED') {
+      return { success: false, error: errors.unauthorized };
+    }
     logAdminAction({
-      actorId: auth.code === 'FORBIDDEN' ? auth.user.id : 'anonymous',
+      actorId: auth.user.id,
       action: 'tags.delete',
       entityType: DB_TABLES.TAGS,
       entityId: input.tagId || 'unknown',
@@ -269,7 +279,7 @@ export async function deleteAdminTagAction(
   const { user } = auth;
 
   const tagId = input.tagId?.trim() ?? '';
-  if (!tagId) {
+  if (!isValidUuid(tagId)) {
     return { success: false, error: errors.notFound };
   }
 

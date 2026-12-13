@@ -194,6 +194,46 @@ describe('Admin Tags Server Actions', () => {
   });
 
   describe('updateAdminTagAction', () => {
+    const TAG_1_UUID = '11111111-1111-4111-8111-111111111111';
+
+    it('rejects unauthenticated callers with unauthorized error without logging Sentry breadcrumbs', async () => {
+      getAuthenticatedUserMock.mockResolvedValue({
+        user: null,
+        permissions: [],
+      });
+
+      const res = await updateAdminTagAction({
+        tagId: TAG_1_UUID,
+        slug: 'arte',
+        nameGl: 'Arte',
+        nameEs: 'Arte',
+        lang: 'gl',
+      });
+
+      expect(res.success).toBe(false);
+      expect(res.error).toMatch(/iniciar sesión/i);
+      expect(logAdminActionMock).not.toHaveBeenCalled();
+      expect(updateTagWithTranslationsMock).not.toHaveBeenCalled();
+    });
+
+    it('rejects malformed non-UUID tagId before hitting the database', async () => {
+      getAuthenticatedUserMock.mockResolvedValue({
+        user: { id: 'admin-1' },
+        permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.TAGS_UPDATE],
+      });
+
+      const res = await updateAdminTagAction({
+        tagId: 'not-a-uuid',
+        slug: 'arte',
+        nameGl: 'Arte',
+        nameEs: 'Arte',
+        lang: 'gl',
+      });
+
+      expect(res.success).toBe(false);
+      expect(updateTagWithTranslationsMock).not.toHaveBeenCalled();
+    });
+
     it('blocks users lacking tags:update', async () => {
       getAuthenticatedUserMock.mockResolvedValue({
         user: { id: 'user-2' },
@@ -201,7 +241,7 @@ describe('Admin Tags Server Actions', () => {
       });
 
       const res = await updateAdminTagAction({
-        tagId: 'tag-1',
+        tagId: TAG_1_UUID,
         slug: 'arte',
         nameGl: 'Arte',
         nameEs: 'Arte',
@@ -214,7 +254,7 @@ describe('Admin Tags Server Actions', () => {
         expect.objectContaining({
           actorId: 'user-2',
           action: 'tags.update',
-          entityId: 'tag-1',
+          entityId: TAG_1_UUID,
           status: 'blocked',
         })
       );
@@ -229,7 +269,7 @@ describe('Admin Tags Server Actions', () => {
       updateTagWithTranslationsMock.mockResolvedValue({ success: true, error: null });
 
       const res = await updateAdminTagAction({
-        tagId: 'tag-1',
+        tagId: TAG_1_UUID,
         slug: '  Ensaio_Crítico ',
         nameGl: 'Ensaio Crítico',
         nameEs: 'Ensayo Crítico',
@@ -238,7 +278,7 @@ describe('Admin Tags Server Actions', () => {
 
       expect(res.success).toBe(true);
       expect(updateTagWithTranslationsMock).toHaveBeenCalledWith(
-        'tag-1',
+        TAG_1_UUID,
         {
           slug: 'ensaio-critico',
           nameGl: 'Ensaio Crítico',
@@ -257,7 +297,7 @@ describe('Admin Tags Server Actions', () => {
           actorId: 'admin-1',
           action: 'tags.update',
           entityType: DB_TABLES.TAGS,
-          entityId: 'tag-1',
+          entityId: TAG_1_UUID,
           status: 'success',
           metadata: expect.objectContaining({ slug: 'ensaio-critico' }),
         })
@@ -266,20 +306,33 @@ describe('Admin Tags Server Actions', () => {
   });
 
   describe('deleteAdminTagAction', () => {
+    const TAG_9_UUID = '99999999-9999-4999-8999-999999999999';
+
+    it('rejects malformed non-UUID tagId before hitting the database', async () => {
+      getAuthenticatedUserMock.mockResolvedValue({
+        user: { id: 'admin-1' },
+        permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.TAGS_DELETE],
+      });
+
+      const res = await deleteAdminTagAction({ tagId: 'tag-9', lang: 'gl' });
+      expect(res.success).toBe(false);
+      expect(deleteTagByIdMock).not.toHaveBeenCalled();
+    });
+
     it('blocks users lacking tags:delete', async () => {
       getAuthenticatedUserMock.mockResolvedValue({
         user: { id: 'user-3' },
         permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.TAGS_UPDATE],
       });
 
-      const res = await deleteAdminTagAction({ tagId: 'tag-9', lang: 'gl' });
+      const res = await deleteAdminTagAction({ tagId: TAG_9_UUID, lang: 'gl' });
       expect(res.success).toBe(false);
       expect(deleteTagByIdMock).not.toHaveBeenCalled();
       expect(logAdminActionMock).toHaveBeenCalledWith(
         expect.objectContaining({
           actorId: 'user-3',
           action: 'tags.delete',
-          entityId: 'tag-9',
+          entityId: TAG_9_UUID,
           status: 'blocked',
         })
       );
@@ -291,7 +344,7 @@ describe('Admin Tags Server Actions', () => {
         permissions: [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.TAGS_DELETE],
       });
       getTagByIdWithTranslationsMock.mockResolvedValue({
-        id: 'tag-9',
+        id: TAG_9_UUID,
         slug: 'obsoleta',
         nameGl: 'Obsoleta',
         nameEs: 'Obsoleta',
@@ -301,12 +354,12 @@ describe('Admin Tags Server Actions', () => {
       getPublicationSlugsByTagIdMock.mockResolvedValue(['pub-a', 'pub-b']);
       deleteTagByIdMock.mockResolvedValue({ success: true, error: null });
 
-      const res = await deleteAdminTagAction({ tagId: 'tag-9', lang: 'gl' });
+      const res = await deleteAdminTagAction({ tagId: TAG_9_UUID, lang: 'gl' });
 
       expect(res.success).toBe(true);
-      expect(res.deletedTagId).toBe('tag-9');
+      expect(res.deletedTagId).toBe(TAG_9_UUID);
       expect(res.untaggedCount).toBe(5);
-      expect(deleteTagByIdMock).toHaveBeenCalledWith('tag-9', MOCK_SUPABASE);
+      expect(deleteTagByIdMock).toHaveBeenCalledWith(TAG_9_UUID, MOCK_SUPABASE);
       expect(revalidatePathMock).toHaveBeenCalledWith('/gl/admin/tags');
       expect(revalidatePathMock).toHaveBeenCalledWith('/es/admin/tags');
       expect(revalidatePathMock).toHaveBeenCalledWith('/gl/articulos');
@@ -320,7 +373,7 @@ describe('Admin Tags Server Actions', () => {
           actorId: 'admin-1',
           action: 'tags.delete',
           entityType: DB_TABLES.TAGS,
-          entityId: 'tag-9',
+          entityId: TAG_9_UUID,
           status: 'success',
           metadata: expect.objectContaining({
             slug: 'obsoleta',
