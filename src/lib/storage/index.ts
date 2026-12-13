@@ -7,6 +7,7 @@ import {
 } from './constants';
 import { prepareImageForUpload } from './compress';
 import {
+  decodeSafeStoragePath,
   extractBucketAndPathFromUrl,
   extractInlineStoragePaths,
 } from './paths';
@@ -257,19 +258,9 @@ export interface UserAvatarSweepResult {
 }
 
 function isOwnedUserAvatarPath(path: string, userId: string): boolean {
-  if (!path || !userId) return false;
-  if (path.includes('\\') || /%2e/i.test(path)) return false;
-
-  let decoded = path;
-  try {
-    decoded = decodeURIComponent(path);
-  } catch {
-    return false;
-  }
-
-  if (decoded.includes('\\')) return false;
-  const segments = decoded.split('/');
-  if (segments.some((seg) => seg === '..' || seg === '.')) return false;
+  if (!userId) return false;
+  const decoded = decodeSafeStoragePath(path);
+  if (!decoded) return false;
 
   return (
     decoded.startsWith(`users/${userId}/`) ||

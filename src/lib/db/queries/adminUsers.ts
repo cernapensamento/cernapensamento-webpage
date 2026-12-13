@@ -15,7 +15,12 @@ import {
 } from '../schema';
 import type { AdminUserListItem, AdminUsersPageResult, UserRole } from '../types';
 import { formatDbError } from '../formatDbError';
-import { ADMIN_PAGE_SIZES, clampPageSize } from '@/lib/admin/searchParams';
+import {
+  ADMIN_PAGE_SIZES,
+  MAX_SEARCH_QUERY_LENGTH,
+  clampAdminPage,
+  clampPageSize,
+} from '@/lib/admin/searchParams';
 
 /**
  * Canonical display order for roles in the Admin Panel.
@@ -81,14 +86,11 @@ export async function getAdminUsers(
   options: GetAdminUsersOptions = {},
   client?: SupabaseClient
 ): Promise<AdminUsersPageResult> {
-  const safePage =
-    typeof options.page === 'number' && Number.isSafeInteger(options.page) && options.page >= 1
-      ? options.page
-      : 1;
+  const safePage = clampAdminPage(options.page);
   const pageSize = clampPageSize(options.pageSize, ADMIN_PAGE_SIZES.USERS);
   const offset = (safePage - 1) * pageSize;
 
-  const trimmedSearch = options.search?.trim() ?? '';
+  const trimmedSearch = (options.search?.trim() ?? '').slice(0, MAX_SEARCH_QUERY_LENGTH);
   const safeSearch = trimmedSearch.length > 0 ? trimmedSearch : null;
   const safeRole =
     typeof options.role === 'string' && VALID_ROLE_SET.has(options.role) ? options.role : null;

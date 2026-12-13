@@ -26,6 +26,8 @@ import type { LocalizedString, PublicationStatus, PublicationType } from '../typ
 import {
   ADMIN_PAGE_SIZES,
   ADMIN_QUERY_KEYS,
+  MAX_SEARCH_QUERY_LENGTH,
+  clampAdminPage,
   clampPageSize,
   escapeIlikePattern,
   parseAdminSearchParams,
@@ -63,7 +65,6 @@ const PENDING_DISPATCH_STATUSES: readonly NewsletterDispatchStatusValue[] = [
   NEWSLETTER_DISPATCH_STATUSES.CLAIMED,
 ];
 
-const ADMIN_DISPATCH_EXCLUSION_LIMIT = 5000;
 const ADMIN_AUTHOR_OPTIONS_LIMIT = 500;
 
 export interface RawNewsletterDispatch {
@@ -229,10 +230,15 @@ export function deriveAdminNewsletterInfo(
 }
 
 /**
- * Strips PostgREST `.or()` syntax delimiters and escapes PostgreSQL ILIKE wildcards.
+ * Strips PostgREST `.or()` syntax delimiters and `*` wildcards, caps length,
+ * and escapes PostgreSQL ILIKE wildcards.
  */
 export function sanitizePostgrestIlikeTerm(raw: string): string {
-  const cleaned = raw.trim().replace(/[,()"']/g, '').trim();
+  const cleaned = raw
+    .trim()
+    .slice(0, MAX_SEARCH_QUERY_LENGTH)
+    .replace(/[,()"'*]/g, '')
+    .trim();
   if (!cleaned) return '';
   return escapeIlikePattern(cleaned);
 }
@@ -351,46 +357,12 @@ export async function getAdminPublications(
   options: GetAdminPublicationsOptions = {}
 ): Promise<AdminPublicationsPageResult> {
   const pageSize = clampPageSize(options.pageSize, ADMIN_PAGE_SIZES.PUBLICATIONS);
-  const page = typeof options.page === 'number' && options.page >= 1 ? Math.floor(options.page) : 1;
+  const page = clampAdminPage(options.page);
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
 
   try {
     const supabase = await resolveClient(options.client);
-
-    // For `not_sent`, collect publication IDs that have an active/failed dispatch row so we can exclude them.
-    let excludedDispatchIds: string[] = [];
-    if (options.newsletter === ADMIN_NEWSLETTER_FILTERS.NOT_SENT) {
-      const { data: dispatchRows, error: dispatchError } = await supabase
-        .from(DB_TABLES.NEWSLETTER_DISPATCHES)
-        .select(NEWSLETTER_DISPATCH_COLS.PUBLICATION_ID)
-        .in(NEWSLETTER_DISPATCH_COLS.STATUS, [
-          ...PENDING_DISPATCH_STATUSES,
-          NEWSLETTER_DISPATCH_STATUSES.FAILED,
-          NEWSLETTER_DISPATCH_STATUSES.COMPLETED,
-        ])
-        .limit(ADMIN_DISPATCH_EXCLUSION_LIMIT);
-
-      if (dispatchError) {
-        console.warn(
-          '[DAL:adminPublications] Failed to query newsletter_dispatches for not_sent filter:',
-          formatDbError(dispatchError)
-        );
-        return {
-          items: [],
-          totalCount: 0,
-          page,
-          pageSize,
-          totalPages: 0,
-        };
-      }
-
-      if (Array.isArray(dispatchRows)) {
-        excludedDispatchIds = dispatchRows
-          .map((row) => (row as { publication_id?: string }).publication_id)
-          .filter((id): id is string => typeof id === 'string' && id.length > 0);
-      }
-    }
 
     const useInnerNewsletterJoin =
       options.newsletter === ADMIN_NEWSLETTER_FILTERS.PENDING ||
@@ -442,10 +414,9 @@ export async function getAdminPublications(
           [...PENDING_DISPATCH_STATUSES]
         );
     } else if (options.newsletter === ADMIN_NEWSLETTER_FILTERS.NOT_SENT) {
-      query = query.is(PUBLICATION_COLS.NEWSLETTER_SENT_AT, null);
-      if (excludedDispatchIds.length > 0) {
-        query = query.not(PUBLICATION_COLS.ID, 'in', `(${excludedDispatchIds.join(',')})`);
-      }
+      query = query
+        .is(PUBLICATION_COLS.NEWSLETTER_SENT_AT, null)
+        .is(DB_TABLES.NEWSLETTER_DISPATCHES, null);
     }
 
     if (options.sort === ADMIN_PUBLICATION_SORTS.PUBLISHED) {

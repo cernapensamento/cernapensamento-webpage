@@ -12,19 +12,25 @@ export interface AdminActionLogInput {
   metadata?: Record<string, unknown>;
 }
 
+const MAX_LOG_ENTITY_ID_LENGTH = 128;
+
 /**
  * Emits a lightweight structured server log and Sentry breadcrumb for every
  * Admin Panel mutation (zero-schema observability per ADR 0004).
  */
 export function logAdminAction(input: AdminActionLogInput): void {
   const status: AdminActionStatus = input.status ?? 'success';
+  const safeEntityId =
+    typeof input.entityId === 'string'
+      ? input.entityId.slice(0, MAX_LOG_ENTITY_ID_LENGTH)
+      : '';
   const payload = {
     scope: 'admin_action',
     timestamp: new Date().toISOString(),
     actorId: input.actorId,
     action: input.action,
     entityType: input.entityType,
-    entityId: input.entityId,
+    entityId: safeEntityId,
     status,
     ...(input.metadata ? { metadata: input.metadata } : {}),
   };
@@ -44,7 +50,7 @@ export function logAdminAction(input: AdminActionLogInput): void {
       data: {
         actorId: input.actorId,
         entityType: input.entityType,
-        entityId: input.entityId,
+        entityId: safeEntityId,
         status,
         ...(input.metadata ?? {}),
       },

@@ -4,6 +4,7 @@ import {
   uploadStorageImage,
   removeStorageImages,
   cleanupPublicationImages,
+  isOwnedPublicationAssetUrl,
   sweepPublicationStorageFolder,
   sweepUserAvatarStorageFolder,
 } from './index';
@@ -346,6 +347,39 @@ describe('Storage index module', () => {
       expect(result.ok).toBe(false);
       expect(result.warnings.length).toBeGreaterThan(0);
       consoleErrorSpy.mockRestore();
+    });
+
+    it('isOwnedPublicationAssetUrl accepts owned canonical/legacy paths and rejects encoded traversal', () => {
+      const pubId = '11111111-1111-4111-8111-111111111111';
+      const authorId = '22222222-2222-4222-8222-222222222222';
+
+      expect(
+        isOwnedPublicationAssetUrl(
+          `https://supabase.co/storage/v1/object/public/media/publications/${pubId}/cover.webp`,
+          pubId,
+          authorId
+        )
+      ).toBe(true);
+      expect(
+        isOwnedPublicationAssetUrl(
+          `https://supabase.co/storage/v1/object/public/media/publications/covers/${authorId}/cover.webp`,
+          pubId,
+          authorId
+        )
+      ).toBe(true);
+
+      const malicious = [
+        `https://supabase.co/storage/v1/object/public/media/publications/${pubId}/../other/cover.webp`,
+        `https://supabase.co/storage/v1/object/public/media/publications/${pubId}/%2e%2e/other/cover.webp`,
+        `https://supabase.co/storage/v1/object/public/media/publications/${pubId}/%2E%2E/other/cover.webp`,
+        `https://supabase.co/storage/v1/object/public/media/publications/${pubId}/%2f/other/cover.webp`,
+        `https://supabase.co/storage/v1/object/public/media/publications/${pubId}/%5c/other/cover.webp`,
+        `https://supabase.co/storage/v1/object/public/media/publications/${pubId}\\..\\other\\cover.webp`,
+        `https://supabase.co/storage/v1/object/public/media/publications/other-pub/cover.webp`,
+      ];
+      for (const url of malicious) {
+        expect(isOwnedPublicationAssetUrl(url, pubId, authorId)).toBe(false);
+      }
     });
   });
 });

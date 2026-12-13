@@ -1,7 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { DB_RPCS } from '@/lib/db/schema';
 import { STORAGE_BUCKET } from '@/lib/storage/constants';
-import { ADMIN_PAGE_SIZES, clampPageSize } from '@/lib/admin/searchParams';
+import {
+  ADMIN_PAGE_SIZES,
+  MAX_SEARCH_QUERY_LENGTH,
+  clampPageSize,
+} from '@/lib/admin/searchParams';
 import {
   classifyStoragePath,
   decodeStorageCursor,
@@ -105,8 +109,8 @@ export function createSupabaseStorageAdminAdapter(
     ): Promise<ListStorageObjectsResult> {
       const safeLimit = clampPageSize(params.pageSize, ADMIN_PAGE_SIZES.STORAGE);
       const sort: StorageSortOption = params.sort === 'largest' ? 'largest' : 'newest';
-      const prefix = params.prefix?.trim() || null;
-      const search = params.search?.trim() || null;
+      const prefix = params.prefix?.trim().slice(0, MAX_SEARCH_QUERY_LENGTH) || null;
+      const search = params.search?.trim().slice(0, MAX_SEARCH_QUERY_LENGTH) || null;
 
       const decodedCursor = decodeStorageCursor(params.cursor, sort);
 

@@ -76,4 +76,29 @@ describe('logAdminAction structured server/Sentry logger', () => {
 
     errorSpy.mockRestore();
   });
+
+  it('truncates oversized entityId values to 128 characters in both logs and Sentry breadcrumbs', async () => {
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const { logAdminAction } = await import('./logger');
+    const hugeEntityId = 'x'.repeat(500);
+
+    logAdminAction({
+      actorId: 'admin-123',
+      action: 'publication.delete',
+      entityType: 'publication',
+      entityId: hugeEntityId,
+    });
+
+    const logged = JSON.parse(infoSpy.mock.calls[0][0] as string);
+    expect(logged.entityId).toHaveLength(128);
+    expect(mockAddBreadcrumb).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          entityId: 'x'.repeat(128),
+        }),
+      })
+    );
+
+    infoSpy.mockRestore();
+  });
 });

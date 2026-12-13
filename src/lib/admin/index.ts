@@ -11,8 +11,11 @@ export {
 
 export {
   MAX_PAGE_SIZE,
+  MAX_ADMIN_PAGE,
+  MAX_SEARCH_QUERY_LENGTH,
   ADMIN_PAGE_SIZES,
   ADMIN_QUERY_KEYS,
+  clampAdminPage,
   clampPageSize,
   escapeIlikePattern,
   parseAdminSearchParams,

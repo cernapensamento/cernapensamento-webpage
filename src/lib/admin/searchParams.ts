@@ -4,7 +4,8 @@
  */
 
 export const MAX_PAGE_SIZE = 100;
-const MAX_SEARCH_QUERY_LENGTH = 200;
+export const MAX_ADMIN_PAGE = 10_000;
+export const MAX_SEARCH_QUERY_LENGTH = 200;
 
 export const ADMIN_PAGE_SIZES = {
   PUBLICATIONS: 25,
@@ -31,6 +32,17 @@ export const ADMIN_QUERY_KEYS = {
 } as const;
 
 export type RawSearchParams = Record<string, string | string[] | undefined>;
+
+/**
+ * Bounds a requested 1-based page number to [1, MAX_ADMIN_PAGE], falling back to 1
+ * for non-safe integers or values < 1.
+ */
+export function clampAdminPage(page: number | undefined): number {
+  if (typeof page !== 'number' || !Number.isSafeInteger(page) || page < 1) {
+    return 1;
+  }
+  return Math.min(page, MAX_ADMIN_PAGE);
+}
 
 /**
  * Bounds a requested page size to [1, MAX_PAGE_SIZE], falling back when invalid.
@@ -108,13 +120,13 @@ export function parseAdminSearchParams<
   const rawQ = getParam(ADMIN_QUERY_KEYS.Q)?.trim() ?? '';
   const q = rawQ.slice(0, MAX_SEARCH_QUERY_LENGTH);
 
-  // Offset pagination `page` (positive integer >= 1)
+  // Offset pagination `page` (positive integer in [1, MAX_ADMIN_PAGE])
   const rawPage = getParam(ADMIN_QUERY_KEYS.PAGE)?.trim();
   let page = 1;
   if (rawPage && /^\d+$/.test(rawPage)) {
     const parsed = Number.parseInt(rawPage, 10);
     if (Number.isSafeInteger(parsed) && parsed >= 1) {
-      page = parsed;
+      page = Math.min(parsed, MAX_ADMIN_PAGE);
     }
   }
 
@@ -201,7 +213,10 @@ export function buildAdminPageHref(
   current: URLSearchParams | string,
   targetPage: number
 ): string {
-  const safePage = Number.isFinite(targetPage) && targetPage > 1 ? Math.floor(targetPage) : 1;
+  const safePage =
+    Number.isFinite(targetPage) && targetPage > 1
+      ? Math.min(Math.floor(targetPage), MAX_ADMIN_PAGE)
+      : 1;
   const query = buildAdminQueryString(
     current,
     {

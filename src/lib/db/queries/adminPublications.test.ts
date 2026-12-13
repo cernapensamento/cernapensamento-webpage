@@ -355,18 +355,32 @@ describe('getAdminPublications DAL query', () => {
       [`${DB_TABLES.NEWSLETTER_DISPATCHES}.${NEWSLETTER_DISPATCH_COLS.STATUS}`, NEWSLETTER_DISPATCH_STATUSES.FAILED],
     ]);
 
-    // not_sent excludes active/failed dispatch IDs
+    // not_sent filters via single-query native left-join null check (no 5000-UUID URL list)
     const notSentMock = createMockSupabase({
       rows: [],
       count: 0,
-      dispatchIds: [{ publication_id: 'pub-a' }, { publication_id: 'pub-b' }],
     });
     await getAdminPublications({ newsletter: ADMIN_NEWSLETTER_FILTERS.NOT_SENT, client: notSentMock.client });
-    expect(notSentMock.recorded).toHaveLength(2);
-    expect(notSentMock.recorded[1].isCalls).toEqual([[PUBLICATION_COLS.NEWSLETTER_SENT_AT, null]]);
-    expect(notSentMock.recorded[1].notCalls).toEqual([
-      [PUBLICATION_COLS.ID, 'in', '(pub-a,pub-b)'],
+    expect(notSentMock.recorded).toHaveLength(1);
+    expect(notSentMock.recorded[0].isCalls).toEqual([
+      [PUBLICATION_COLS.NEWSLETTER_SENT_AT, null],
+      [DB_TABLES.NEWSLETTER_DISPATCHES, null],
     ]);
+    expect(notSentMock.recorded[0].notCalls).toEqual([]);
+  });
+
+  it('strips * wildcards and caps q length in sanitizePostgrestIlikeTerm, and clamps oversized page numbers', async () => {
+    expect(sanitizePostgrestIlikeTerm('  hello*world,()%_  ')).toBe('helloworld\\%\\_');
+    expect(sanitizePostgrestIlikeTerm('a'.repeat(300))).toHaveLength(200);
+
+    const hugePageMock = createMockSupabase({ rows: [], count: 0 });
+    const res = await getAdminPublications({
+      page: 999_999,
+      pageSize: 25,
+      client: hugePageMock.client,
+    });
+    expect(res.page).toBe(10_000);
+    expect(hugePageMock.recorded[0].rangeCalls).toEqual([[249_975, 249_999]]);
   });
 });
 

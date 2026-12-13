@@ -16,6 +16,8 @@ import type { CommentItem, CommentRow, LocalizedString } from '../types';
 import { formatDbError } from '../formatDbError';
 import {
   ADMIN_PAGE_SIZES,
+  MAX_SEARCH_QUERY_LENGTH,
+  clampAdminPage,
   clampPageSize,
   escapeIlikePattern,
 } from '@/lib/admin/searchParams';
@@ -272,10 +274,7 @@ export async function getAdminComments(
   client?: SupabaseClient
 ): Promise<AdminCommentsPage> {
   const safePageSize = clampPageSize(options.pageSize, ADMIN_PAGE_SIZES.COMMENTS);
-  const safePage =
-    typeof options.page === 'number' && Number.isFinite(options.page) && options.page >= 1
-      ? Math.floor(options.page)
-      : 1;
+  const safePage = clampAdminPage(options.page);
   const from = (safePage - 1) * safePageSize;
   const to = from + safePageSize - 1;
 
@@ -307,7 +306,7 @@ export async function getAdminComments(
         { count: 'exact' }
       );
 
-    const trimmedQ = options.q?.trim() ?? '';
+    const trimmedQ = (options.q?.trim() ?? '').slice(0, MAX_SEARCH_QUERY_LENGTH);
     if (trimmedQ.length > 0) {
       query = query.ilike(COMMENT_COLS.CONTENT, `%${escapeIlikePattern(trimmedQ)}%`);
     }

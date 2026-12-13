@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   MAX_PAGE_SIZE,
+  MAX_ADMIN_PAGE,
   ADMIN_PAGE_SIZES,
+  clampAdminPage,
   clampPageSize,
   escapeIlikePattern,
   parseAdminSearchParams,
@@ -86,6 +88,25 @@ describe('Admin URL searchParams parsing, sanitization & query building', () => 
         pinned: undefined,
       },
     });
+  });
+
+  it('clamps page numbers to [1, MAX_ADMIN_PAGE] and rejects non-safe integers', () => {
+    expect(MAX_ADMIN_PAGE).toBe(10_000);
+    expect(clampAdminPage(1)).toBe(1);
+    expect(clampAdminPage(500)).toBe(500);
+    expect(clampAdminPage(MAX_ADMIN_PAGE + 1)).toBe(MAX_ADMIN_PAGE);
+    expect(clampAdminPage(Number.MAX_SAFE_INTEGER)).toBe(MAX_ADMIN_PAGE);
+    expect(clampAdminPage(Number.POSITIVE_INFINITY)).toBe(1);
+    expect(clampAdminPage(Number.NaN)).toBe(1);
+    expect(clampAdminPage(0)).toBe(1);
+    expect(clampAdminPage(-3)).toBe(1);
+    expect(clampAdminPage(2.5)).toBe(1);
+
+    const parsedHuge = parseAdminSearchParams({ page: '999999999' });
+    expect(parsedHuge.page).toBe(MAX_ADMIN_PAGE);
+
+    const parsedOverflow = parseAdminSearchParams({ page: '9999999999999999999999' });
+    expect(parsedOverflow.page).toBe(1);
   });
 
   it('escapes ILIKE wildcard characters (%, _, backslash)', () => {
