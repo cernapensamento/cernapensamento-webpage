@@ -26,7 +26,6 @@ import {
 } from '@/actions/articles';
 import {
   cleanupPublicationImages,
-  isOwnedPublicationAssetUrl,
   sweepPublicationStorageFolder,
 } from '@/lib/storage';
 import { logAdminAction } from '@/lib/admin/logger';
@@ -38,7 +37,6 @@ export interface AdminPublicationActionResult {
 }
 
 const VALID_STATUS_SET = new Set<string>(Object.values(PUBLICATION_STATUSES));
-const INLINE_IMG_TAG_REGEX = /<img\b[^>]*\ssrc=(["'])([^"']+)\1[^>]*>/gi;
 
 function revalidateAdminPublicationPaths(
   slug?: string | null,
@@ -87,25 +85,6 @@ function isLanguageContentConstraintError(error: unknown): boolean {
     combined.includes('publications_language_content_check') ||
     (err.code === '23514' && combined.includes('language_content'))
   );
-}
-
-function filterOwnedPublicationInlineHtml(
-  html: string | null | undefined,
-  publicationId: string,
-  authorId: string | null
-): string | null {
-  if (!html || typeof html !== 'string') return null;
-
-  let hasOwnedImg = false;
-  const filtered = html.replace(INLINE_IMG_TAG_REGEX, (fullTag, _quote: string, src: string) => {
-    if (isOwnedPublicationAssetUrl(src, publicationId, authorId)) {
-      hasOwnedImg = true;
-      return fullTag;
-    }
-    return '';
-  });
-
-  return hasOwnedImg ? filtered : null;
 }
 
 /**
@@ -408,28 +387,19 @@ export async function adminDeletePublicationAction(
     }
 
     if (pubAssets) {
-      const safeCoverUrl =
-        pubAssets.cover_image_url &&
-        isOwnedPublicationAssetUrl(pubAssets.cover_image_url, publicationId, pubAssets.author_id)
-          ? pubAssets.cover_image_url
-          : null;
-      const safeContentGl = filterOwnedPublicationInlineHtml(
-        pubAssets.content?.gl,
-        publicationId,
-        pubAssets.author_id
-      );
-      const safeContentEs = filterOwnedPublicationInlineHtml(
-        pubAssets.content?.es,
-        publicationId,
-        pubAssets.author_id
-      );
+      const hasCoverOrContent =
+        Boolean(pubAssets.cover_image_url) ||
+        Boolean(pubAssets.content && Object.values(pubAssets.content).some(Boolean));
 
-      if (safeCoverUrl || safeContentGl || safeContentEs) {
+      if (hasCoverOrContent) {
         try {
           await cleanupPublicationImages(supabase, {
-            coverUrl: safeCoverUrl,
-            contentGl: safeContentGl,
-            contentEs: safeContentEs,
+            coverUrl: pubAssets.cover_image_url,
+            content: pubAssets.content,
+            ownership: {
+              publicationId,
+              authorId: pubAssets.author_id,
+            },
           });
         } catch (cleanupErr) {
           console.error(

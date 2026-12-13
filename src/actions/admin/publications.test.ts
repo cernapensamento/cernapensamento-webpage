@@ -346,8 +346,14 @@ describe('Admin Publication Server Actions', () => {
         expect.objectContaining({
           coverUrl:
             `https://example.supabase.co/storage/v1/object/public/media/publications/${PUB_ID}/cover.webp`,
-          contentGl: expect.stringContaining('gl.webp'),
-          contentEs: expect.stringContaining('es.webp'),
+          content: {
+            gl: expect.stringContaining('gl.webp'),
+            es: expect.stringContaining('es.webp'),
+          },
+          ownership: {
+            publicationId: PUB_ID,
+            authorId: 'author-9',
+          },
         })
       );
       expect(mockRevalidatePath).toHaveBeenCalledWith('/gl');
@@ -375,6 +381,54 @@ describe('Admin Publication Server Actions', () => {
           status: 'success',
         })
       );
+    });
+
+    it('blocks regex-bypass victim paths from reaching storage.remove during admin deletion', async () => {
+      setAuth([PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.PUBLICATIONS_DELETE_ANY]);
+
+      const mockRemove = vi.fn().mockResolvedValue({ data: [], error: null });
+      const mockStorageFrom = vi.fn().mockReturnValue({ remove: mockRemove });
+      const maybeSingle = vi
+        .fn()
+        .mockResolvedValue({ data: { slug: 'borrador-malicioso', status: PUBLICATION_STATUSES.DRAFT }, error: null });
+      const eq = vi.fn(() => ({ maybeSingle }));
+      const select = vi.fn(() => ({ eq }));
+      const from = vi.fn(() => ({ select }));
+      mockCreateServerSupabaseClient.mockResolvedValue({
+        from,
+        rpc: mockRpc,
+        storage: { from: mockStorageFrom },
+      });
+
+      const actualStorage = await vi.importActual<typeof import('@/lib/storage')>('@/lib/storage');
+      mockCleanupPublicationImages.mockImplementationOnce(actualStorage.cleanupPublicationImages);
+      mockSweepPublicationStorageFolder.mockResolvedValueOnce(undefined);
+      mockDeletePublication.mockResolvedValueOnce({ success: true, error: null });
+
+      const victimUserId = '99999999-9999-4999-8999-999999999999';
+      const otherPubId = '88888888-8888-4888-8888-888888888888';
+
+      mockGetPublicationAssetsForCleanup.mockResolvedValueOnce({
+        author_id: USER_OLD_ID,
+        cover_image_url: `https://example.supabase.co/storage/v1/object/public/media/publications/${otherPubId}/victim-cover.webp`,
+        content: {
+          gl: [
+            `<p><img src="https://example.supabase.co/storage/v1/object/public/media/publications/${PUB_ID}/inline/owned.webp" /></p>`,
+            `<p><img data-src="users/${victimUserId}/avatar.webp" /></p>`,
+            `<p><img alt=""src="publications/${otherPubId}/cover.webp" /></p>`,
+            `<p><img src="publications/${otherPubId}/mismatch.webp' /></p>`,
+            `<p><img src="users/${victimUserId}/unclosed.webp"`,
+          ].join(''),
+          es: null,
+        },
+      });
+
+      const res = await adminDeletePublicationAction(PUB_ID, 'gl');
+
+      expect(res).toEqual({ success: true });
+      expect(mockStorageFrom).toHaveBeenCalledWith('media');
+      expect(mockRemove).toHaveBeenCalledTimes(1);
+      expect(mockRemove).toHaveBeenCalledWith([`publications/${PUB_ID}/inline/owned.webp`]);
     });
   });
 

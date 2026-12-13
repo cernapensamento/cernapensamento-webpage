@@ -10,6 +10,7 @@ import {
   decodeSafeStoragePath,
   extractBucketAndPathFromUrl,
   extractInlineStoragePaths,
+  isOwnedPublicationAssetUrl,
 } from './paths';
 
 export * from './constants';
@@ -158,10 +159,19 @@ export async function removeStorageImages(
   }
 }
 
+export interface PublicationAssetOwnership {
+  publicationId: string;
+  authorId: string | null;
+}
+
 /**
  * Attempts deletion of the cover and unique recognized inline image paths from
  * all locale entries present in `content` (and legacy `contentGl`/`contentEs` params).
  * Inline paths are resolved in `media`; the cover retains its recognized bucket.
+ * When `ownership` is provided, every extracted candidate path (cover and inline)
+ * is verified via `isOwnedPublicationAssetUrl` after path extraction and before
+ * calling `removeStorageImages`, preventing HTML-level regex bypasses from deleting
+ * foreign or unowned storage objects.
  * Returned storage errors are ignored, while thrown SDK errors propagate.
  * Empty input performs no deletions.
  */
@@ -172,11 +182,13 @@ export async function cleanupPublicationImages(
     content,
     contentGl,
     contentEs,
+    ownership,
   }: {
     coverUrl?: string | null;
     content?: Record<string, string | null | undefined> | null;
     contentGl?: string | null;
     contentEs?: string | null;
+    ownership?: PublicationAssetOwnership;
   }
 ): Promise<void> {
   const htmlValues: (string | null | undefined)[] = [
@@ -186,9 +198,15 @@ export async function cleanupPublicationImages(
   ];
   const inlinePaths = htmlValues.flatMap((html) => extractInlineStoragePaths(html));
 
-  const allItems = Array.from(
+  const candidateItems = Array.from(
     new Set([...(coverUrl ? [coverUrl] : []), ...inlinePaths])
   );
+
+  const allItems = ownership
+    ? candidateItems.filter((item) =>
+        isOwnedPublicationAssetUrl(item, ownership.publicationId, ownership.authorId)
+      )
+    : candidateItems;
 
   if (allItems.length > 0) {
     await removeStorageImages(supabase, allItems);
