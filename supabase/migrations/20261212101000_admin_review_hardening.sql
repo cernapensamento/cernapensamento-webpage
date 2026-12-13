@@ -2,9 +2,9 @@
 -- 1. admin_list_users: cap search length (<= 200, SQLSTATE 22023), clamp offset (<= 250000),
 --    and collapse the 3 correlated publications subqueries into a single LEFT JOIN LATERAL.
 -- 2. admin_list_storage_objects: cap search and prefix lengths (<= 200, SQLSTATE 22023).
--- 3. reassign_publication_author: short-circuit no-op self-reassignment (avoid unnecessary
---    UPDATE / updated_at churn), lock target user row FOR KEY SHARE, and revoke unnecessary
---    service_role EXECUTE privilege.
+-- 3. reassign_publication_author: require both admin:access and publications:update_any,
+--    short-circuit no-op self-reassignment (avoid unnecessary UPDATE / updated_at churn),
+--    lock target user row FOR KEY SHARE, and revoke unnecessary service_role EXECUTE privilege.
 
 -- 1. Harden & optimize public.admin_list_users
 CREATE OR REPLACE FUNCTION public.admin_list_users(
@@ -300,8 +300,11 @@ DECLARE
   v_new_author_slug text;
   v_is_eligible boolean;
 BEGIN
-  IF NOT public.has_permission('publications:update_any') THEN
-    RAISE EXCEPTION 'Forbidden: missing publications:update_any permission.'
+  IF NOT (
+    public.has_permission('admin:access')
+    AND public.has_permission('publications:update_any')
+  ) THEN
+    RAISE EXCEPTION 'Forbidden: missing admin:access or publications:update_any permission.'
       USING ERRCODE = '42501';
   END IF;
 

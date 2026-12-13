@@ -52,6 +52,9 @@ describe.skipIf(!isDbTestEnabled)(
 
     it('blocks direct UPDATE(author_id), rejects unauthorized callers & ineligible targets, and allows authorized reassignment', async () => {
       const { client: adminClient } = await createAuthenticatedClient('admin@cernapensamento.org');
+      const { client: founderClient } = await createAuthenticatedClient(
+        'diegoaraujo@cernapensamento.org'
+      );
       const { client: memberClient, user: memberUser } = await createAuthenticatedClient(
         'martino.rodriguez@cerna.org'
       );
@@ -85,7 +88,17 @@ describe.skipIf(!isDbTestEnabled)(
         .eq(PUBLICATION_COLS.ID, pub!.id);
       expect(directUpdateErr).not.toBeNull();
 
-      // 2. Unauthorized callers (member, reader) cannot invoke reassign_publication_author
+      // 2. Unauthorized callers (founder without admin:access, member, reader) cannot invoke reassign_publication_author
+      const { error: founderRpcErr } = await founderClient.rpc(
+        DB_RPCS.REASSIGN_PUBLICATION_AUTHOR,
+        {
+          p_publication_id: pub!.id,
+          p_new_author_id: guestUser.id,
+        }
+      );
+      expect(founderRpcErr).not.toBeNull();
+      expect(founderRpcErr?.code).toBe('42501');
+
       const { error: memberRpcErr } = await memberClient.rpc(
         DB_RPCS.REASSIGN_PUBLICATION_AUTHOR,
         {

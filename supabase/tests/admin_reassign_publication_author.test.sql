@@ -49,13 +49,18 @@ SELECT ok(
   'column-level UPDATE(author_id) remains revoked from authenticated'
 );
 
--- 3. Seed synthetic role (only publications:update_any, no desk:access) and users
+-- 3. Seed synthetic roles (one with publications:update_any only, one with admin:access + publications:update_any) and users
 INSERT INTO public.roles (id, is_public, public_priority)
-VALUES ('pub_reassigner_test', false, NULL)
+VALUES
+  ('pub_update_only_test', false, NULL),
+  ('pub_reassigner_test', false, NULL)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.role_permissions (role_id, permission)
-VALUES ('pub_reassigner_test', 'publications:update_any')
+VALUES
+  ('pub_update_only_test', 'publications:update_any'),
+  ('pub_reassigner_test', 'admin:access'),
+  ('pub_reassigner_test', 'publications:update_any')
 ON CONFLICT (role_id, permission) DO NOTHING;
 
 INSERT INTO auth.users (id, email, raw_user_meta_data)
@@ -64,7 +69,9 @@ VALUES
   ('30000000-0000-0000-0000-000000000002', 'guest-target-t03@example.test', '{"full_name":"Guest Target T03"}'),
   ('30000000-0000-0000-0000-000000000003', 'reader-target-t03@example.test', '{"full_name":"Reader Target T03"}'),
   ('30000000-0000-0000-0000-000000000004', 'reassigner-t03@example.test', '{"full_name":"Reassigner T03"}'),
-  ('30000000-0000-0000-0000-000000000005', 'roleless-t03@example.test', '{"full_name":"Roleless T03"}');
+  ('30000000-0000-0000-0000-000000000005', 'roleless-t03@example.test', '{"full_name":"Roleless T03"}'),
+  ('30000000-0000-0000-0000-000000000006', 'founder-t03@example.test', '{"full_name":"Founder T03"}'),
+  ('30000000-0000-0000-0000-000000000007', 'update-only-t03@example.test', '{"full_name":"Update Only T03"}');
 
 INSERT INTO public.users (id, full_name, slug)
 VALUES
@@ -72,7 +79,9 @@ VALUES
   ('30000000-0000-0000-0000-000000000002', 'Guest Target T03', 'guest-target-t03'),
   ('30000000-0000-0000-0000-000000000003', 'Reader Target T03', 'reader-target-t03'),
   ('30000000-0000-0000-0000-000000000004', 'Reassigner T03', 'reassigner-t03'),
-  ('30000000-0000-0000-0000-000000000005', 'Roleless T03', 'roleless-t03')
+  ('30000000-0000-0000-0000-000000000005', 'Roleless T03', 'roleless-t03'),
+  ('30000000-0000-0000-0000-000000000006', 'Founder T03', 'founder-t03'),
+  ('30000000-0000-0000-0000-000000000007', 'Update Only T03', 'update-only-t03')
 ON CONFLICT (id) DO UPDATE SET slug = EXCLUDED.slug;
 
 DELETE FROM public.user_roles
@@ -81,7 +90,9 @@ WHERE user_id IN (
   '30000000-0000-0000-0000-000000000002',
   '30000000-0000-0000-0000-000000000003',
   '30000000-0000-0000-0000-000000000004',
-  '30000000-0000-0000-0000-000000000005'
+  '30000000-0000-0000-0000-000000000005',
+  '30000000-0000-0000-0000-000000000006',
+  '30000000-0000-0000-0000-000000000007'
 );
 
 INSERT INTO public.user_roles (user_id, role_id)
@@ -89,7 +100,9 @@ VALUES
   ('30000000-0000-0000-0000-000000000001', 'member'),
   ('30000000-0000-0000-0000-000000000002', 'guest'),
   ('30000000-0000-0000-0000-000000000003', 'reader'),
-  ('30000000-0000-0000-0000-000000000004', 'pub_reassigner_test')
+  ('30000000-0000-0000-0000-000000000004', 'pub_reassigner_test'),
+  ('30000000-0000-0000-0000-000000000006', 'founder'),
+  ('30000000-0000-0000-0000-000000000007', 'pub_update_only_test')
 ON CONFLICT (user_id, role_id) DO NOTHING;
 
 INSERT INTO public.publications (id, author_id, slug, status, title, content)
@@ -102,27 +115,45 @@ VALUES (
   '{"gl":"<p>Contido T03</p>"}'
 );
 
--- 4. Unauthorized caller (member lacking publications:update_any) is rejected
+-- 4. Unauthorized caller (member lacking admin:access and publications:update_any) is rejected
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '30000000-0000-0000-0000-000000000001', true);
 
 SELECT throws_ok(
   $$ SELECT * FROM public.reassign_publication_author('31000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002') $$,
   '42501',
-  'Forbidden: missing publications:update_any permission.',
-  'member without publications:update_any cannot call reassign_publication_author'
+  'Forbidden: missing admin:access or publications:update_any permission.',
+  'member without admin:access and publications:update_any cannot call reassign_publication_author'
 );
 
--- 5. Reader lacking publications:update_any is rejected
+-- 5. Reader lacking admin:access and publications:update_any is rejected
 SELECT set_config('request.jwt.claim.sub', '30000000-0000-0000-0000-000000000003', true);
 SELECT throws_ok(
   $$ SELECT * FROM public.reassign_publication_author('31000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002') $$,
   '42501',
-  'Forbidden: missing publications:update_any permission.',
+  'Forbidden: missing admin:access or publications:update_any permission.',
   'reader cannot call reassign_publication_author'
 );
 
--- 6. Direct UPDATE(author_id) by caller with publications:update_any is blocked by column privileges
+-- 5b. Founder (holds publications:update_any but lacks admin:access) is rejected
+SELECT set_config('request.jwt.claim.sub', '30000000-0000-0000-0000-000000000006', true);
+SELECT throws_ok(
+  $$ SELECT * FROM public.reassign_publication_author('31000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002') $$,
+  '42501',
+  'Forbidden: missing admin:access or publications:update_any permission.',
+  'founder lacking admin:access cannot call reassign_publication_author'
+);
+
+-- 5c. Synthetic caller with publications:update_any alone (lacking admin:access) is rejected
+SELECT set_config('request.jwt.claim.sub', '30000000-0000-0000-0000-000000000007', true);
+SELECT throws_ok(
+  $$ SELECT * FROM public.reassign_publication_author('31000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002') $$,
+  '42501',
+  'Forbidden: missing admin:access or publications:update_any permission.',
+  'caller with publications:update_any alone cannot call reassign_publication_author'
+);
+
+-- 6. Direct UPDATE(author_id) by caller with admin:access + publications:update_any is blocked by column privileges
 SELECT set_config('request.jwt.claim.sub', '30000000-0000-0000-0000-000000000004', true);
 SELECT throws_ok(
   $$ UPDATE public.publications SET author_id = '30000000-0000-0000-0000-000000000002' WHERE id = '31000000-0000-0000-0000-000000000001' $$,

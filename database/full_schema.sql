@@ -839,8 +839,11 @@ DECLARE
   v_new_author_slug text;
   v_is_eligible boolean;
 BEGIN
-  IF NOT public.has_permission('publications:update_any') THEN
-    RAISE EXCEPTION 'Forbidden: missing publications:update_any permission.'
+  IF NOT (
+    public.has_permission('admin:access')
+    AND public.has_permission('publications:update_any')
+  ) THEN
+    RAISE EXCEPTION 'Forbidden: missing admin:access or publications:update_any permission.'
       USING ERRCODE = '42501';
   END IF;
 
