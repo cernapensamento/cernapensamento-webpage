@@ -219,7 +219,17 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
+  IF v_prefix IS NOT NULL AND length(v_prefix) > 200 THEN
+    RAISE EXCEPTION 'Prefix exceeds maximum length of 200 characters.'
+      USING ERRCODE = '22023';
+  END IF;
+
   IF v_search_raw IS NOT NULL THEN
+    IF length(v_search_raw) > 200 THEN
+      RAISE EXCEPTION 'Search query exceeds maximum length of 200 characters.'
+        USING ERRCODE = '22023';
+    END IF;
+
     v_search_escaped := replace(
       replace(
         replace(v_search_raw, '\', '\\'),
@@ -321,10 +331,14 @@ BEGIN
   END IF;
 
   v_limit := LEAST(GREATEST(COALESCE(p_limit, 25), 1), 100);
-  v_offset := GREATEST(COALESCE(p_offset, 0), 0);
+  v_offset := LEAST(GREATEST(COALESCE(p_offset, 0), 0), 250000);
 
   v_search := NULLIF(btrim(COALESCE(p_search, '')), '');
   IF v_search IS NOT NULL THEN
+    IF length(v_search) > 200 THEN
+      RAISE EXCEPTION 'Search query exceeds maximum length of 200 characters.'
+        USING ERRCODE = '22023';
+    END IF;
     v_pattern := '%' || replace(replace(replace(v_search, '\', '\\'), '%', '\%'), '_', '\_') || '%';
   END IF;
 
@@ -387,33 +401,9 @@ BEGIN
       ),
       ARRAY[]::text[]
     ) AS roles,
-    COALESCE(
-      (
-        SELECT COUNT(*)::integer
-        FROM public.publications p
-        WHERE p.author_id = f.id
-          AND p.status = 'draft'::public.publication_status
-      ),
-      0
-    ) AS draft_count,
-    COALESCE(
-      (
-        SELECT COUNT(*)::integer
-        FROM public.publications p
-        WHERE p.author_id = f.id
-          AND p.status = 'in_review'::public.publication_status
-      ),
-      0
-    ) AS in_review_count,
-    COALESCE(
-      (
-        SELECT COUNT(*)::integer
-        FROM public.publications p
-        WHERE p.author_id = f.id
-          AND p.status = 'published'::public.publication_status
-      ),
-      0
-    ) AS published_count,
+    COALESCE(pub_counts.draft_count, 0) AS draft_count,
+    COALESCE(pub_counts.in_review_count, 0) AS in_review_count,
+    COALESCE(pub_counts.published_count, 0) AS published_count,
     COALESCE(
       (
         SELECT COUNT(*)::integer
@@ -424,6 +414,14 @@ BEGIN
     ) AS comments_count,
     f.total_count
   FROM filtered f
+  LEFT JOIN LATERAL (
+    SELECT
+      COUNT(*) FILTER (WHERE p.status = 'draft'::public.publication_status)::integer AS draft_count,
+      COUNT(*) FILTER (WHERE p.status = 'in_review'::public.publication_status)::integer AS in_review_count,
+      COUNT(*) FILTER (WHERE p.status = 'published'::public.publication_status)::integer AS published_count
+    FROM public.publications p
+    WHERE p.author_id = f.id
+  ) pub_counts ON true
   ORDER BY f.created_at DESC NULLS LAST, f.id DESC;
 END;
 $$;
@@ -865,7 +863,8 @@ BEGIN
   SELECT u.slug
   INTO v_new_author_slug
   FROM public.users u
-  WHERE u.id = p_new_author_id;
+  WHERE u.id = p_new_author_id
+  FOR KEY SHARE;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Target author not found.'
@@ -883,6 +882,19 @@ BEGIN
   IF NOT v_is_eligible THEN
     RAISE EXCEPTION 'Target author is not eligible: missing publications:create permission.'
       USING ERRCODE = '22023';
+  END IF;
+
+  -- Short-circuit no-op self-reassignment to avoid unnecessary UPDATE / updated_at churn
+  IF p_new_author_id = v_prev_author_id THEN
+    RETURN QUERY
+    SELECT
+      p_publication_id,
+      v_prev_author_id,
+      p_new_author_id,
+      v_slug,
+      v_new_author_slug,
+      v_new_author_slug;
+    RETURN;
   END IF;
 
   SELECT u.slug
@@ -1905,7 +1917,6 @@ GRANT ALL ON FUNCTION "public"."prevent_removing_last_admin"() TO "service_role"
 
 REVOKE ALL ON FUNCTION "public"."reassign_publication_author"("p_publication_id" "uuid", "p_new_author_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."reassign_publication_author"("p_publication_id" "uuid", "p_new_author_id" "uuid") TO "authenticated";
-GRANT ALL ON FUNCTION "public"."reassign_publication_author"("p_publication_id" "uuid", "p_new_author_id" "uuid") TO "service_role";
 
 
 
