@@ -26,11 +26,11 @@ SELECT results_eq(
   'roles table seeds all 5 roles with correct is_public and public_priority'
 );
 
--- 19 atomic permissions seeded accurately across roles
+-- 24 atomic permissions seeded accurately across roles
 SELECT is(
   (SELECT count(DISTINCT permission) FROM public.role_permissions),
-  19::bigint,
-  'exactly 19 distinct atomic permissions are seeded'
+  24::bigint,
+  'exactly 24 distinct atomic permissions are seeded'
 );
 
 SELECT is(
@@ -95,6 +95,7 @@ SELECT is(
 SELECT is(
   (SELECT array_agg(permission ORDER BY permission) FROM public.role_permissions WHERE role_id = 'admin'),
   ARRAY[
+    'admin:access',
     'ai:translate',
     'comments:delete_any',
     'desk:access',
@@ -105,17 +106,21 @@ SELECT is(
     'publications:delete_own',
     'publications:pin',
     'publications:publish',
+    'publications:read_all',
     'publications:review',
     'publications:update_any',
     'publications:update_own',
     'publications:write_unlimited',
+    'storage:read',
     'tags:create',
     'tags:delete',
     'tags:update',
     'users:assign_role',
+    'users:delete',
+    'users:read',
     'users:revoke_role'
   ]::text[],
-  'admin role has all 19 permissions'
+  'admin role has all 24 permissions'
 );
 
 -- Seeded users check: every seeded public.users row has at least one role in user_roles
@@ -200,7 +205,7 @@ SELECT is(
     WHERE public.has_permission(p.permission) IS DISTINCT FROM FALSE
   ),
   0::bigint,
-  'user with zero roles evaluates has_permission() to false for all 19 permissions'
+  'user with zero roles evaluates has_permission() to false for all 24 permissions'
 );
 
 -- Immediate grant effect without JWT change

@@ -4,7 +4,9 @@ import {
   uploadStorageImage,
   removeStorageImages,
   cleanupPublicationImages,
+  isOwnedPublicationAssetUrl,
   sweepPublicationStorageFolder,
+  sweepUserAvatarStorageFolder,
 } from './index';
 import * as compressModule from './compress';
 
@@ -177,6 +179,71 @@ describe('Storage index module', () => {
         ])
       );
     });
+
+    it('enforces post-extraction ownership filtering against regex-bypass HTML payloads alongside owned images', async () => {
+      const pubId = '11111111-1111-4111-8111-111111111111';
+      const authorId = '22222222-2222-4222-8222-222222222222';
+      const victimUserId = '99999999-9999-4999-8999-999999999999';
+      const otherPubId = '88888888-8888-4888-8888-888888888888';
+
+      await cleanupPublicationImages(mockSupabase, {
+        coverUrl: `https://supabase.co/storage/v1/object/public/media/publications/${otherPubId}/victim-cover.webp`,
+        content: {
+          gl: [
+            // Valid owned inline image (canonical + legacy author-scoped)
+            `<p><img src="https://supabase.co/storage/v1/object/public/media/publications/${pubId}/inline/owned.webp" /></p>`,
+            `<p><img src="https://supabase.co/storage/v1/object/public/media/publications/inline/${authorId}/owned-legacy.webp" /></p>`,
+            // Bypass 1: data-src attribute (matched by loose regex src=...)
+            `<p><img data-src="users/${victimUserId}/avatar-rel.webp" /></p>`,
+            `<p><img data-src="https://supabase.co/storage/v1/object/public/media/users/${victimUserId}/avatar-url.webp" /></p>`,
+            // Bypass 2: missing whitespace before src=
+            `<p><img alt=""src="https://supabase.co/storage/v1/object/public/media/publications/${otherPubId}/cover-nospace.webp" /></p>`,
+            `<p><img alt=""src="users/${victimUserId}/avatar-nospace.webp" /></p>`,
+            // Bypass 3: mismatched quotes
+            `<p><img src="https://supabase.co/storage/v1/object/public/media/publications/${otherPubId}/inline/mismatch1.webp' /></p>`,
+            `<p><img src='users/${victimUserId}/mismatch2.webp" /></p>`,
+            // Bypass 4: unclosed <img> tag
+            `<p><img src="https://supabase.co/storage/v1/object/public/media/users/${victimUserId}/unclosed.webp"`,
+          ].join(''),
+          es: [
+            `<p><img src="https://supabase.co/storage/v1/object/public/media/_orphans/orphan.webp" /></p>`,
+            `<p><img src="https://supabase.co/storage/v1/object/public/media/publications/${pubId}/../${otherPubId}/traversal.webp" /></p>`,
+            `<p><img src="https://supabase.co/storage/v1/object/public/media/publications/${pubId}/%2e%2e/${otherPubId}/encoded-traversal.webp" /></p>`,
+          ].join(''),
+        },
+        ownership: { publicationId: pubId, authorId },
+      });
+
+      expect(mockFrom).toHaveBeenCalledTimes(1);
+      expect(mockFrom).toHaveBeenCalledWith('media');
+      expect(mockRemove).toHaveBeenCalledTimes(1);
+      expect(mockRemove).toHaveBeenCalledWith([
+        `publications/${pubId}/inline/owned.webp`,
+        `publications/inline/${authorId}/owned-legacy.webp`,
+      ]);
+    });
+
+    it('never invokes remove() when ownership filtering rejects every extracted candidate path', async () => {
+      const pubId = '11111111-1111-4111-8111-111111111111';
+      const authorId = '22222222-2222-4222-8222-222222222222';
+      const victimUserId = '99999999-9999-4999-8999-999999999999';
+      const otherPubId = '88888888-8888-4888-8888-888888888888';
+
+      await cleanupPublicationImages(mockSupabase, {
+        coverUrl: `https://supabase.co/storage/v1/object/public/media/users/${victimUserId}/avatar.webp`,
+        content: {
+          gl: [
+            `<img data-src="users/${victimUserId}/avatar-1.webp" />`,
+            `<img alt=""src="publications/${otherPubId}/cover.webp" />`,
+            `<img src="publications/${otherPubId}/mismatch.webp' />`,
+            `<img src="users/${victimUserId}/unclosed.webp"`,
+          ].join(''),
+        },
+        ownership: { publicationId: pubId, authorId },
+      });
+
+      expect(mockRemove).not.toHaveBeenCalled();
+    });
   });
 
   describe('pagination and batched removal', () => {
@@ -262,6 +329,122 @@ describe('Storage index module', () => {
       expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
 
       consoleErrorSpy.mockRestore();
+    });
+
+    it('sweepUserAvatarStorageFolder removes objects under users/{userId}/ and owned legacy avatar URLs without removing other users assets', async () => {
+      const mockList = vi.fn().mockResolvedValue({
+        data: [
+          { name: 'avatar-1.webp', id: 'id-1' },
+          { name: 'avatar-2.webp', id: 'id-2' },
+          { name: 'nested', id: null },
+        ],
+        error: null,
+      });
+
+      mockFrom.mockReturnValue({
+        list: mockList,
+        remove: mockRemove,
+      });
+
+      const result = await sweepUserAvatarStorageFolder(
+        mockSupabase,
+        'user-123',
+        'https://supabase.co/storage/v1/object/public/media/profiles/user-123/avatar-legacy.webp'
+      );
+
+      expect(result).toEqual({ ok: true, removedCount: 3, warnings: [] });
+      expect(mockList).toHaveBeenCalledWith('users/user-123', { limit: 1000, offset: 0 });
+      expect(mockRemove).toHaveBeenCalledWith([
+        'users/user-123/avatar-1.webp',
+        'users/user-123/avatar-2.webp',
+        'profiles/user-123/avatar-legacy.webp',
+      ]);
+    });
+
+    it('sweepUserAvatarStorageFolder ignores legacy URLs not owned by the target user', async () => {
+      const mockList = vi.fn().mockResolvedValue({ data: [], error: null });
+      mockFrom.mockReturnValue({
+        list: mockList,
+        remove: mockRemove,
+      });
+
+      const result = await sweepUserAvatarStorageFolder(
+        mockSupabase,
+        'user-123',
+        'https://supabase.co/storage/v1/object/public/media/users/other-user/avatar.webp'
+      );
+
+      expect(result).toEqual({ ok: true, removedCount: 0, warnings: [] });
+      expect(mockRemove).not.toHaveBeenCalled();
+    });
+
+    it('sweepUserAvatarStorageFolder rejects path traversal segments in legacy avatar URLs', async () => {
+      const mockList = vi.fn().mockResolvedValue({ data: [], error: null });
+      mockFrom.mockReturnValue({
+        list: mockList,
+        remove: mockRemove,
+      });
+
+      const maliciousUrls = [
+        'https://supabase.co/storage/v1/object/public/media/users/user-123/../other-user/avatar.webp',
+        'https://supabase.co/storage/v1/object/public/media/users/user-123/%2e%2e/other-user/avatar.webp',
+        'https://supabase.co/storage/v1/object/public/media/profiles/user-123/%2E%2E/other-user/avatar.webp',
+        'https://supabase.co/storage/v1/object/public/media/users/user-123\\..\\other-user\\avatar.webp',
+      ];
+
+      for (const url of maliciousUrls) {
+        const result = await sweepUserAvatarStorageFolder(mockSupabase, 'user-123', url);
+        expect(result).toEqual({ ok: true, removedCount: 0, warnings: [] });
+      }
+      expect(mockRemove).not.toHaveBeenCalled();
+    });
+
+    it('sweepUserAvatarStorageFolder is best-effort and never throws on storage SDK errors', async () => {
+      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const mockList = vi.fn().mockRejectedValue(new Error('Storage offline'));
+      mockFrom.mockReturnValue({
+        list: mockList,
+        remove: mockRemove,
+      });
+
+      const result = await sweepUserAvatarStorageFolder(mockSupabase, 'user-123');
+
+      expect(result.ok).toBe(false);
+      expect(result.warnings.length).toBeGreaterThan(0);
+      consoleErrorSpy.mockRestore();
+    });
+
+    it('isOwnedPublicationAssetUrl accepts owned canonical/legacy paths and rejects encoded traversal', () => {
+      const pubId = '11111111-1111-4111-8111-111111111111';
+      const authorId = '22222222-2222-4222-8222-222222222222';
+
+      expect(
+        isOwnedPublicationAssetUrl(
+          `https://supabase.co/storage/v1/object/public/media/publications/${pubId}/cover.webp`,
+          pubId,
+          authorId
+        )
+      ).toBe(true);
+      expect(
+        isOwnedPublicationAssetUrl(
+          `https://supabase.co/storage/v1/object/public/media/publications/covers/${authorId}/cover.webp`,
+          pubId,
+          authorId
+        )
+      ).toBe(true);
+
+      const malicious = [
+        `https://supabase.co/storage/v1/object/public/media/publications/${pubId}/../other/cover.webp`,
+        `https://supabase.co/storage/v1/object/public/media/publications/${pubId}/%2e%2e/other/cover.webp`,
+        `https://supabase.co/storage/v1/object/public/media/publications/${pubId}/%2E%2E/other/cover.webp`,
+        `https://supabase.co/storage/v1/object/public/media/publications/${pubId}/%2f/other/cover.webp`,
+        `https://supabase.co/storage/v1/object/public/media/publications/${pubId}/%5c/other/cover.webp`,
+        `https://supabase.co/storage/v1/object/public/media/publications/${pubId}\\..\\other\\cover.webp`,
+        `https://supabase.co/storage/v1/object/public/media/publications/other-pub/cover.webp`,
+      ];
+      for (const url of malicious) {
+        expect(isOwnedPublicationAssetUrl(url, pubId, authorId)).toBe(false);
+      }
     });
   });
 });

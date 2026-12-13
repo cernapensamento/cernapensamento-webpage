@@ -8,7 +8,11 @@ import ArticleEditor, {
 } from '@/components/escritorio/ArticleEditor';
 import type { LocalizedString, PublicationDetail } from '@/lib/db/types';
 import { useToast } from '@/components/ui/FeedbackProvider';
-import { saveArticleAction, type SaveArticleInput } from '@/actions/articles';
+import {
+  saveArticleAction,
+  type SaveArticleInput,
+  type SaveArticleResult,
+} from '@/actions/articles';
 import { isDraftAction, type PermissionValue } from '@/lib/db/schema';
 import { getDictionaryClient, type Dictionary } from '@/dictionaries/client';
 import { i18n, type Locale } from '@/i18n-config';
@@ -96,6 +100,10 @@ interface Props {
   permissions?: readonly PermissionValue[];
   lang?: string;
   dict?: ArticleEditorDict;
+  /** Destination route after a successful save (defaults to `/${lang}/escritorio`). */
+  redirectTo?: string;
+  /** Optional save Server Action override (defaults to `saveArticleAction`). */
+  saveAction?: (input: SaveArticleInput) => Promise<SaveArticleResult>;
 }
 
 export default function EditarArticuloForm({
@@ -105,6 +113,8 @@ export default function EditarArticuloForm({
   permissions,
   lang: propLang,
   dict: propDict,
+  redirectTo,
+  saveAction = saveArticleAction,
 }: Props) {
   const pub = publication || articulo;
   if (mode === 'edit' && !pub) {
@@ -142,7 +152,7 @@ export default function EditarArticuloForm({
     setIsPublishing(true);
     try {
       const resolvedId = publicationId || data.id;
-      const result = await saveArticleAction(
+      const result = await saveAction(
         buildEditorSaveInput(data, {
           ...(resolvedId ? { id: resolvedId } : {}),
           action,
@@ -165,7 +175,7 @@ export default function EditarArticuloForm({
 
       toast.success(successMessage);
 
-      router.push(`/${routeLang}/escritorio`);
+      router.push(redirectTo || `/${routeLang}/escritorio`);
       return true;
     } catch (error: unknown) {
       console.error('[EditarArticuloForm] Unexpected error on save:', error);

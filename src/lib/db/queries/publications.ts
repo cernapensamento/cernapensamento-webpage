@@ -640,7 +640,7 @@ export async function updatePublicationStatus(
   id: string,
   status: PublicationStatus,
   client?: SupabaseClient
-): Promise<{ success: boolean; error: PostgrestError | null }> {
+): Promise<{ success: boolean; error: PostgrestError | null; affectedRows?: number }> {
   const supabase = await resolveClient(client);
   const updatePayload: Record<string, unknown> = {
     [PUBLICATION_COLS.STATUS]: status,
@@ -648,19 +648,30 @@ export async function updatePublicationStatus(
   if (status === PUBLICATION_STATUSES.DRAFT || status === PUBLICATION_STATUSES.IN_REVIEW) {
     updatePayload[PUBLICATION_COLS.PUBLISHED_AT] = null;
   }
-  let { error } = await supabase
+  let { data, error } = await supabase
     .from(DB_TABLES.PUBLICATIONS)
     .update(updatePayload)
-    .eq(PUBLICATION_COLS.ID, id);
+    .eq(PUBLICATION_COLS.ID, id)
+    .select(PUBLICATION_COLS.ID);
 
   if (isMissingColumnError(error, PUBLICATION_COLS.PUBLISHED_AT)) {
-    ({ error } = await supabase
+    ({ data, error } = await supabase
       .from(DB_TABLES.PUBLICATIONS)
       .update({ [PUBLICATION_COLS.STATUS]: status })
-      .eq(PUBLICATION_COLS.ID, id));
+      .eq(PUBLICATION_COLS.ID, id)
+      .select(PUBLICATION_COLS.ID));
   }
 
-  return { success: !error, error };
+  if (error) {
+    return { success: false, error, affectedRows: 0 };
+  }
+
+  const affectedRows = Array.isArray(data) ? data.length : 0;
+  if (affectedRows === 0) {
+    return { success: false, error: null, affectedRows: 0 };
+  }
+
+  return { success: true, error: null, affectedRows };
 }
 
 /**
@@ -719,17 +730,27 @@ export async function setPublicationPinned(
   id: string,
   isPinned: boolean,
   client?: SupabaseClient
-): Promise<{ success: boolean; error: unknown | null }> {
+): Promise<{ success: boolean; error: unknown | null; affectedRows?: number }> {
   try {
     const supabase = await resolveClient(client);
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from(DB_TABLES.PUBLICATIONS)
       .update({ [PUBLICATION_COLS.IS_PINNED]: isPinned })
-      .eq(PUBLICATION_COLS.ID, id);
+      .eq(PUBLICATION_COLS.ID, id)
+      .select(PUBLICATION_COLS.ID);
 
-    return { success: !error, error };
+    if (error) {
+      return { success: false, error, affectedRows: 0 };
+    }
+
+    const affectedRows = Array.isArray(data) ? data.length : 0;
+    if (affectedRows === 0) {
+      return { success: false, error: null, affectedRows: 0 };
+    }
+
+    return { success: true, error: null, affectedRows };
   } catch (err) {
-    return { success: false, error: err };
+    return { success: false, error: err, affectedRows: 0 };
   }
 }
 

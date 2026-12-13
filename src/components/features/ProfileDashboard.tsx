@@ -2,6 +2,7 @@
 
 import { useState, useRef, useMemo } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import type { User } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
@@ -13,7 +14,7 @@ import { getDictionaryClient, type Dictionary } from '@/dictionaries/client';
 import { i18n } from '@/i18n-config';
 import { useLocale } from '@/hooks/useLocale';
 import { resolveLocalizedText } from '@/lib/i18n/resolveLocalizedText';
-import { USER_COLS, USER_ROLES, resolveRoleLabel } from '@/lib/db/schema';
+import { PERMISSIONS, USER_COLS, USER_ROLES, hasPermission, resolveRoleLabel } from '@/lib/db/schema';
 import type { PermissionValue, UserRole, UserRow } from '@/lib/db/types';
 import { updateUserProfile } from '@/lib/db';
 import { uploadStorageImage, removeStorageImages, STORAGE_CATEGORIES } from '@/lib/storage';
@@ -87,6 +88,7 @@ export default function ProfileDashboard({ profile, user }: ProfileDashboardProp
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const targetUserId = profile?.id || user?.id;
+  const canAccessAdmin = hasPermission(profile?.permissions, PERMISSIONS.ADMIN_ACCESS);
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -232,6 +234,17 @@ export default function ProfileDashboard({ profile, user }: ProfileDashboardProp
             </p>
           </div>
         </div>
+        {canAccessAdmin && (
+          <Link
+            href={`/${lang}/admin`}
+            className="inline-flex items-center gap-2 px-4 py-2.5 border border-lines hover:border-gold bg-parchment text-charcoal hover:text-gold transition-colors text-[11px] font-sans font-bold uppercase tracking-[0.16em] shrink-0"
+          >
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+              admin_panel_settings
+            </span>
+            <span>{dashDict.adminPanelLink}</span>
+          </Link>
+        )}
       </div>
 
       {/* Content Section */}

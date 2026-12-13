@@ -119,3 +119,73 @@ export function extractInlineStoragePaths(html: string | null | undefined): stri
 
   return Array.from(paths);
 }
+
+/**
+ * Decodes and validates a storage object path against traversal, backslash, and
+ * percent-encoded dot/separator attacks (`%2e`, `%2f`, `%5c`).
+ * Returns the decoded path if safe, or `null` otherwise.
+ */
+export function decodeSafeStoragePath(path: string | null | undefined): string | null {
+  if (!path || typeof path !== 'string') return null;
+  if (path.includes('\\') || /%2e|%2f|%5c/i.test(path)) return null;
+
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return null;
+  }
+
+  if (decoded.includes('\\')) return null;
+  const segments = decoded.split('/');
+  if (segments.some((seg) => seg === '..' || seg === '.')) return null;
+
+  return decoded;
+}
+
+/**
+ * Verifies that a storage URL or relative path belongs to the given publication
+ * (`publications/{publicationId}/...`) or legacy author-scoped folder
+ * (`publications/covers/{authorId}/...`, `publications/inline/{authorId}/...`)
+ * inside the canonical `media` bucket, rejecting traversal and encoded separators.
+ */
+export function isOwnedPublicationAssetUrl(
+  url: string,
+  publicationId: string,
+  authorId: string | null
+): boolean {
+  const safePubId = publicationId.trim();
+  if (!safePubId) return false;
+
+  const extracted = extractBucketAndPathFromUrl(url);
+  if (!extracted || extracted.bucket !== STORAGE_BUCKET) return false;
+
+  const decoded = decodeSafeStoragePath(extracted.path);
+  if (!decoded) return false;
+
+  const segments = decoded.split('/').filter(Boolean);
+  if (segments.length === 0) return false;
+
+  if (
+    segments.length >= 3 &&
+    segments[0] === 'publications' &&
+    segments[1] === safePubId &&
+    safePubId !== 'covers' &&
+    safePubId !== 'inline'
+  ) {
+    return true;
+  }
+
+  if (!authorId) return false;
+
+  if (
+    segments.length >= 4 &&
+    segments[0] === 'publications' &&
+    (segments[1] === 'covers' || segments[1] === 'inline') &&
+    segments[2] === authorId
+  ) {
+    return true;
+  }
+
+  return false;
+}

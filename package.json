@@ -22,7 +22,7 @@
     "test": "vitest run --project unit --project components",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage --project unit --project components",
-    "test:db": "RUN_DB_TESTS=1 vitest run --project db",
+    "test:db": "RUN_DB_TESTS=1 vitest run --project db --no-file-parallelism",
     "test:e2e": "playwright test",
     "act:check": "act --dryrun",
     "act:test": "act push -j test",

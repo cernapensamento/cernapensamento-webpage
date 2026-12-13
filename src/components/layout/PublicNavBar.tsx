@@ -179,6 +179,7 @@ export default function PublicNavBar() {
 
   const canWrite = hasPermission(userProfile?.permissions, PERMISSIONS.DESK_ACCESS);
   const canCreate = hasPermission(userProfile?.permissions, PERMISSIONS.PUBLICATIONS_CREATE);
+  const canAccessAdmin = hasPermission(userProfile?.permissions, PERMISSIONS.ADMIN_ACCESS);
   const roles = userProfile?.roles ?? [];
   const displayRole =
     resolvePrimaryPublicRole(roles) ??
@@ -202,6 +203,12 @@ export default function PublicNavBar() {
       label: dict.nav.userMenu.newArticle,
       icon: 'edit_square',
       visible: canCreate,
+    },
+    {
+      href: `/${lang}/admin`,
+      label: dict.nav.userMenu.admin,
+      icon: 'admin_panel_settings',
+      visible: canAccessAdmin,
     },
   ].filter((item) => item.visible);
 

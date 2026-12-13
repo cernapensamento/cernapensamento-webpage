@@ -12,7 +12,11 @@ function collectUsedMaterialIcons(dir: string, found = new Set<string>()): Set<s
       collectUsedMaterialIcons(fullPath, found);
       continue;
     }
-    if (!/\.(tsx?|jsx?)$/.test(entry.name) || /\.test\.(tsx?|jsx?)$/.test(entry.name)) {
+    if (
+      !/\.(tsx?|jsx?)$/.test(entry.name) ||
+      /\.test\.(tsx?|jsx?)$/.test(entry.name) ||
+      entry.name === 'MaterialSymbolsLoader.tsx'
+    ) {
       continue;
     }
 
@@ -21,10 +25,10 @@ function collectUsedMaterialIcons(dir: string, found = new Set<string>()): Set<s
       continue;
     }
 
-    for (const match of source.matchAll(/data-icon=["']([a-z0-9_]+)["']/g)) {
+    for (const match of source.matchAll(/data-icon=["']([a-z][a-z0-9_]*)["']/g)) {
       found.add(match[1]);
     }
-    for (const match of source.matchAll(/\bicon\s*[:=]\s*["']([a-z0-9_]+)["']/g)) {
+    for (const match of source.matchAll(/\b(?:icon|iconName)\s*[:=]\s*["']([a-z][a-z0-9_]*)["']/g)) {
       found.add(match[1]);
     }
     for (const match of source.matchAll(/material-symbols[^>]*>([\s\S]*?)<\/span>/g)) {

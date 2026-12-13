@@ -1,5 +1,6 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
+import { PERMISSIONS } from '../schema';
 
 const isDbTestEnabled = process.env.RUN_DB_TESTS === '1';
 
@@ -19,6 +20,9 @@ describe.skipIf(!isDbTestEnabled)('RBAC RLS Integration Tests (Local Supabase)',
   const createdUserIds: string[] = [];
 
   afterAll(async () => {
+    if (createdUserIds.length > 0) {
+      await serviceClient.from('publications').delete().in('author_id', createdUserIds);
+    }
     for (const userId of createdUserIds) {
       await serviceClient.auth.admin.deleteUser(userId);
     }
@@ -165,11 +169,24 @@ describe.skipIf(!isDbTestEnabled)('RBAC RLS Integration Tests (Local Supabase)',
     expect(founderInsertError).not.toBeNull();
     expect(founderInsertError?.code).toBe('42501');
 
-    const { error: lastAdminDeleteError } = await adminClient
-      .from('user_roles')
-      .delete()
-      .eq('user_id', adminUser.id)
-      .eq('role_id', 'admin');
+    let lastAdminDeleteError: { message: string } | null = null;
+    try {
+      const { error } = await adminClient
+        .from('user_roles')
+        .delete()
+        .eq('user_id', adminUser.id)
+        .eq('role_id', 'admin');
+      lastAdminDeleteError = error;
+    } finally {
+      if (!lastAdminDeleteError) {
+        await serviceClient
+          .from('user_roles')
+          .upsert(
+            { user_id: adminUser.id, role_id: 'admin' },
+            { onConflict: 'user_id,role_id', ignoreDuplicates: true }
+          );
+      }
+    }
     expect(lastAdminDeleteError).not.toBeNull();
     expect(lastAdminDeleteError?.message).toMatch(/last remaining admin/i);
   });
@@ -220,5 +237,31 @@ describe.skipIf(!isDbTestEnabled)('RBAC RLS Integration Tests (Local Supabase)',
       type: 'article',
     });
     expect(liftedInsertError).toBeNull();
+  });
+
+  it('grants the five Admin Panel v1 permissions exclusively to admin (not founder or reader)', async () => {
+    const adminPermissions = [
+      PERMISSIONS.ADMIN_ACCESS,
+      PERMISSIONS.USERS_READ,
+      PERMISSIONS.USERS_DELETE,
+      PERMISSIONS.PUBLICATIONS_READ_ALL,
+      PERMISSIONS.STORAGE_READ,
+    ] as const;
+
+    const { client: adminClient } = await createAuthenticatedClient('admin@cernapensamento.org');
+    const { client: founderClient } = await createAuthenticatedClient('diegoaraujo@cernapensamento.org');
+    const { client: readerClient } = await createEphemeralUser('admin-perms-reader');
+
+    for (const perm of adminPermissions) {
+      const [{ data: adminHas }, { data: founderHas }, { data: readerHas }] = await Promise.all([
+        adminClient.rpc('has_permission', { required_permission: perm }),
+        founderClient.rpc('has_permission', { required_permission: perm }),
+        readerClient.rpc('has_permission', { required_permission: perm }),
+      ]);
+
+      expect(adminHas, `admin should hold ${perm}`).toBe(true);
+      expect(founderHas, `founder should NOT hold ${perm}`).toBe(false);
+      expect(readerHas, `reader should NOT hold ${perm}`).toBe(false);
+    }
   });
 });

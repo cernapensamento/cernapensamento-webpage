@@ -38,6 +38,12 @@ const KNOWN_EXACT_ROUTES = new Set([
   '/escritorio',
   '/escritorio/nuevo',
   '/escritorio/perfil',
+  '/admin',
+  '/admin/publications',
+  '/admin/users',
+  '/admin/tags',
+  '/admin/comments',
+  '/admin/storage',
   '/recuperar-password',
   '/actualizar-password',
   '/bad-request',
@@ -76,11 +82,12 @@ export function isKnownPath(pathname: string): boolean {
     return true;
   }
 
-  // 5. Dynamic routes: /articulo/[slug], /autor/[slug], /escritorio/editar/[slug]
+  // 5. Dynamic routes: /articulo/[slug], /autor/[slug], /escritorio/editar/[slug], /admin/publications/[slug]/edit
   if (
     /^\/articulo\/[^/]+$/.test(pathWithoutLocale) ||
     /^\/autor\/[^/]+$/.test(pathWithoutLocale) ||
-    /^\/escritorio\/editar\/[^/]+$/.test(pathWithoutLocale)
+    /^\/escritorio\/editar\/[^/]+$/.test(pathWithoutLocale) ||
+    /^\/admin\/publications\/[^/]+\/edit$/.test(pathWithoutLocale)
   ) {
     return true;
   }

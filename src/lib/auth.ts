@@ -130,9 +130,13 @@ export async function resolvePostAuthRedirectPath(
 ): Promise<string> {
   const locale = resolveLocale(lang);
   const { permissions } = await getUserRolesAndPermissions(user.id, supabase);
-  return hasPermission(permissions, PERMISSIONS.DESK_ACCESS)
-    ? `/${locale}/escritorio`
-    : `/${locale}/escritorio/perfil`;
+  if (hasPermission(permissions, PERMISSIONS.DESK_ACCESS)) {
+    return `/${locale}/escritorio`;
+  }
+  if (hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS)) {
+    return `/${locale}/admin`;
+  }
+  return `/${locale}/escritorio/perfil`;
 }
 
 /**

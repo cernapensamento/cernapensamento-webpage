@@ -45,10 +45,10 @@ describe('RBAC schema constants and permission helpers', () => {
     });
   });
 
-  it('defines all 19 atomic resource:action permissions', () => {
+  it('defines all 24 atomic resource:action permissions', () => {
     const values = Object.values(PERMISSIONS);
-    expect(values).toHaveLength(19);
-    expect(new Set(values).size).toBe(19);
+    expect(values).toHaveLength(24);
+    expect(new Set(values).size).toBe(24);
     expect(values).toEqual(
       expect.arrayContaining([
         'desk:access',
@@ -62,14 +62,19 @@ describe('RBAC schema constants and permission helpers', () => {
         'publications:pin',
         'publications:update_any',
         'publications:delete_any',
+        'publications:read_all',
         'media:upload_publication',
         'media:delete_any',
+        'storage:read',
         'tags:create',
         'tags:update',
         'tags:delete',
         'comments:delete_any',
         'users:assign_role',
         'users:revoke_role',
+        'users:read',
+        'users:delete',
+        'admin:access',
       ])
     );
   });
@@ -79,13 +84,26 @@ describe('RBAC schema constants and permission helpers', () => {
     expect(ROLE_PERMISSIONS[USER_ROLES.GUEST]).toHaveLength(7);
     expect(ROLE_PERMISSIONS[USER_ROLES.MEMBER]).toHaveLength(8);
     expect(ROLE_PERMISSIONS[USER_ROLES.FOUNDER]).toHaveLength(17);
-    expect(ROLE_PERMISSIONS[USER_ROLES.ADMIN]).toHaveLength(19);
+    expect(ROLE_PERMISSIONS[USER_ROLES.ADMIN]).toHaveLength(24);
 
     expect(ROLE_PERMISSIONS[USER_ROLES.MEMBER]).toContain(PERMISSIONS.PUBLICATIONS_WRITE_UNLIMITED);
     expect(ROLE_PERMISSIONS[USER_ROLES.GUEST]).not.toContain(PERMISSIONS.PUBLICATIONS_WRITE_UNLIMITED);
     expect(ROLE_PERMISSIONS[USER_ROLES.FOUNDER]).not.toContain(PERMISSIONS.USERS_ASSIGN_ROLE);
+    expect(ROLE_PERMISSIONS[USER_ROLES.FOUNDER]).not.toContain(PERMISSIONS.ADMIN_ACCESS);
+    expect(ROLE_PERMISSIONS[USER_ROLES.FOUNDER]).not.toContain(PERMISSIONS.USERS_READ);
+    expect(ROLE_PERMISSIONS[USER_ROLES.FOUNDER]).not.toContain(PERMISSIONS.USERS_DELETE);
+    expect(ROLE_PERMISSIONS[USER_ROLES.FOUNDER]).not.toContain(PERMISSIONS.PUBLICATIONS_READ_ALL);
+    expect(ROLE_PERMISSIONS[USER_ROLES.FOUNDER]).not.toContain(PERMISSIONS.STORAGE_READ);
     expect(ROLE_PERMISSIONS[USER_ROLES.ADMIN]).toEqual(
-      expect.arrayContaining([PERMISSIONS.USERS_ASSIGN_ROLE, PERMISSIONS.USERS_REVOKE_ROLE])
+      expect.arrayContaining([
+        PERMISSIONS.USERS_ASSIGN_ROLE,
+        PERMISSIONS.USERS_REVOKE_ROLE,
+        PERMISSIONS.ADMIN_ACCESS,
+        PERMISSIONS.USERS_READ,
+        PERMISSIONS.USERS_DELETE,
+        PERMISSIONS.PUBLICATIONS_READ_ALL,
+        PERMISSIONS.STORAGE_READ,
+      ])
     );
 
     expect(PUBLIC_ROLE_PRIORITY).toEqual([
@@ -113,8 +131,8 @@ describe('RBAC schema constants and permission helpers', () => {
     expect(guestMember).toContain(PERMISSIONS.PUBLICATIONS_WRITE_UNLIMITED);
 
     const founderAdmin = resolvePermissionsForRoles([USER_ROLES.FOUNDER, USER_ROLES.ADMIN]);
-    expect(founderAdmin).toHaveLength(19);
-    expect(new Set(founderAdmin).size).toBe(19);
+    expect(founderAdmin).toHaveLength(24);
+    expect(new Set(founderAdmin).size).toBe(24);
   });
 
   it('evaluates hasPermission, hasAnyPermission, and hasAllPermissions safely', () => {
@@ -264,5 +282,24 @@ describe('RBAC schema constants and permission helpers', () => {
     expect(
       canEditPublication(null, { author: { id: 'u-1' }, status: PUBLICATION_STATUSES.DRAFT }, 'u-1')
     ).toBe(false);
+  });
+
+  it('exposes newsletter_dispatches table, column, and status identifiers', () => {
+    expect(DB_TABLES.NEWSLETTER_DISPATCHES).toBe('newsletter_dispatches');
+    expect(schema.NEWSLETTER_DISPATCH_COLS).toEqual({
+      PUBLICATION_ID: 'publication_id',
+      REQUEST_ID: 'request_id',
+      ATTEMPTS: 'attempts',
+      STATUS: 'status',
+      NEXT_ATTEMPT_AT: 'next_attempt_at',
+      LAST_STATUS_CODE: 'last_status_code',
+    });
+    expect(schema.NEWSLETTER_DISPATCH_STATUSES).toEqual({
+      PENDING: 'pending',
+      DISPATCHED: 'dispatched',
+      CLAIMED: 'claimed',
+      COMPLETED: 'completed',
+      FAILED: 'failed',
+    });
   });
 });
