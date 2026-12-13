@@ -76,24 +76,32 @@ export default function AdminPublicationsTable({
   const canChangeAnyStatus = canPublish || canUpdateAny;
 
   const executeStatusChange = (row: AdminPublicationRow, targetStatus: PublicationStatus) => {
+    if (isPending) return;
     setBusyRowId(row.id);
     setModalError(null);
 
     startTransition(async () => {
-      const res = await adminUpdatePublicationStatusAction(row.id, targetStatus, lang);
-      setBusyRowId(null);
+      try {
+        const res = await adminUpdatePublicationStatusAction(row.id, targetStatus, lang);
 
-      if (!res.success) {
-        const message = res.error ?? pubDict.errors.statusUpdateFailed;
+        if (!res.success) {
+          const message = res.error ?? pubDict.errors.statusUpdateFailed;
+          setModalError(message);
+          toast.error(message);
+          return;
+        }
+
+        setPendingModal(null);
+        setModalError(null);
+        toast.success(pubDict.feedback.statusUpdated);
+        router.refresh();
+      } catch {
+        const message = pubDict.errors.statusUpdateFailed;
         setModalError(message);
         toast.error(message);
-        return;
+      } finally {
+        setBusyRowId(null);
       }
-
-      setPendingModal(null);
-      setModalError(null);
-      toast.success(pubDict.feedback.statusUpdated);
-      router.refresh();
     });
   };
 
@@ -101,7 +109,7 @@ export default function AdminPublicationsTable({
     row: AdminPublicationRow,
     targetStatus: PublicationStatus
   ) => {
-    if (targetStatus === row.status) return;
+    if (isPending || targetStatus === row.status) return;
     setModalError(null);
 
     if (targetStatus === PUBLICATION_STATUSES.PUBLISHED && row.newsletterSentAt === null) {
@@ -127,38 +135,51 @@ export default function AdminPublicationsTable({
     setBusyRowId(row.id);
 
     startTransition(async () => {
-      const res = await adminTogglePublicationPinAction(row.id, nextPinned, lang);
-      setBusyRowId(null);
+      try {
+        const res = await adminTogglePublicationPinAction(row.id, nextPinned, lang);
 
-      if (!res.success) {
-        toast.error(res.error ?? pubDict.errors.pinUpdateFailed);
-        return;
+        if (!res.success) {
+          toast.error(res.error ?? pubDict.errors.pinUpdateFailed);
+          return;
+        }
+
+        toast.success(nextPinned ? pubDict.feedback.pinned : pubDict.feedback.unpinned);
+        router.refresh();
+      } catch {
+        toast.error(pubDict.errors.pinUpdateFailed);
+      } finally {
+        setBusyRowId(null);
       }
-
-      toast.success(nextPinned ? pubDict.feedback.pinned : pubDict.feedback.unpinned);
-      router.refresh();
     });
   };
 
   const handleConfirmDelete = (row: AdminPublicationRow) => {
+    if (isPending) return;
     setBusyRowId(row.id);
     setModalError(null);
 
     startTransition(async () => {
-      const res = await adminDeletePublicationAction(row.id, lang);
-      setBusyRowId(null);
+      try {
+        const res = await adminDeletePublicationAction(row.id, lang);
 
-      if (!res.success) {
-        const message = res.error ?? pubDict.errors.deleteFailed;
+        if (!res.success) {
+          const message = res.error ?? pubDict.errors.deleteFailed;
+          setModalError(message);
+          toast.error(message);
+          return;
+        }
+
+        setPendingModal(null);
+        setModalError(null);
+        toast.success(pubDict.feedback.deleted);
+        router.refresh();
+      } catch {
+        const message = pubDict.errors.deleteFailed;
         setModalError(message);
         toast.error(message);
-        return;
+      } finally {
+        setBusyRowId(null);
       }
-
-      setPendingModal(null);
-      setModalError(null);
-      toast.success(pubDict.feedback.deleted);
-      router.refresh();
     });
   };
 

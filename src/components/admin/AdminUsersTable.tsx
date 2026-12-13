@@ -12,9 +12,9 @@ import {
   CANONICAL_ROLE_DISPLAY_ORDER,
   isProtectedAdminRole,
 } from '@/lib/db/queries/adminUsers';
+import { ADMIN_SECTIONS, buildAdminSectionPath } from '@/lib/admin/navigation';
 import {
   ADMIN_QUERY_KEYS,
-  buildAdminPageHref,
   buildAdminQueryString,
 } from '@/lib/admin/searchParams';
 import {
@@ -24,6 +24,7 @@ import {
 } from '@/actions/admin/users';
 import AdminSearchBar from './AdminSearchBar';
 import AdminConfirmModal, { type AdminConfirmImpactItem } from './AdminConfirmModal';
+import AdminPagination from './AdminPagination';
 
 export interface AdminUsersTableProps {
   lang: Locale;
@@ -33,8 +34,6 @@ export interface AdminUsersTableProps {
   canRevokeRole: boolean;
   canDeleteUser?: boolean;
   adminCount?: number;
-  /** Optional hook for additional per-row actions. */
-  renderRowActions?: (user: AdminUserListItem) => React.ReactNode;
 }
 
 interface PendingRoleChange {
@@ -98,7 +97,6 @@ export default function AdminUsersTable({
   canRevokeRole,
   canDeleteUser = false,
   adminCount,
-  renderRowActions,
 }: AdminUsersTableProps) {
   const dict = getDictionaryClient(lang);
   const t = dict.admin.users;
@@ -192,7 +190,7 @@ export default function AdminUsersTable({
   };
 
   const handleConfirmRoleChange = async () => {
-    if (!pendingChange || pendingChange.blockedReason) return;
+    if (!pendingChange || pendingChange.blockedReason || isMutating) return;
     setIsMutating(true);
     setModalError(null);
 
@@ -268,7 +266,7 @@ export default function AdminUsersTable({
   };
 
   const handleConfirmDeleteUser = async () => {
-    if (!pendingDeletion || pendingDeletion.blockedReason) return;
+    if (!pendingDeletion || pendingDeletion.blockedReason || isDeleting) return;
     setIsDeleting(true);
     setDeleteModalError(null);
 
@@ -297,7 +295,7 @@ export default function AdminUsersTable({
     }
   };
 
-  const basePath = `/${lang}/admin/users`;
+  const basePath = buildAdminSectionPath(lang, ADMIN_SECTIONS.USERS);
   const isOutOfRange = users.length === 0 && usersResult.page > 1;
   const currentSearchParamsString = searchParams.toString();
 
@@ -388,24 +386,15 @@ export default function AdminUsersTable({
         </div>
       )}
 
-      {/* Out-of-range or Empty State */}
-      {isOutOfRange ? (
-        <div className="border border-lines bg-surface p-8 text-center space-y-4">
-          <p className="font-sans text-sm text-charcoal/70">{paginationDict.outOfRange}</p>
-          <Link
-            href={buildAdminPageHref(basePath, currentSearchParamsString, 1)}
-            className="inline-flex items-center px-4 py-2 border border-charcoal bg-charcoal text-parchment hover:bg-gold hover:border-gold hover:text-charcoal transition-colors text-xs font-sans font-bold uppercase tracking-[0.14em]"
-          >
-            {paginationDict.backToFirstPage}
-          </Link>
-        </div>
-      ) : users.length === 0 ? (
-        <div className="border border-lines bg-surface p-8 text-center">
-          <p className="font-sans text-sm text-charcoal/70">{paginationDict.noResults}</p>
-        </div>
-      ) : (
-        /* Users Data Table */
-        <div className="border border-lines bg-parchment overflow-x-auto">
+      {/* Empty State or Users Data Table (out-of-range handled by AdminPagination) */}
+      {!isOutOfRange &&
+        (users.length === 0 ? (
+          <div className="border border-lines bg-surface p-8 text-center">
+            <p className="font-sans text-sm text-charcoal/70">{paginationDict.noResults}</p>
+          </div>
+        ) : (
+          /* Users Data Table */
+          <div className="border border-lines bg-parchment overflow-x-auto">
           <table className="w-full min-w-[820px] border-collapse text-left">
             <thead>
               <tr className="border-b border-lines bg-surface text-[10px] font-sans font-bold uppercase tracking-[0.16em] text-charcoal/60">
@@ -596,6 +585,7 @@ export default function AdminUsersTable({
                         <div className="inline-flex items-center gap-2">
                           <button
                             type="button"
+                            aria-expanded={isExpanded}
                             onClick={() =>
                               setExpandedUserId((prev) => (prev === item.id ? null : item.id))
                             }
@@ -613,7 +603,6 @@ export default function AdminUsersTable({
                               {t.deleteAction}
                             </button>
                           )}
-                          {renderRowActions?.(item)}
                         </div>
                       </td>
                     </tr>
@@ -677,54 +666,20 @@ export default function AdminUsersTable({
             </tbody>
           </table>
         </div>
-      )}
+        ))}
 
       {/* Pagination Bar */}
-      {usersResult.totalPages > 1 && !isOutOfRange && (
-        <div className="flex items-center justify-between gap-4 pt-2 text-xs font-sans">
-          <span className="text-charcoal/60 font-mono">
-            {paginationDict.pageOf
-              .replace('{page}', String(usersResult.page))
-              .replace('{total}', String(usersResult.totalPages))}
-          </span>
-
-          <div className="flex items-center gap-2">
-            {usersResult.page > 1 ? (
-              <Link
-                href={buildAdminPageHref(
-                  basePath,
-                  currentSearchParamsString,
-                  usersResult.page - 1
-                )}
-                className="px-3 py-1.5 border border-lines bg-surface text-charcoal hover:border-gold transition-colors font-bold uppercase tracking-wider"
-              >
-                {paginationDict.previous}
-              </Link>
-            ) : (
-              <span className="px-3 py-1.5 border border-lines bg-surface/40 text-charcoal/35 font-bold uppercase tracking-wider cursor-not-allowed">
-                {paginationDict.previous}
-              </span>
-            )}
-
-            {usersResult.page < usersResult.totalPages ? (
-              <Link
-                href={buildAdminPageHref(
-                  basePath,
-                  currentSearchParamsString,
-                  usersResult.page + 1
-                )}
-                className="px-3 py-1.5 border border-lines bg-surface text-charcoal hover:border-gold transition-colors font-bold uppercase tracking-wider"
-              >
-                {paginationDict.next}
-              </Link>
-            ) : (
-              <span className="px-3 py-1.5 border border-lines bg-surface/40 text-charcoal/35 font-bold uppercase tracking-wider cursor-not-allowed">
-                {paginationDict.next}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
+      <AdminPagination
+        lang={lang}
+        basePath={basePath}
+        currentQuery={currentSearchParamsString}
+        page={usersResult.page}
+        pageSize={usersResult.pageSize}
+        totalCount={usersResult.totalCount}
+        itemsCount={users.length}
+        showOutOfRangeWhenEmpty
+        hideWhenSinglePage
+      />
 
       {/* Role Grant / Revoke Confirmation Modal */}
       <AdminConfirmModal

@@ -1,4 +1,5 @@
 import React from 'react';
+import { notFound } from 'next/navigation';
 import { resolveLocale } from '@/i18n-config';
 import { getDictionary } from '@/dictionaries';
 import { getAuthenticatedUser } from '@/lib/auth';
@@ -45,6 +46,10 @@ export default async function AdminPublicationsPage({
     searchParams,
   ]);
   const lang = resolveLocale(resolvedParams?.lang);
+
+  if (!hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS)) {
+    notFound();
+  }
 
   if (!canAccessAdminSection(permissions, ADMIN_SECTIONS.PUBLICATIONS)) {
     return <AdminAccessDenied lang={lang} />;

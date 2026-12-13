@@ -1,4 +1,5 @@
 import React from 'react';
+import { notFound } from 'next/navigation';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { resolveLocale } from '@/i18n-config';
 import { listAdminTags, PERMISSIONS, hasPermission } from '@/lib/db';
@@ -25,6 +26,10 @@ export default async function AdminTagsPage({
     searchParams,
   ]);
   const lang = resolveLocale(resolvedParams?.lang);
+
+  if (!hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS)) {
+    notFound();
+  }
 
   if (!canAccessAdminSection(permissions, ADMIN_SECTIONS.TAGS)) {
     return <AdminAccessDenied lang={lang} />;

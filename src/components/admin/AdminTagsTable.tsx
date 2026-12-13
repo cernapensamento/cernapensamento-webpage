@@ -6,7 +6,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import type { AdminTagRow } from '@/lib/db';
 import type { Locale } from '@/i18n-config';
 import { getDictionaryClient } from '@/dictionaries/client';
-import { buildAdminPageHref } from '@/lib/admin/searchParams';
+import { ADMIN_SECTIONS, buildAdminSectionPath } from '@/lib/admin/navigation';
+import { ADMIN_PAGE_SIZES } from '@/lib/admin/searchParams';
 import { slugify } from '@/lib/utils/slug';
 import { useToast } from '@/components/ui/FeedbackProvider';
 import {
@@ -16,6 +17,7 @@ import {
 } from '@/actions/admin/tags';
 import AdminSearchBar from './AdminSearchBar';
 import AdminConfirmModal from './AdminConfirmModal';
+import AdminPagination from './AdminPagination';
 
 export interface AdminTagsTableProps {
   lang: Locale;
@@ -74,8 +76,8 @@ export default function AdminTagsTable({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const basePath = `/${lang}/admin/tags`;
-  const isOutOfRange = totalCount > 0 && tags.length === 0;
+  const basePath = buildAdminSectionPath(lang, ADMIN_SECTIONS.TAGS);
+  const isOutOfRange = totalCount > 0 && tags.length === 0 && page > totalPages;
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,6 +116,8 @@ export default function AdminTagsTable({
       setNewNameEs('');
       toast.success(t.create.success);
       router.refresh();
+    } catch {
+      setCreateError(t.errors.createFailed);
     } finally {
       setIsCreating(false);
     }
@@ -183,6 +187,8 @@ export default function AdminTagsTable({
       setEditingCell(null);
       toast.success(t.edit.success);
       router.refresh();
+    } catch {
+      setEditError(t.errors.updateFailed);
     } finally {
       setIsSavingEdit(false);
     }
@@ -206,6 +212,8 @@ export default function AdminTagsTable({
       setDeleteTarget(null);
       toast.success(t.delete.success);
       router.refresh();
+    } catch {
+      setDeleteError(t.errors.deleteFailed);
     } finally {
       setIsDeleting(false);
     }
@@ -345,18 +353,8 @@ export default function AdminTagsTable({
         </div>
       )}
 
-      {/* Out-of-range page fallback */}
-      {isOutOfRange ? (
-        <div className="border border-lines bg-surface p-8 text-center space-y-3">
-          <p className="font-sans text-sm text-charcoal/70">{paginationDict.outOfRange}</p>
-          <Link
-            href={buildAdminPageHref(basePath, searchParams, 1)}
-            className="inline-block px-4 py-2 text-xs font-sans font-bold uppercase tracking-[0.14em] border border-charcoal bg-charcoal text-parchment hover:bg-gold hover:border-gold hover:text-charcoal transition-colors"
-          >
-            {paginationDict.backToFirstPage}
-          </Link>
-        </div>
-      ) : (
+      {/* Tags Table (out-of-range handled by AdminPagination) */}
+      {!isOutOfRange && (
         <div className="overflow-x-auto border border-lines bg-parchment">
           <table className="w-full border-collapse text-left">
             <thead>
@@ -472,41 +470,16 @@ export default function AdminTagsTable({
       )}
 
       {/* Offset pagination */}
-      {totalPages > 1 && !isOutOfRange && (
-        <div className="flex items-center justify-between gap-4 pt-2 text-xs font-sans">
-          <p className="text-charcoal/65 font-mono">
-            {paginationDict.pageOf
-              .replace('{page}', String(page))
-              .replace('{total}', String(totalPages))}
-          </p>
-          <div className="flex items-center gap-2">
-            {page > 1 ? (
-              <Link
-                href={buildAdminPageHref(basePath, searchParams, page - 1)}
-                className="px-3 py-1.5 border border-lines bg-surface text-charcoal hover:border-charcoal transition-colors font-bold uppercase tracking-[0.12em]"
-              >
-                {paginationDict.previous}
-              </Link>
-            ) : (
-              <span className="px-3 py-1.5 border border-lines text-charcoal/35 font-bold uppercase tracking-[0.12em]">
-                {paginationDict.previous}
-              </span>
-            )}
-            {page < totalPages ? (
-              <Link
-                href={buildAdminPageHref(basePath, searchParams, page + 1)}
-                className="px-3 py-1.5 border border-lines bg-surface text-charcoal hover:border-charcoal transition-colors font-bold uppercase tracking-[0.12em]"
-              >
-                {paginationDict.next}
-              </Link>
-            ) : (
-              <span className="px-3 py-1.5 border border-lines text-charcoal/35 font-bold uppercase tracking-[0.12em]">
-                {paginationDict.next}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
+      <AdminPagination
+        lang={lang}
+        basePath={basePath}
+        currentQuery={searchParams.toString()}
+        page={page}
+        pageSize={ADMIN_PAGE_SIZES.TAGS}
+        totalCount={totalCount}
+        itemsCount={tags.length}
+        hideWhenSinglePage
+      />
 
       {/* Contextual delete confirmation modal */}
       <AdminConfirmModal

@@ -202,4 +202,31 @@ describe('AdminCommentsModeration', () => {
     const backLink = screen.getByRole('link', { name: 'Volver á páxina 1' });
     expect(backLink.getAttribute('href')).toBe('/gl/admin/comments');
   });
+
+  it('renders comment body outside the expand button and surfaces error when delete action throws', async () => {
+    mockDeleteAdminCommentAction.mockRejectedValueOnce(new Error('Network failure'));
+
+    render(
+      <AdminCommentsModeration
+        lang="gl"
+        comments={SAMPLE_COMMENTS}
+        total={1}
+        page={1}
+        totalPages={1}
+        filterOptions={SAMPLE_OPTIONS}
+      />
+    );
+
+    const previewParagraph = screen.getByText(/Este é un comentario moi longo/);
+    expect(previewParagraph.closest('button')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar comentario' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Non se puido eliminar o comentario.'
+      );
+    });
+  });
 });

@@ -1,5 +1,7 @@
 import React from 'react';
+import { notFound } from 'next/navigation';
 import { getAuthenticatedUser } from '@/lib/auth';
+import { PERMISSIONS, hasPermission } from '@/lib/db/schema';
 import { resolveLocale } from '@/i18n-config';
 import {
   ADMIN_SECTIONS,
@@ -30,6 +32,10 @@ export default async function AdminCommentsPage({
     searchParams,
   ]);
   const lang = resolveLocale(resolvedParams?.lang);
+
+  if (!hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS)) {
+    notFound();
+  }
 
   if (!canAccessAdminSection(permissions, ADMIN_SECTIONS.COMMENTS)) {
     return <AdminAccessDenied lang={lang} />;

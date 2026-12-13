@@ -1,5 +1,6 @@
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { getAuthenticatedUser } from '@/lib/auth';
+import { PERMISSIONS, hasPermission } from '@/lib/db/schema';
 import { resolveFirstPermittedAdminPath } from '@/lib/admin/navigation';
 import { resolveLocale } from '@/i18n-config';
 import AdminEmptySectionsState from '@/components/admin/AdminEmptySectionsState';
@@ -19,6 +20,10 @@ export default async function AdminLandingPage({ params }: AdminLandingPageProps
     params,
   ]);
   const lang = resolveLocale(resolvedParams?.lang);
+
+  if (!hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS)) {
+    notFound();
+  }
 
   const firstPermittedPath = resolveFirstPermittedAdminPath(permissions, lang);
   if (firstPermittedPath) {

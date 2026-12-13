@@ -159,6 +159,22 @@ describe('AdminLandingPage (/[lang]/admin) 307 redirect priority & empty fallbac
     expect(mockRedirect).toHaveBeenCalledWith(expected);
   });
 
+  it('returns notFound() when caller lacks admin:access on AdminLandingPage', async () => {
+    mockGetAuthenticatedUser.mockResolvedValue({
+      user: { id: 'non-admin' },
+      profile: { id: 'non-admin' },
+      roles: [USER_ROLES.MEMBER],
+      permissions: [PERMISSIONS.TAGS_CREATE],
+    });
+
+    await expect(
+      AdminLandingPage({ params: Promise.resolve({ lang: 'gl' }) })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+
+    expect(mockNotFound).toHaveBeenCalledTimes(1);
+    expect(mockRedirect).not.toHaveBeenCalled();
+  });
+
   it('renders bilingual in-shell empty-sections state when user holds admin:access with zero section permissions', async () => {
     mockGetAuthenticatedUser.mockResolvedValue({
       user: { id: 'empty-admin' },

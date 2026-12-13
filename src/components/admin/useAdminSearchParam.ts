@@ -29,6 +29,10 @@ export function useAdminSearchParam(options: UseAdminSearchParamOptions = {}) {
     setValue(urlValue);
   }
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchParamsRef = useRef(searchParams);
+  useEffect(() => {
+    searchParamsRef.current = searchParams;
+  }, [searchParams]);
 
   const commitValue = useCallback(
     (nextValue: string) => {
@@ -38,14 +42,14 @@ export function useAdminSearchParam(options: UseAdminSearchParamOptions = {}) {
       }
       const trimmed = nextValue.trim();
       const query = buildAdminQueryString(
-        searchParams,
+        searchParamsRef.current,
         { [paramKey]: trimmed || null },
         { resetPagination: true }
       );
       const nextHref = query ? `${pathname}?${query}` : pathname;
       router.replace(nextHref, { scroll: false });
     },
-    [paramKey, pathname, router, searchParams]
+    [paramKey, pathname, router]
   );
 
   const onChange = useCallback(

@@ -1,5 +1,7 @@
 import React from 'react';
+import { notFound } from 'next/navigation';
 import { getAuthenticatedUser } from '@/lib/auth';
+import { PERMISSIONS, hasPermission } from '@/lib/db/schema';
 import { createClient } from '@/lib/supabase/server';
 import { resolveLocale } from '@/i18n-config';
 import {
@@ -7,7 +9,6 @@ import {
   ADMIN_QUERY_KEYS,
   ADMIN_SECTIONS,
   canAccessAdminSection,
-  decodeStorageCursor,
   parseAdminSearchParams,
   STORAGE_PREFIX_FILTERS,
   STORAGE_SORT_OPTIONS,
@@ -33,6 +34,10 @@ export default async function AdminStoragePage({ params, searchParams }: AdminSt
   ]);
   const lang = resolveLocale(resolvedParams?.lang);
 
+  if (!hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS)) {
+    notFound();
+  }
+
   if (!canAccessAdminSection(permissions, ADMIN_SECTIONS.STORAGE)) {
     return <AdminAccessDenied lang={lang} />;
   }
@@ -51,10 +56,7 @@ export default async function AdminStoragePage({ params, searchParams }: AdminSt
   const activePrefix = parsed.filters[ADMIN_QUERY_KEYS.PREFIX];
   const activeSort = adapter.capabilities.supportsSort ? parsed.sort : undefined;
   const activeSearch = adapter.capabilities.supportsSearch && parsed.q ? parsed.q : undefined;
-  const validCursor =
-    parsed.cursor && decodeStorageCursor(parsed.cursor, activeSort ?? 'newest')
-      ? parsed.cursor
-      : null;
+  const opaqueCursor = parsed.cursor ?? null;
 
   const [stats, listing] = await Promise.all([
     adapter.getStorageStats(),
@@ -62,7 +64,7 @@ export default async function AdminStoragePage({ params, searchParams }: AdminSt
       prefix: activePrefix,
       search: activeSearch,
       sort: activeSort,
-      cursor: validCursor,
+      cursor: opaqueCursor,
       pageSize: ADMIN_PAGE_SIZES.STORAGE,
     }),
   ]);
@@ -77,7 +79,7 @@ export default async function AdminStoragePage({ params, searchParams }: AdminSt
       capabilities={adapter.capabilities}
       activePrefix={activePrefix}
       activeSort={activeSort}
-      currentCursor={validCursor}
+      currentCursor={opaqueCursor}
       nextCursor={listing.nextCursor}
       hasMore={listing.hasMore}
     />

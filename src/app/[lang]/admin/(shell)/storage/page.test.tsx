@@ -31,7 +31,12 @@ vi.mock('@/lib/admin/storage', async (importOriginal) => {
   };
 });
 
+const mockNotFound = vi.fn(() => {
+  throw new Error('NEXT_NOT_FOUND');
+});
+
 vi.mock('next/navigation', () => ({
+  notFound: () => mockNotFound(),
   useRouter: () => ({ replace: vi.fn() }),
   usePathname: () => '/gl/admin/storage',
   useSearchParams: () => new URLSearchParams(),
@@ -41,6 +46,23 @@ describe('AdminStoragePage (/[lang]/admin/storage)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockCreateClient.mockResolvedValue({});
+  });
+
+  it('returns notFound() when caller lacks admin:access', async () => {
+    mockGetAuthenticatedUser.mockResolvedValue({
+      user: { id: 'u1' },
+      permissions: [PERMISSIONS.STORAGE_READ],
+    });
+
+    await expect(
+      AdminStoragePage({
+        params: Promise.resolve({ lang: 'gl' }),
+        searchParams: Promise.resolve({}),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+
+    expect(mockNotFound).toHaveBeenCalledTimes(1);
+    expect(mockGetStorageStats).not.toHaveBeenCalled();
   });
 
   it('renders in-shell 403 AdminAccessDenied when caller lacks storage:read', async () => {
@@ -95,12 +117,12 @@ describe('AdminStoragePage (/[lang]/admin/storage)', () => {
     });
     render(element);
 
-    // Invalid prefix, sort & cursor fall back safely
+    // Invalid prefix & sort fall back safely, while cursor is passed opaquely to the adapter (ADR 0005)
     expect(mockListStorageObjects).toHaveBeenCalledWith(
       expect.objectContaining({
         prefix: undefined,
         sort: 'newest',
-        cursor: null,
+        cursor: 'bad-cursor',
         pageSize: 25,
       })
     );

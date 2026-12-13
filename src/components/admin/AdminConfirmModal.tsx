@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { getDictionaryClient } from '@/dictionaries/client';
 import type { Locale } from '@/i18n-config';
+import { useDialogFocusTrap } from './useDialogFocusTrap';
 
 export interface AdminConfirmImpactItem {
   label: string;
@@ -52,8 +53,11 @@ export default function AdminConfirmModal({
   const [prevConfirmPhrase, setPrevConfirmPhrase] = useState(confirmPhrase);
   const titleId = useId();
   const inputId = useId();
+  const dialogPanelRef = useRef<HTMLDivElement | null>(null);
   const dict = getDictionaryClient(lang);
   const modalDict = dict.admin.modal;
+
+  useDialogFocusTrap(open, dialogPanelRef);
 
   if (open !== prevOpen || confirmPhrase !== prevConfirmPhrase) {
     setPrevOpen(open);
@@ -104,7 +108,9 @@ export default function AdminConfirmModal({
       onClick={handleClose}
     >
       <div
-        className="w-full max-w-lg bg-parchment text-charcoal border border-lines shadow-2xl p-6 space-y-5"
+        ref={dialogPanelRef}
+        tabIndex={-1}
+        className="w-full max-w-lg bg-parchment text-charcoal border border-lines shadow-2xl p-6 space-y-5 focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="space-y-1 border-b border-lines pb-3">

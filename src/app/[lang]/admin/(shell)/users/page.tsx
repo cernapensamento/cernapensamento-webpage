@@ -1,6 +1,8 @@
+import { notFound } from 'next/navigation';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { PERMISSIONS, USER_ROLES, hasPermission } from '@/lib/db/schema';
 import { countUsersWithRole, getAdminUsers } from '@/lib/db/queries/adminUsers';
+import { ADMIN_SECTIONS, canAccessAdminSection } from '@/lib/admin/navigation';
 import {
   ADMIN_PAGE_SIZES,
   ADMIN_QUERY_KEYS,
@@ -27,7 +29,11 @@ export default async function AdminUsersPage({ params, searchParams }: AdminUser
   ]);
   const lang = resolveLocale(resolvedParams?.lang);
 
-  if (!user || !hasPermission(permissions, PERMISSIONS.USERS_READ)) {
+  if (!hasPermission(permissions, PERMISSIONS.ADMIN_ACCESS)) {
+    notFound();
+  }
+
+  if (!user || !canAccessAdminSection(permissions, ADMIN_SECTIONS.USERS)) {
     return <AdminAccessDenied lang={lang} />;
   }
 

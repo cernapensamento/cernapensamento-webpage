@@ -438,7 +438,7 @@ export default function AdminStorageBrowser({
       {/* Cursor pagination footer */}
       {items.length > 0 && (currentCursor || (hasMore && nextCursor)) && (
         <nav
-          aria-label={storageDict.table.caption}
+          aria-label={paginationDict.ariaLabel}
           className="flex items-center justify-between gap-4 pt-2"
         >
           <div>

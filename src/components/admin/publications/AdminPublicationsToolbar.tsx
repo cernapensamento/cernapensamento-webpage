@@ -128,10 +128,10 @@ export default function AdminPublicationsToolbar({
             <option value="">{pubDict.filters.newsletterAll}</option>
             <option value={ADMIN_NEWSLETTER_FILTERS.SENT}>{pubDict.newsletter.sent}</option>
             <option value={ADMIN_NEWSLETTER_FILTERS.PENDING}>
-              {pubDict.newsletter.pending.replace(' {attempts}/{max}', '')}
+              {pubDict.filters.newsletterPending}
             </option>
             <option value={ADMIN_NEWSLETTER_FILTERS.FAILED}>
-              {pubDict.newsletter.failed.replace(' {attempts}/{max}', '')}
+              {pubDict.filters.newsletterFailed}
             </option>
             <option value={ADMIN_NEWSLETTER_FILTERS.NOT_SENT}>
               {pubDict.newsletter.notSent}

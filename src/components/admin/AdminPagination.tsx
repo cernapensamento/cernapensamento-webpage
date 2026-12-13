@@ -12,6 +12,10 @@ export interface AdminPaginationProps {
   totalCount: number;
   itemsCount: number;
   showingRangeTemplate?: string;
+  /** When true, also renders the out-of-range fallback when `itemsCount === 0 && page > 1` (even if `totalCount === 0`). */
+  showOutOfRangeWhenEmpty?: boolean;
+  /** When true, hides the footer bar when `totalPages <= 1`. */
+  hideWhenSinglePage?: boolean;
 }
 
 /**
@@ -27,12 +31,18 @@ export default function AdminPagination({
   totalCount,
   itemsCount,
   showingRangeTemplate,
+  showOutOfRangeWhenEmpty = false,
+  hideWhenSinglePage = false,
 }: AdminPaginationProps) {
   const dict = getDictionaryClient(lang);
   const paginationDict = dict.admin.pagination;
   const totalPages = totalCount > 0 ? Math.ceil(totalCount / pageSize) : 0;
 
-  if (totalCount > 0 && itemsCount === 0 && page > totalPages) {
+  const isOutOfRange =
+    itemsCount === 0 &&
+    ((totalCount > 0 && page > totalPages) || (showOutOfRangeWhenEmpty && page > 1));
+
+  if (isOutOfRange) {
     return (
       <div className="border border-lines bg-surface p-6 text-center space-y-3">
         <p className="font-sans text-sm text-charcoal/70">{paginationDict.outOfRange}</p>
@@ -46,7 +56,7 @@ export default function AdminPagination({
     );
   }
 
-  if (totalCount === 0) {
+  if (totalCount === 0 || (hideWhenSinglePage && totalPages <= 1)) {
     return null;
   }
 
@@ -66,7 +76,10 @@ export default function AdminPagination({
   const hasNext = page < totalPages;
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 text-xs font-sans">
+    <nav
+      aria-label={paginationDict.ariaLabel}
+      className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 text-xs font-sans"
+    >
       <p className="text-charcoal/70">{showingText}</p>
       <div className="flex items-center gap-2">
         {hasPrev ? (
@@ -101,6 +114,6 @@ export default function AdminPagination({
           </span>
         )}
       </div>
-    </div>
+    </nav>
   );
 }

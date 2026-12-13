@@ -6,8 +6,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { getDictionaryClient } from '@/dictionaries/client';
 import type { Locale } from '@/i18n-config';
 import {
+  ADMIN_PAGE_SIZES,
   ADMIN_QUERY_KEYS,
-  buildAdminPageHref,
   buildAdminQueryString,
 } from '@/lib/admin/searchParams';
 import { resolvePublicationLocale } from '@/lib/i18n/publicationLanguage';
@@ -22,6 +22,7 @@ import { deleteAdminCommentAction } from '@/actions/admin/comments';
 import { useToast } from '@/components/ui/FeedbackProvider';
 import AdminSearchBar from './AdminSearchBar';
 import AdminConfirmModal from './AdminConfirmModal';
+import AdminPagination from './AdminPagination';
 
 const COMMENT_PREVIEW_MAX_LENGTH = 140;
 const MODAL_SNIPPET_MAX_LENGTH = 160;
@@ -148,26 +149,30 @@ export default function AdminCommentsModeration({
   };
 
   const handleConfirmDelete = () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || isPending) return;
     setDeleteError(null);
     const target = deleteTarget;
 
     startTransition(async () => {
-      const result = await deleteAdminCommentAction({
-        commentId: target.id,
-        publicationSlug: target.publication?.slug ?? null,
-        lang,
-      });
+      try {
+        const result = await deleteAdminCommentAction({
+          commentId: target.id,
+          publicationSlug: target.publication?.slug ?? null,
+          lang,
+        });
 
-      if (!result.success) {
-        setDeleteError(result.error ?? cDict.errors.deleteFailed);
-        return;
+        if (!result.success) {
+          setDeleteError(result.error ?? cDict.errors.deleteFailed);
+          return;
+        }
+
+        setDeleteTarget(null);
+        setDeleteError(null);
+        toast.success(cDict.toast.deleted);
+        router.refresh();
+      } catch {
+        setDeleteError(cDict.errors.deleteFailed);
       }
-
-      setDeleteTarget(null);
-      setDeleteError(null);
-      toast.success(cDict.toast.deleted);
-      router.refresh();
     });
   };
 
@@ -242,173 +247,132 @@ export default function AdminCommentsModeration({
         </div>
       </div>
 
-      {/* Out-of-range page state */}
-      {isOutOfRange ? (
-        <div className="border border-lines bg-surface p-8 text-center space-y-4">
-          <p className="font-sans text-sm text-charcoal/70">{pDict.outOfRange}</p>
-          <Link
-            href={buildAdminPageHref(pathname, currentQueryString, 1)}
-            className="inline-flex items-center px-4 py-2 text-xs font-sans font-bold uppercase tracking-[0.14em] border border-charcoal bg-charcoal text-parchment hover:bg-gold hover:border-gold hover:text-charcoal transition-colors"
-          >
-            {pDict.backToFirstPage}
-          </Link>
-        </div>
-      ) : comments.length === 0 ? (
-        <div className="border border-lines bg-surface p-8 text-center">
-          <p className="font-sans text-sm text-charcoal/70">
-            {hasActiveFilters ? pDict.noResults : cDict.empty}
-          </p>
-        </div>
-      ) : (
-        <div className="overflow-x-auto border border-lines bg-parchment">
-          <table className="w-full text-left border-collapse min-w-[760px]">
-            <thead>
-              <tr className="border-b border-lines bg-surface/70 text-[10px] font-sans font-bold uppercase tracking-[0.18em] text-charcoal/60">
-                <th className="py-3 px-4 w-[18%]">{cDict.columns.author}</th>
-                <th className="py-3 px-4 w-[42%]">{cDict.columns.comment}</th>
-                <th className="py-3 px-4 w-[20%]">{cDict.columns.publication}</th>
-                <th className="py-3 px-4 w-[12%] whitespace-nowrap">{cDict.columns.date}</th>
-                <th className="py-3 px-4 w-[8%] text-right">{cDict.columns.actions}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-lines text-sm font-sans">
-              {comments.map((comment) => {
-                const isExpanded = expandedIds.has(comment.id);
-                const authorName = comment.author?.full_name || cDict.unknownAuthor;
-                const pubTitle = comment.publication
-                  ? getLocalizedPublicationTitle(
-                      comment.publication,
-                      lang,
-                      cDict.untitledPublication
-                    )
-                  : cDict.unknownPublication;
-                const previewText = truncateText(comment.content, COMMENT_PREVIEW_MAX_LENGTH);
+      {/* Comments Table / Empty State (out-of-range handled by AdminPagination) */}
+      {!isOutOfRange &&
+        (comments.length === 0 ? (
+          <div className="border border-lines bg-surface p-8 text-center">
+            <p className="font-sans text-sm text-charcoal/70">
+              {hasActiveFilters ? pDict.noResults : cDict.empty}
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto border border-lines bg-parchment">
+            <table className="w-full text-left border-collapse min-w-[760px]">
+              <thead>
+                <tr className="border-b border-lines bg-surface/70 text-[10px] font-sans font-bold uppercase tracking-[0.18em] text-charcoal/60">
+                  <th className="py-3 px-4 w-[18%]">{cDict.columns.author}</th>
+                  <th className="py-3 px-4 w-[42%]">{cDict.columns.comment}</th>
+                  <th className="py-3 px-4 w-[20%]">{cDict.columns.publication}</th>
+                  <th className="py-3 px-4 w-[12%] whitespace-nowrap">{cDict.columns.date}</th>
+                  <th className="py-3 px-4 w-[8%] text-right">{cDict.columns.actions}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-lines text-sm font-sans">
+                {comments.map((comment) => {
+                  const isExpanded = expandedIds.has(comment.id);
+                  const authorName = comment.author?.full_name || cDict.unknownAuthor;
+                  const pubTitle = comment.publication
+                    ? getLocalizedPublicationTitle(
+                        comment.publication,
+                        lang,
+                        cDict.untitledPublication
+                      )
+                    : cDict.unknownPublication;
+                  const previewText = truncateText(comment.content, COMMENT_PREVIEW_MAX_LENGTH);
 
-                return (
-                  <tr
-                    key={comment.id}
-                    className="align-top hover:bg-surface/40 transition-colors"
-                  >
-                    <td className="py-3.5 px-4">
-                      {comment.author?.slug ? (
-                        <Link
-                          href={`/${lang}/autor/${comment.author.slug}`}
-                          className="font-semibold text-charcoal hover:text-gold transition-colors"
-                        >
-                          {authorName}
-                        </Link>
-                      ) : (
-                        <span className="font-semibold text-charcoal">{authorName}</span>
-                      )}
-                    </td>
+                  return (
+                    <tr
+                      key={comment.id}
+                      className="align-top hover:bg-surface/40 transition-colors"
+                    >
+                      <td className="py-3.5 px-4">
+                        {comment.author?.slug ? (
+                          <Link
+                            href={`/${lang}/autor/${comment.author.slug}`}
+                            className="font-semibold text-charcoal hover:text-gold transition-colors"
+                          >
+                            {authorName}
+                          </Link>
+                        ) : (
+                          <span className="font-semibold text-charcoal">{authorName}</span>
+                        )}
+                      </td>
 
-                    <td className="py-3.5 px-4">
-                      <button
-                        type="button"
-                        onClick={() => toggleExpanded(comment.id)}
-                        aria-expanded={isExpanded}
-                        aria-label={isExpanded ? cDict.collapseComment : cDict.expandComment}
-                        className="w-full text-left group cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-gold"
-                      >
+                      <td className="py-3.5 px-4">
                         <p
                           className={
                             isExpanded
                               ? 'text-charcoal whitespace-pre-wrap break-words leading-relaxed'
-                              : 'text-charcoal/85 group-hover:text-charcoal leading-relaxed'
+                              : 'text-charcoal/85 leading-relaxed'
                           }
                         >
                           {isExpanded ? comment.content : previewText}
                         </p>
-                        <span className="inline-block mt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-gold">
+                        <button
+                          type="button"
+                          onClick={() => toggleExpanded(comment.id)}
+                          aria-expanded={isExpanded}
+                          className="inline-block mt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-gold hover:text-charcoal transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-gold"
+                        >
                           {isExpanded ? cDict.collapseComment : cDict.expandComment}
-                        </span>
-                      </button>
-                    </td>
+                        </button>
+                      </td>
 
-                    <td className="py-3.5 px-4 space-y-1">
-                      {comment.publication ? (
-                        <>
-                          <Link
-                            href={`/${lang}/articulo/${comment.publication.slug}`}
-                            className="block text-charcoal hover:text-gold transition-colors font-medium leading-snug"
-                          >
-                            {pubTitle}
-                          </Link>
-                          {comment.publication.status !== PUBLICATION_STATUSES.PUBLISHED && (
-                            <span className="inline-block text-[10px] font-mono uppercase tracking-[0.12em] px-1.5 py-0.5 border border-lines bg-surface text-charcoal/70">
-                              {getStatusBadgeLabel(comment.publication.status, cDict.statusBadge)}
-                            </span>
-                          )}
-                        </>
-                      ) : (
-                        <span className="text-charcoal/50 italic">{pubTitle}</span>
-                      )}
-                    </td>
+                      <td className="py-3.5 px-4 space-y-1">
+                        {comment.publication ? (
+                          <>
+                            <Link
+                              href={`/${lang}/articulo/${comment.publication.slug}`}
+                              className="block text-charcoal hover:text-gold transition-colors font-medium leading-snug"
+                            >
+                              {pubTitle}
+                            </Link>
+                            {comment.publication.status !== PUBLICATION_STATUSES.PUBLISHED && (
+                              <span className="inline-block text-[10px] font-mono uppercase tracking-[0.12em] px-1.5 py-0.5 border border-lines bg-surface text-charcoal/70">
+                                {getStatusBadgeLabel(comment.publication.status, cDict.statusBadge)}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-charcoal/50 italic">{pubTitle}</span>
+                        )}
+                      </td>
 
-                    <td className="py-3.5 px-4 whitespace-nowrap font-mono text-xs text-charcoal/65">
-                      {formatCommentDate(comment.updated_at, lang)}
-                    </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap font-mono text-xs text-charcoal/65">
+                        {formatCommentDate(comment.updated_at, lang)}
+                      </td>
 
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDeleteError(null);
-                          setDeleteTarget(comment);
-                        }}
-                        className="px-2.5 py-1 text-xs font-sans font-bold uppercase tracking-[0.12em] border border-red-500/40 text-red-700 dark:text-red-400 hover:bg-red-600 hover:border-red-600 hover:text-white transition-colors cursor-pointer"
-                      >
-                        {cDict.deleteAction}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteError(null);
+                            setDeleteTarget(comment);
+                          }}
+                          className="px-2.5 py-1 text-xs font-sans font-bold uppercase tracking-[0.12em] border border-red-500/40 text-red-700 dark:text-red-400 hover:bg-red-600 hover:border-red-600 hover:text-white transition-colors cursor-pointer"
+                        >
+                          {cDict.deleteAction}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ))}
 
       {/* Offset Pagination Controls */}
-      {totalPages > 1 && !isOutOfRange && (
-        <nav
-          aria-label={pDict.ariaLabel}
-          className="flex items-center justify-between gap-4 pt-2 border-t border-lines"
-        >
-          <p className="text-xs font-mono text-charcoal/65">
-            {pDict.pageOf
-              .replace('{page}', String(page))
-              .replace('{total}', String(totalPages))}
-          </p>
-          <div className="flex items-center gap-2">
-            {page > 1 ? (
-              <Link
-                href={buildAdminPageHref(pathname, currentQueryString, page - 1)}
-                className="px-3 py-1.5 text-xs font-sans font-bold uppercase tracking-[0.14em] border border-lines text-charcoal hover:border-charcoal transition-colors"
-              >
-                {pDict.previous}
-              </Link>
-            ) : (
-              <span className="px-3 py-1.5 text-xs font-sans font-bold uppercase tracking-[0.14em] border border-lines text-charcoal/30 select-none">
-                {pDict.previous}
-              </span>
-            )}
-
-            {page < totalPages ? (
-              <Link
-                href={buildAdminPageHref(pathname, currentQueryString, page + 1)}
-                className="px-3 py-1.5 text-xs font-sans font-bold uppercase tracking-[0.14em] border border-lines text-charcoal hover:border-charcoal transition-colors"
-              >
-                {pDict.next}
-              </Link>
-            ) : (
-              <span className="px-3 py-1.5 text-xs font-sans font-bold uppercase tracking-[0.14em] border border-lines text-charcoal/30 select-none">
-                {pDict.next}
-              </span>
-            )}
-          </div>
-        </nav>
-      )}
+      <AdminPagination
+        lang={lang}
+        basePath={pathname}
+        currentQuery={currentQueryString}
+        page={page}
+        pageSize={ADMIN_PAGE_SIZES.COMMENTS}
+        totalCount={total}
+        itemsCount={comments.length}
+        hideWhenSinglePage
+      />
 
       {/* Standard Contextual Delete Confirmation Modal */}
       <AdminConfirmModal

@@ -223,6 +223,50 @@ describe('AdminConfirmModal tiered confirmation flows', () => {
     expect(screen.getByRole('textbox')).toHaveValue('');
     expect(screen.getByRole('button', { name: 'Eliminar' })).toBeDisabled();
   });
+
+  it('moves initial focus into the dialog, traps Tab focus, and restores focus on close', async () => {
+    const user = userEvent.setup();
+
+    function ModalHost() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <div>
+          <button type="button" onClick={() => setOpen(true)}>
+            Abrir modal
+          </button>
+          <AdminConfirmModal
+            open={open}
+            lang="gl"
+            title="Confirmar acción"
+            confirmLabel="Confirmar"
+            onClose={() => setOpen(false)}
+            onConfirm={() => setOpen(false)}
+          />
+        </div>
+      );
+    }
+
+    render(<ModalHost />);
+    const trigger = screen.getByRole('button', { name: 'Abrir modal' });
+    trigger.focus();
+    await user.click(trigger);
+
+    const cancelBtn = screen.getByRole('button', { name: getDictionaryClient('gl').admin.modal.cancel });
+    const confirmBtn = screen.getByRole('button', { name: 'Confirmar' });
+    expect(document.activeElement).toBe(cancelBtn);
+
+    await user.tab();
+    expect(document.activeElement).toBe(confirmBtn);
+
+    await user.tab();
+    expect(document.activeElement).toBe(cancelBtn);
+
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(confirmBtn);
+
+    await user.keyboard('{Escape}');
+    expect(document.activeElement).toBe(trigger);
+  });
 });
 
 describe('AdminSearchBar debounced search & pagination reset', () => {
@@ -272,5 +316,25 @@ describe('AdminSearchBar debounced search & pagination reset', () => {
       '/gl/admin/publications?status=draft&q=poes%C3%ADa',
       { scroll: false }
     );
+  });
+
+  it('preserves searchParams updated during the debounce window (no stale closure)', () => {
+    const glDict = getDictionaryClient('gl');
+    const { rerender } = render(<AdminSearchBar lang="gl" />);
+    const input = screen.getByRole('searchbox', { name: glDict.admin.search.placeholder });
+
+    fireEvent.change(input, { target: { value: 'cerna' } });
+
+    mockSearchParams = new URLSearchParams('status=published');
+    rerender(<AdminSearchBar lang="gl" />);
+
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledWith('/gl/admin/publications?status=published&q=cerna', {
+      scroll: false,
+    });
   });
 });

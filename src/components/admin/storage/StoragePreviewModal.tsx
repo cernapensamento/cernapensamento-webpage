@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useId } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { getDictionaryClient } from '@/dictionaries/client';
 import type { Locale } from '@/i18n-config';
 import { formatStorageBytes, type StorageObjectWithEntity } from '@/lib/admin';
+import { useDialogFocusTrap } from '@/components/admin/useDialogFocusTrap';
 
 export interface StoragePreviewModalProps {
   item: StorageObjectWithEntity | null;
@@ -17,9 +18,12 @@ export interface StoragePreviewModalProps {
  */
 export default function StoragePreviewModal({ item, lang, onClose }: StoragePreviewModalProps) {
   const titleId = useId();
+  const dialogPanelRef = useRef<HTMLDivElement | null>(null);
   const dict = getDictionaryClient(lang);
   const storageDict = dict.admin.storage;
   const modalDict = dict.admin.modal;
+
+  useDialogFocusTrap(Boolean(item), dialogPanelRef);
 
   useEffect(() => {
     if (!item) return;
@@ -45,7 +49,9 @@ export default function StoragePreviewModal({ item, lang, onClose }: StoragePrev
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl bg-parchment text-charcoal border border-lines shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto"
+        ref={dialogPanelRef}
+        tabIndex={-1}
+        className="w-full max-w-2xl bg-parchment text-charcoal border border-lines shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 border-b border-lines pb-3">

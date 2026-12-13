@@ -1093,6 +1093,8 @@
         "pinnedOnly": "Só fixadas",
         "unpinnedOnly": "Non fixadas",
         "newsletterAll": "Newsletter: todos",
+        "newsletterPending": "Pendente / Reintentando",
+        "newsletterFailed": "Fallada",
         "sortLabel": "Ordenar por",
         "sortUpdated": "Última actualización",
         "sortPublished": "Data de publicación"
@@ -1335,6 +1337,7 @@
       },
       "empty": "Aínda non hai etiquetas rexistradas.",
       "errors": {
+        "unauthorized": "Debes iniciar sesión para realizar esta acción.",
         "forbidden": "Non tes permisos para realizar esta acción sobre as etiquetas.",
         "bothNamesRequired": "Os nomes en galego e español son obrigatorios.",
         "invalidSlug": "O slug non é válido. Usa letras, números ou guións.",

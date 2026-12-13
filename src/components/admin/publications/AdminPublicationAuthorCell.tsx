@@ -55,15 +55,19 @@ export default function AdminPublicationAuthorCell({
     }
 
     startTransition(async () => {
-      const res = await adminReassignPublicationAuthorAction(row.id, nextAuthorId, lang);
-      if (!res.success) {
-        toast.error(res.error ?? pubDict.errors.reassignAuthorFailed);
-        return;
-      }
+      try {
+        const res = await adminReassignPublicationAuthorAction(row.id, nextAuthorId, lang);
+        if (!res.success) {
+          toast.error(res.error ?? pubDict.errors.reassignAuthorFailed);
+          return;
+        }
 
-      setIsEditing(false);
-      toast.success(pubDict.feedback.authorReassigned);
-      router.refresh();
+        setIsEditing(false);
+        toast.success(pubDict.feedback.authorReassigned);
+        router.refresh();
+      } catch {
+        toast.error(pubDict.errors.reassignAuthorFailed);
+      }
     });
   };
 
