@@ -1,5 +1,12 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
+import {
+  DB_TABLES,
+  NEWSLETTER_DISPATCH_COLS,
+  PUBLICATION_COLS,
+  PUBLICATION_STATUSES,
+  PUBLICATION_TYPES,
+} from '../schema';
 
 const isDbTestEnabled = process.env.RUN_DB_TESTS === '1';
 
@@ -36,7 +43,10 @@ describe.skipIf(!isDbTestEnabled)(
 
     afterAll(async () => {
       if (createdPubIds.length > 0) {
-        await serviceClient.from('publications').delete().in('id', createdPubIds);
+        await serviceClient
+          .from(DB_TABLES.PUBLICATIONS)
+          .delete()
+          .in(PUBLICATION_COLS.ID, createdPubIds);
       }
     });
 
@@ -48,34 +58,34 @@ describe.skipIf(!isDbTestEnabled)(
 
       const ts = Date.now();
       const { data: pubs, error: insertErr } = await serviceClient
-        .from('publications')
+        .from(DB_TABLES.PUBLICATIONS)
         .insert([
           {
-            author_id: memberUser.id,
-            slug: `rls-t02-draft-${ts}`,
-            status: 'draft',
-            type: 'article',
-            title: { gl: 'Borrador RLS T02' },
-            content: { gl: '<p>Contido</p>' },
+            [PUBLICATION_COLS.AUTHOR_ID]: memberUser.id,
+            [PUBLICATION_COLS.SLUG]: `rls-t02-draft-${ts}`,
+            [PUBLICATION_COLS.STATUS]: PUBLICATION_STATUSES.DRAFT,
+            [PUBLICATION_COLS.TYPE]: PUBLICATION_TYPES.ARTICLE,
+            [PUBLICATION_COLS.TITLE]: { gl: 'Borrador RLS T02' },
+            [PUBLICATION_COLS.CONTENT]: { gl: '<p>Contido</p>' },
           },
           {
-            author_id: memberUser.id,
-            slug: `rls-t02-review-${ts}`,
-            status: 'in_review',
-            type: 'article',
-            title: { gl: 'Revision RLS T02' },
-            content: { gl: '<p>Contido</p>' },
+            [PUBLICATION_COLS.AUTHOR_ID]: memberUser.id,
+            [PUBLICATION_COLS.SLUG]: `rls-t02-review-${ts}`,
+            [PUBLICATION_COLS.STATUS]: PUBLICATION_STATUSES.IN_REVIEW,
+            [PUBLICATION_COLS.TYPE]: PUBLICATION_TYPES.ARTICLE,
+            [PUBLICATION_COLS.TITLE]: { gl: 'Revision RLS T02' },
+            [PUBLICATION_COLS.CONTENT]: { gl: '<p>Contido</p>' },
           },
           {
-            author_id: memberUser.id,
-            slug: `rls-t02-pub-${ts}`,
-            status: 'published',
-            type: 'article',
-            title: { gl: 'Publicado RLS T02' },
-            content: { gl: '<p>Contido</p>' },
+            [PUBLICATION_COLS.AUTHOR_ID]: memberUser.id,
+            [PUBLICATION_COLS.SLUG]: `rls-t02-pub-${ts}`,
+            [PUBLICATION_COLS.STATUS]: PUBLICATION_STATUSES.PUBLISHED,
+            [PUBLICATION_COLS.TYPE]: PUBLICATION_TYPES.ARTICLE,
+            [PUBLICATION_COLS.TITLE]: { gl: 'Publicado RLS T02' },
+            [PUBLICATION_COLS.CONTENT]: { gl: '<p>Contido</p>' },
           },
         ])
-        .select('id, status');
+        .select(`${PUBLICATION_COLS.ID}, ${PUBLICATION_COLS.STATUS}`);
 
       expect(insertErr).toBeNull();
       expect(pubs).toHaveLength(3);
@@ -83,24 +93,26 @@ describe.skipIf(!isDbTestEnabled)(
         createdPubIds.push(p.id);
       }
 
-      const publishedId = pubs!.find((p) => p.status === 'published')!.id;
+      const publishedId = pubs!.find((p) => p.status === PUBLICATION_STATUSES.PUBLISHED)!.id;
 
       // Inserting a published publication triggers trigger_publication_published_newsletter,
       // automatically creating a newsletter_dispatches row (attempts = 1).
 
       // Admin sees all 3 publications across every status
       const { data: adminPubs, error: adminPubErr } = await adminClient
-        .from('publications')
-        .select('id, status')
-        .in('id', createdPubIds);
+        .from(DB_TABLES.PUBLICATIONS)
+        .select(`${PUBLICATION_COLS.ID}, ${PUBLICATION_COLS.STATUS}`)
+        .in(PUBLICATION_COLS.ID, createdPubIds);
       expect(adminPubErr).toBeNull();
       expect(adminPubs).toHaveLength(3);
 
       // Admin sees trigger-created newsletter_dispatches row
       const { data: adminDispatch, error: adminDispErr } = await adminClient
-        .from('newsletter_dispatches')
-        .select('publication_id, status, attempts, last_status_code')
-        .eq('publication_id', publishedId);
+        .from(DB_TABLES.NEWSLETTER_DISPATCHES)
+        .select(
+          `${NEWSLETTER_DISPATCH_COLS.PUBLICATION_ID}, ${NEWSLETTER_DISPATCH_COLS.STATUS}, ${NEWSLETTER_DISPATCH_COLS.ATTEMPTS}, ${NEWSLETTER_DISPATCH_COLS.LAST_STATUS_CODE}`
+        )
+        .eq(NEWSLETTER_DISPATCH_COLS.PUBLICATION_ID, publishedId);
       expect(adminDispErr).toBeNull();
       expect(adminDispatch).toHaveLength(1);
       expect(adminDispatch?.[0]?.publication_id).toBe(publishedId);
@@ -108,32 +120,34 @@ describe.skipIf(!isDbTestEnabled)(
 
       // Selecting request_id is rejected at the PostgreSQL column-privilege boundary
       const { error: requestIdErr } = await adminClient
-        .from('newsletter_dispatches')
-        .select('publication_id, request_id')
-        .eq('publication_id', publishedId);
+        .from(DB_TABLES.NEWSLETTER_DISPATCHES)
+        .select(
+          `${NEWSLETTER_DISPATCH_COLS.PUBLICATION_ID}, ${NEWSLETTER_DISPATCH_COLS.REQUEST_ID}`
+        )
+        .eq(NEWSLETTER_DISPATCH_COLS.PUBLICATION_ID, publishedId);
       expect(requestIdErr).not.toBeNull();
       expect(requestIdErr?.code).toBe('42501');
 
       // Founder (no publications:read_all) sees 0 newsletter_dispatches rows
       const { data: founderDispatch, error: founderDispErr } = await founderClient
-        .from('newsletter_dispatches')
-        .select('publication_id, status')
-        .eq('publication_id', publishedId);
+        .from(DB_TABLES.NEWSLETTER_DISPATCHES)
+        .select(`${NEWSLETTER_DISPATCH_COLS.PUBLICATION_ID}, ${NEWSLETTER_DISPATCH_COLS.STATUS}`)
+        .eq(NEWSLETTER_DISPATCH_COLS.PUBLICATION_ID, publishedId);
       expect(founderDispErr).toBeNull();
       expect(founderDispatch).toEqual([]);
 
       // Reader sees only the published publication and 0 newsletter_dispatches rows
       const { data: readerPubs } = await readerClient
-        .from('publications')
-        .select('id, status')
-        .in('id', createdPubIds);
+        .from(DB_TABLES.PUBLICATIONS)
+        .select(`${PUBLICATION_COLS.ID}, ${PUBLICATION_COLS.STATUS}`)
+        .in(PUBLICATION_COLS.ID, createdPubIds);
       expect(readerPubs).toHaveLength(1);
-      expect(readerPubs?.[0]?.status).toBe('published');
+      expect(readerPubs?.[0]?.status).toBe(PUBLICATION_STATUSES.PUBLISHED);
 
       const { data: readerDispatch } = await readerClient
-        .from('newsletter_dispatches')
-        .select('publication_id')
-        .eq('publication_id', publishedId);
+        .from(DB_TABLES.NEWSLETTER_DISPATCHES)
+        .select(NEWSLETTER_DISPATCH_COLS.PUBLICATION_ID)
+        .eq(NEWSLETTER_DISPATCH_COLS.PUBLICATION_ID, publishedId);
       expect(readerDispatch).toEqual([]);
     });
   }

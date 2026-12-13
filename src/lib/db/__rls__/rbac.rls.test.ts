@@ -1,5 +1,6 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
+import { PERMISSIONS } from '../schema';
 
 const isDbTestEnabled = process.env.RUN_DB_TESTS === '1';
 
@@ -240,11 +241,11 @@ describe.skipIf(!isDbTestEnabled)('RBAC RLS Integration Tests (Local Supabase)',
 
   it('grants the five Admin Panel v1 permissions exclusively to admin (not founder or reader)', async () => {
     const adminPermissions = [
-      'admin:access',
-      'users:read',
-      'users:delete',
-      'publications:read_all',
-      'storage:read',
+      PERMISSIONS.ADMIN_ACCESS,
+      PERMISSIONS.USERS_READ,
+      PERMISSIONS.USERS_DELETE,
+      PERMISSIONS.PUBLICATIONS_READ_ALL,
+      PERMISSIONS.STORAGE_READ,
     ] as const;
 
     const { client: adminClient } = await createAuthenticatedClient('admin@cernapensamento.org');

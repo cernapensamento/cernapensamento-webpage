@@ -1,6 +1,15 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
-import { DB_RPCS, DB_TABLES, USER_ROLES } from '../schema';
+import {
+  DB_RPCS,
+  DB_TABLES,
+  PERMISSIONS,
+  ROLE_COLS,
+  ROLE_PERMISSION_COLS,
+  USER_COLS,
+  USER_ROLES,
+  USER_ROLE_COLS,
+} from '../schema';
 
 const isDbTestEnabled = process.env.RUN_DB_TESTS === '1';
 
@@ -25,7 +34,7 @@ describe.skipIf(!isDbTestEnabled)('Admin Users RPC & RLS Integration Tests (Loca
       await serviceClient.auth.admin.deleteUser(userId);
     }
     for (const roleId of createdRoleIds) {
-      await serviceClient.from(DB_TABLES.ROLES).delete().eq('id', roleId);
+      await serviceClient.from(DB_TABLES.ROLES).delete().eq(ROLE_COLS.ID, roleId);
     }
   });
 
@@ -62,8 +71,8 @@ describe.skipIf(!isDbTestEnabled)('Admin Users RPC & RLS Integration Tests (Loca
     if (typeof options.newsletterSubscribed === 'boolean') {
       const { error: updateErr } = await serviceClient
         .from(DB_TABLES.USERS)
-        .update({ newsletter_subscribed: options.newsletterSubscribed })
-        .eq('id', data.user.id);
+        .update({ [USER_COLS.NEWSLETTER_SUBSCRIBED]: options.newsletterSubscribed })
+        .eq(USER_COLS.ID, data.user.id);
       if (updateErr) {
         throw new Error(`Failed to set newsletter_subscribed: ${updateErr.message}`);
       }
@@ -160,30 +169,30 @@ describe.skipIf(!isDbTestEnabled)('Admin Users RPC & RLS Integration Tests (Loca
     createdRoleIds.push(customRoleId);
 
     const { error: createRoleErr } = await serviceClient.from(DB_TABLES.ROLES).insert({
-      id: customRoleId,
-      is_public: false,
-      public_priority: null,
+      [ROLE_COLS.ID]: customRoleId,
+      [ROLE_COLS.IS_PUBLIC]: false,
+      [ROLE_COLS.PUBLIC_PRIORITY]: null,
     });
     expect(createRoleErr).toBeNull();
 
     const { error: grantPermErr } = await serviceClient.from(DB_TABLES.ROLE_PERMISSIONS).insert({
-      role_id: customRoleId,
-      permission: 'users:read',
+      [ROLE_PERMISSION_COLS.ROLE_ID]: customRoleId,
+      [ROLE_PERMISSION_COLS.PERMISSION]: PERMISSIONS.USERS_READ,
     });
     expect(grantPermErr).toBeNull();
 
     const viewer = await createEphemeralUser({ prefix: 'users-read-only' });
-    await serviceClient.from(DB_TABLES.USER_ROLES).delete().eq('user_id', viewer.userId);
+    await serviceClient.from(DB_TABLES.USER_ROLES).delete().eq(USER_ROLE_COLS.USER_ID, viewer.userId);
     const { error: assignErr } = await serviceClient.from(DB_TABLES.USER_ROLES).insert({
-      user_id: viewer.userId,
-      role_id: customRoleId,
+      [USER_ROLE_COLS.USER_ID]: viewer.userId,
+      [USER_ROLE_COLS.ROLE_ID]: customRoleId,
     });
     expect(assignErr).toBeNull();
 
     // Can read all roles including non-public admin/reader
     const { data: rolesData, error: rolesErr } = await viewer.client
       .from(DB_TABLES.ROLES)
-      .select('id');
+      .select(ROLE_COLS.ID);
     expect(rolesErr).toBeNull();
     const visibleRoleIds = new Set((rolesData ?? []).map((r) => r.id));
     expect(visibleRoleIds.has(USER_ROLES.ADMIN)).toBe(true);
@@ -192,8 +201,8 @@ describe.skipIf(!isDbTestEnabled)('Admin Users RPC & RLS Integration Tests (Loca
     // Can read admin's user_roles assignment
     const { data: adminAssignments, error: urErr } = await viewer.client
       .from(DB_TABLES.USER_ROLES)
-      .select('user_id, role_id')
-      .eq('role_id', USER_ROLES.ADMIN);
+      .select(`${USER_ROLE_COLS.USER_ID}, ${USER_ROLE_COLS.ROLE_ID}`)
+      .eq(USER_ROLE_COLS.ROLE_ID, USER_ROLES.ADMIN);
     expect(urErr).toBeNull();
     expect((adminAssignments ?? []).length).toBeGreaterThanOrEqual(1);
 

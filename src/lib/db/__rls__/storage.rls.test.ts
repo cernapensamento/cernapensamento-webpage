@@ -1,5 +1,6 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { DB_RPCS, PERMISSIONS } from '../schema';
 
 const isDbTestEnabled = process.env.RUN_DB_TESTS === '1';
 
@@ -612,7 +613,7 @@ describe.skipIf(!isDbTestEnabled)('Storage RLS Integration Tests (Local Supabase
     });
 
     it('enforces storage:read permission on admin_get_storage_stats and admin_list_storage_objects RPCs', async () => {
-      const storageReadRole = await createCustomRole('test_st_read', ['storage:read']);
+      const storageReadRole = await createCustomRole('test_st_read', [PERMISSIONS.STORAGE_READ]);
       const { client: storageReaderClient } = await createUserWithRoles('st-reader', [storageReadRole]);
       const { client: zeroClient } = await createUserWithRoles('st-no-read', []);
       const { client: founderClient } = await createAuthenticatedClient('diegoaraujo@cernapensamento.org');
@@ -625,18 +626,20 @@ describe.skipIf(!isDbTestEnabled)('Storage RLS Integration Tests (Local Supabase
       const userPath = `users/00000000-0000-4000-8000-000000000001/${marker}-avatar.webp`;
       const pubPath = `publications/00000000-0000-4000-8000-000000000002/${marker}-cover.webp`;
       const orphanPath = `_orphans/${marker}-legacy.webp`;
-      createdStoragePaths.push(userPath, pubPath, orphanPath);
+      const wildcardPath = `_orphans/${marker}-100_exact.webp`;
+      createdStoragePaths.push(userPath, pubPath, orphanPath, wildcardPath);
 
       expect((await uploadWebp(adminClient, userPath)).error).toBeNull();
       expect((await uploadWebp(adminClient, pubPath)).error).toBeNull();
       expect((await uploadWebp(adminClient, orphanPath)).error).toBeNull();
+      expect((await uploadWebp(adminClient, wildcardPath)).error).toBeNull();
 
       // Callers without storage:read must be denied
       for (const deniedClient of [anonClient, zeroClient, founderClient]) {
-        const statsRes = await deniedClient.rpc('admin_get_storage_stats');
+        const statsRes = await deniedClient.rpc(DB_RPCS.ADMIN_GET_STORAGE_STATS);
         expect(statsRes.error).not.toBeNull();
 
-        const listRes = await deniedClient.rpc('admin_list_storage_objects', {
+        const listRes = await deniedClient.rpc(DB_RPCS.ADMIN_LIST_STORAGE_OBJECTS, {
           p_search: marker,
           p_limit: 10,
         });
@@ -645,22 +648,22 @@ describe.skipIf(!isDbTestEnabled)('Storage RLS Integration Tests (Local Supabase
 
       // Callers with storage:read (custom role & admin) succeed
       for (const allowedClient of [storageReaderClient, adminOpClient]) {
-        const statsRes = await allowedClient.rpc('admin_get_storage_stats');
+        const statsRes = await allowedClient.rpc(DB_RPCS.ADMIN_GET_STORAGE_STATS);
         expect(statsRes.error).toBeNull();
         const statsRow = Array.isArray(statsRes.data) ? statsRes.data[0] : statsRes.data;
-        expect(Number(statsRow.total_count)).toBeGreaterThanOrEqual(3);
-        expect(Number(statsRow.total_bytes)).toBeGreaterThanOrEqual(TINY_WEBP.length * 3);
+        expect(Number(statsRow.total_count)).toBeGreaterThanOrEqual(4);
+        expect(Number(statsRow.total_bytes)).toBeGreaterThanOrEqual(TINY_WEBP.length * 4);
         expect(Number(statsRow.users_count)).toBeGreaterThanOrEqual(1);
         expect(Number(statsRow.publications_count)).toBeGreaterThanOrEqual(1);
-        expect(Number(statsRow.legacy_count)).toBeGreaterThanOrEqual(1);
-        expect(Number(statsRow.image_count)).toBeGreaterThanOrEqual(3);
+        expect(Number(statsRow.legacy_count)).toBeGreaterThanOrEqual(2);
+        expect(Number(statsRow.image_count)).toBeGreaterThanOrEqual(4);
         expect(Number(statsRow.other_count)).toBeGreaterThanOrEqual(0);
         expect(Number(statsRow.image_count) + Number(statsRow.other_count)).toBe(
           Number(statsRow.total_count)
         );
 
         // Search + prefix filtering
-        const pubListRes = await allowedClient.rpc('admin_list_storage_objects', {
+        const pubListRes = await allowedClient.rpc(DB_RPCS.ADMIN_LIST_STORAGE_OBJECTS, {
           p_prefix: 'publications/',
           p_search: marker,
           p_sort: 'newest',
@@ -670,8 +673,31 @@ describe.skipIf(!isDbTestEnabled)('Storage RLS Integration Tests (Local Supabase
         expect(pubListRes.data).toHaveLength(1);
         expect(pubListRes.data[0].name).toBe(pubPath);
 
-        // Keyset cursor pagination (page size 2 across 3 matching items)
-        const page1Res = await allowedClient.rpc('admin_list_storage_objects', {
+        // Literal ILIKE wildcard escaping (%, _, \) must not match unrelated files
+        const literalUnderscoreRes = await allowedClient.rpc(DB_RPCS.ADMIN_LIST_STORAGE_OBJECTS, {
+          p_search: `${marker}-100_exact`,
+          p_limit: 10,
+        });
+        expect(literalUnderscoreRes.error).toBeNull();
+        expect(literalUnderscoreRes.data).toHaveLength(1);
+        expect(literalUnderscoreRes.data[0].name).toBe(wildcardPath);
+
+        const percentWildcardRes = await allowedClient.rpc(DB_RPCS.ADMIN_LIST_STORAGE_OBJECTS, {
+          p_search: `${marker}-%`,
+          p_limit: 10,
+        });
+        expect(percentWildcardRes.error).toBeNull();
+        expect(percentWildcardRes.data).toHaveLength(0);
+
+        const backslashWildcardRes = await allowedClient.rpc(DB_RPCS.ADMIN_LIST_STORAGE_OBJECTS, {
+          p_search: `${marker}-\\`,
+          p_limit: 10,
+        });
+        expect(backslashWildcardRes.error).toBeNull();
+        expect(backslashWildcardRes.data).toHaveLength(0);
+
+        // Keyset cursor pagination — largest sort (page size 2 across 4 matching items)
+        const page1Res = await allowedClient.rpc(DB_RPCS.ADMIN_LIST_STORAGE_OBJECTS, {
           p_search: marker,
           p_sort: 'largest',
           p_limit: 2,
@@ -680,7 +706,7 @@ describe.skipIf(!isDbTestEnabled)('Storage RLS Integration Tests (Local Supabase
         expect(page1Res.data).toHaveLength(3); // limit + 1 lookahead
         const secondRow = page1Res.data[1];
 
-        const page2Res = await allowedClient.rpc('admin_list_storage_objects', {
+        const page2Res = await allowedClient.rpc(DB_RPCS.ADMIN_LIST_STORAGE_OBJECTS, {
           p_search: marker,
           p_sort: 'largest',
           p_cursor_size: Number(secondRow.size_bytes),
@@ -688,8 +714,33 @@ describe.skipIf(!isDbTestEnabled)('Storage RLS Integration Tests (Local Supabase
           p_limit: 2,
         });
         expect(page2Res.error).toBeNull();
-        expect(page2Res.data).toHaveLength(1);
+        expect(page2Res.data).toHaveLength(2);
         expect(page2Res.data[0].id).toBe(page1Res.data[2].id);
+
+        // Keyset cursor pagination — newest sort (page size 2 across 4 matching items)
+        const newestPage1 = await allowedClient.rpc(DB_RPCS.ADMIN_LIST_STORAGE_OBJECTS, {
+          p_search: marker,
+          p_sort: 'newest',
+          p_limit: 2,
+        });
+        expect(newestPage1.error).toBeNull();
+        expect(newestPage1.data).toHaveLength(3); // limit + 1 lookahead
+        const newestSecond = newestPage1.data[1];
+
+        const newestPage2 = await allowedClient.rpc(DB_RPCS.ADMIN_LIST_STORAGE_OBJECTS, {
+          p_search: marker,
+          p_sort: 'newest',
+          p_cursor_created_at: newestSecond.created_at,
+          p_cursor_id: newestSecond.id,
+          p_limit: 2,
+        });
+        expect(newestPage2.error).toBeNull();
+        expect(newestPage2.data).toHaveLength(2);
+        expect(newestPage2.data[0].id).toBe(newestPage1.data[2].id);
+        const newestPage1Ids = new Set(newestPage1.data.slice(0, 2).map((r: { id: string }) => r.id));
+        for (const row of newestPage2.data) {
+          expect(newestPage1Ids.has(row.id)).toBe(false);
+        }
       }
     });
   });

@@ -1,6 +1,12 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
-import { DB_RPCS, DB_TABLES, PUBLICATION_COLS } from '../schema';
+import {
+  DB_RPCS,
+  DB_TABLES,
+  PUBLICATION_COLS,
+  PUBLICATION_STATUSES,
+  PUBLICATION_TYPES,
+} from '../schema';
 
 const isDbTestEnabled = process.env.RUN_DB_TESTS === '1';
 
@@ -58,14 +64,14 @@ describe.skipIf(!isDbTestEnabled)(
       const { data: pub, error: insertErr } = await serviceClient
         .from(DB_TABLES.PUBLICATIONS)
         .insert({
-          author_id: memberUser.id,
-          slug: `rls-t03-reassign-${ts}`,
-          status: 'draft',
-          type: 'article',
-          title: { gl: 'Borrador RLS T03' },
-          content: { gl: '<p>Contido T03</p>' },
+          [PUBLICATION_COLS.AUTHOR_ID]: memberUser.id,
+          [PUBLICATION_COLS.SLUG]: `rls-t03-reassign-${ts}`,
+          [PUBLICATION_COLS.STATUS]: PUBLICATION_STATUSES.DRAFT,
+          [PUBLICATION_COLS.TYPE]: PUBLICATION_TYPES.ARTICLE,
+          [PUBLICATION_COLS.TITLE]: { gl: 'Borrador RLS T03' },
+          [PUBLICATION_COLS.CONTENT]: { gl: '<p>Contido T03</p>' },
         })
-        .select('id, slug, author_id')
+        .select(`${PUBLICATION_COLS.ID}, ${PUBLICATION_COLS.SLUG}, ${PUBLICATION_COLS.AUTHOR_ID}`)
         .single();
 
       expect(insertErr).toBeNull();
@@ -133,8 +139,8 @@ describe.skipIf(!isDbTestEnabled)(
       // Verify persisted author_id
       const { data: updatedPub } = await serviceClient
         .from(DB_TABLES.PUBLICATIONS)
-        .select('author_id')
-        .eq('id', pub!.id)
+        .select(PUBLICATION_COLS.AUTHOR_ID)
+        .eq(PUBLICATION_COLS.ID, pub!.id)
         .single();
       expect(updatedPub?.author_id).toBe(guestUser.id);
     });

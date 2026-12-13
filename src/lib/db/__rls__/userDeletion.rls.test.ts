@@ -175,23 +175,21 @@ describe.skipIf(!isDbTestEnabled)('Protected User Deletion DB/RLS Integration Te
     const adminIds = (admins ?? []).map(
       (row) => (row as Record<string, unknown>)[USER_ROLE_COLS.USER_ID] as string
     );
-    expect(adminIds.length).toBeGreaterThanOrEqual(1);
+    expect(adminIds).toHaveLength(1);
 
-    // If only 1 admin exists, deleting that admin must be rejected by prevent_removing_last_admin_trigger
-    if (adminIds.length === 1) {
-      const lastAdminId = adminIds[0];
-      const { error: deleteErr } = await serviceClient.auth.admin.deleteUser(lastAdminId);
-      expect(deleteErr).not.toBeNull();
+    // Deleting the sole remaining admin must be rejected by prevent_removing_last_admin_trigger
+    const lastAdminId = adminIds[0];
+    const { error: deleteErr } = await serviceClient.auth.admin.deleteUser(lastAdminId);
+    expect(deleteErr).not.toBeNull();
 
-      // Confirm admin still exists
-      const { data: stillAdmin } = await serviceClient
-        .from(DB_TABLES.USER_ROLES)
-        .select(USER_ROLE_COLS.USER_ID)
-        .eq(USER_ROLE_COLS.USER_ID, lastAdminId)
-        .eq(USER_ROLE_COLS.ROLE_ID, USER_ROLES.ADMIN)
-        .maybeSingle();
-      expect(stillAdmin).not.toBeNull();
-    }
+    // Confirm admin still exists
+    const { data: stillAdmin } = await serviceClient
+      .from(DB_TABLES.USER_ROLES)
+      .select(USER_ROLE_COLS.USER_ID)
+      .eq(USER_ROLE_COLS.USER_ID, lastAdminId)
+      .eq(USER_ROLE_COLS.ROLE_ID, USER_ROLES.ADMIN)
+      .maybeSingle();
+    expect(stillAdmin).not.toBeNull();
   });
 
   it('allows a narrow users:delete role (without publications:read_all) to count publications across all statuses via admin_count_user_publications RPC, while rejecting callers lacking users:delete', async () => {
@@ -246,7 +244,7 @@ describe.skipIf(!isDbTestEnabled)('Protected User Deletion DB/RLS Integration Te
     expect(rpcErr).toBeNull();
     expect(Number(rpcCount)).toBe(3);
 
-    // Caller without users:delete (default reader) is rejected with 42501
+    // Caller without users:delete (default reader) and anon are rejected
     const reader = await createEphemeralUser('rpc-count-reader');
     const { client: readerClient } = await createAuthenticatedClient(reader.email);
     const { error: deniedErr } = await readerClient.rpc(DB_RPCS.ADMIN_COUNT_USER_PUBLICATIONS, {
@@ -254,6 +252,14 @@ describe.skipIf(!isDbTestEnabled)('Protected User Deletion DB/RLS Integration Te
     });
     expect(deniedErr).not.toBeNull();
     expect(deniedErr?.code).toBe('42501');
+
+    const anonClient = createClient(supabaseUrl, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { error: anonErr } = await anonClient.rpc(DB_RPCS.ADMIN_COUNT_USER_PUBLICATIONS, {
+      target_user_id: author.userId,
+    });
+    expect(anonErr).not.toBeNull();
   });
 
   it('allows a narrow users:delete role (without users:read) to check last-admin status via admin_is_last_admin RPC, while rejecting callers lacking users:delete', async () => {
@@ -307,7 +313,7 @@ describe.skipIf(!isDbTestEnabled)('Protected User Deletion DB/RLS Integration Te
     expect(adminCheckErr).toBeNull();
     expect(adminCheckRes).toBe(adminIds.length === 1);
 
-    // Caller without users:delete (default reader) is rejected with 42501
+    // Caller without users:delete (default reader) and anon are rejected
     const reader = await createEphemeralUser('last-admin-reader');
     const { client: readerClient } = await createAuthenticatedClient(reader.email);
     const { error: deniedErr } = await readerClient.rpc(DB_RPCS.ADMIN_IS_LAST_ADMIN, {
@@ -315,5 +321,13 @@ describe.skipIf(!isDbTestEnabled)('Protected User Deletion DB/RLS Integration Te
     });
     expect(deniedErr).not.toBeNull();
     expect(deniedErr?.code).toBe('42501');
+
+    const anonClient = createClient(supabaseUrl, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { error: anonErr } = await anonClient.rpc(DB_RPCS.ADMIN_IS_LAST_ADMIN, {
+      target_user_id: adminIds[0],
+    });
+    expect(anonErr).not.toBeNull();
   });
 });
