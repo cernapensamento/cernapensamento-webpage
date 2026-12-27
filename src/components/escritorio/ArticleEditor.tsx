@@ -72,6 +72,7 @@ export interface ArticleData {
   subtitle?: LocalizedString | null;
   content?: LocalizedString;
   cover_image_url?: string | null;
+  cover_image_caption?: LocalizedString | null;
   tags?: string[];
   status?: string;
   type?: string;
@@ -142,6 +143,11 @@ export default function ArticleEditor({
     [initialData?.subtitle, initialData?.subtitulo_gl, initialData?.subtitulo_es]
   );
 
+  const initialCoverCaptions = useMemo(
+    () => buildLocalizedMap(initialData?.cover_image_caption),
+    [initialData?.cover_image_caption]
+  );
+
   const initialRawContents = useMemo(
     () =>
       buildLocalizedMap(initialData?.content, {
@@ -207,6 +213,7 @@ export default function ArticleEditor({
   const [activeLang, setActiveLang] = useState<Locale>(initialActiveLang);
   const [titles, setTitles] = useState<LocalizedFieldMap>(initialTitles);
   const [subtitles, setSubtitles] = useState<LocalizedFieldMap>(initialSubtitles);
+  const [coverCaptions, setCoverCaptions] = useState<LocalizedFieldMap>(initialCoverCaptions);
   const [contents, setContents] = useState<LocalizedFieldMap>(initialCleanContents);
   const [showIndex, setShowIndex] = useState<boolean>(
     initialData?.show_index ?? initialHasLegacyIndex
@@ -456,6 +463,7 @@ export default function ArticleEditor({
         subtitle: subtitles,
         content: contents,
         cover_image_url: coverImageUrl,
+        cover_image_caption: coverCaptions,
         tags: tematicas,
         type: tipo,
         original_language: idiomaOriginal,
@@ -471,6 +479,7 @@ export default function ArticleEditor({
   }, [
     titles,
     subtitles,
+    coverCaptions,
     contents,
     coverImageUrl,
     tematicas,
@@ -510,6 +519,9 @@ export default function ArticleEditor({
               setActiveLang(monolingualLocale);
             }
             if (patch.coverImageUrl) setCoverImageUrl(patch.coverImageUrl);
+            if (Object.keys(patch.coverImageCaptions).length > 0) {
+              setCoverCaptions((prev) => ({ ...prev, ...patch.coverImageCaptions }));
+            }
             if (patch.tags) setTematicas(patch.tags);
             if (typeof patch.showIndex === 'boolean') setShowIndex(patch.showIndex);
             if (Object.keys(patch.contents).length > 0) {
@@ -585,11 +597,15 @@ export default function ArticleEditor({
         const safeCoverUrl =
           candidateCover && !candidateCover.startsWith('blob:') ? candidateCover : null;
 
+        const hasCoverCaption =
+          Boolean(safeCoverUrl) && Object.values(coverCaptions).some((v) => Boolean(v?.trim()));
+
         const result = await saveArticleAction({
           title: { ...titles },
           subtitle: hasSubtitle ? { ...subtitles } : null,
           content: draftContents,
           cover_image_url: safeCoverUrl,
+          cover_image_caption: hasCoverCaption ? { ...coverCaptions } : null,
           tags: tematicas,
           type: tipo,
           original_language: idiomaOriginal,
@@ -889,6 +905,7 @@ export default function ArticleEditor({
     if (ok) {
       setTitles(createEmptyLocalizedMap());
       setSubtitles(createEmptyLocalizedMap());
+      setCoverCaptions(createEmptyLocalizedMap());
       setContents(createEmptyLocalizedMap());
       setCoverImageUrl('');
       setTematicas([]);
@@ -896,6 +913,14 @@ export default function ArticleEditor({
       if (editor) {
         editor.commands.setContent('');
       }
+    }
+  };
+
+  const handleRemoveCover = () => {
+    setCoverImageUrl('');
+    setCoverCaptions(createEmptyLocalizedMap());
+    if (coverInputRef.current) {
+      coverInputRef.current.value = '';
     }
   };
 
@@ -1033,6 +1058,11 @@ export default function ArticleEditor({
       languageMode === 'monolingual'
         ? { [activeLang]: sanitizedContents[activeLang] ?? '' }
         : { ...sanitizedContents };
+    const payloadCoverCaption: LocalizedString | null = !coverImageUrl
+      ? null
+      : languageMode === 'monolingual'
+        ? { [activeLang]: coverCaptions[activeLang] ?? '' }
+        : { ...coverCaptions };
 
     const pathsToDelete = collectSupersededStoragePaths({
       initialContents: initialRawContents,
@@ -1051,6 +1081,7 @@ export default function ArticleEditor({
           subtitle: payloadSubtitle,
           content: payloadContent,
           cover_image_url: coverImageUrl,
+          cover_image_caption: payloadCoverCaption,
           tags: tematicas,
           type: tipo,
           original_language: effectiveOriginalLanguage,
@@ -1199,6 +1230,13 @@ export default function ArticleEditor({
               onChangeSubtitle={(val) =>
                 setSubtitles((prev) => ({ ...prev, [activeLang]: val }))
               }
+              coverImageUrl={coverImageUrl}
+              coverImageCaption={coverCaptions[activeLang] || ''}
+              onChangeCoverImageCaption={(val) =>
+                setCoverCaptions((prev) => ({ ...prev, [activeLang]: val }))
+              }
+              onReplaceCover={() => coverInputRef.current?.click()}
+              onRemoveCover={handleRemoveCover}
             />
 
             <div className="space-y-12 mt-12">
@@ -1243,6 +1281,7 @@ export default function ArticleEditor({
           subtitle={subtitles[activeLang] || ''}
           htmlContent={contents[activeLang] || ''}
           coverImageUrl={coverImageUrl}
+          coverImageCaption={coverImageUrl ? coverCaptions[activeLang] || '' : ''}
           tags={tematicas}
           publicationType={tipo}
           showIndex={showIndex}

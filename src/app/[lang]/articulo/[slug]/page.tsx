@@ -74,6 +74,9 @@ export default async function ArticuloPage({ params }: Props) {
   const { actualLocale, isMonolingual, isFallback } = resolvePublicationLocale(publication, locale);
   const titulo = resolveLocalizedText(publication.title, locale, actualLocale);
   const subtitulo = publication.subtitle ? resolveLocalizedText(publication.subtitle, locale, actualLocale) : null;
+  const coverImageCaption = publication.cover_image_caption
+    ? resolveLocalizedText(publication.cover_image_caption, locale, actualLocale)
+    : null;
   const contenido = resolveLocalizedText(publication.content, locale, actualLocale);
   const bodyHtml = stripIndex(contenido);
   const tocItems = publication.show_index ? getHeadingsFromHtml(bodyHtml) : [];
@@ -138,7 +141,7 @@ export default async function ArticuloPage({ params }: Props) {
         </header>
 
         {publication.cover_image_url && (
-          <div className="w-full max-w-4xl px-5 md:px-0 mb-12 sm:mb-16 mx-auto flex justify-center">
+          <figure className="w-full max-w-4xl px-5 md:px-0 mb-12 sm:mb-16 mx-auto flex flex-col items-center">
             <Image
               src={publication.cover_image_url}
               alt={titulo}
@@ -148,7 +151,12 @@ export default async function ArticuloPage({ params }: Props) {
               className="w-auto h-auto max-w-full max-h-[85vh] object-contain mx-auto"
               sizes="(max-width: 1024px) 100vw, 1024px"
             />
-          </div>
+            {coverImageCaption?.trim() && (
+              <figcaption className="mt-3 text-base text-charcoal/65 italic text-center font-serif max-w-2xl mx-auto">
+                {coverImageCaption.trim()}
+              </figcaption>
+            )}
+          </figure>
         )}
 
         <ArticleScrollManager className="w-full">

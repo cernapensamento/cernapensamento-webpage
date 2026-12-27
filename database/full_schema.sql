@@ -531,6 +531,8 @@ CREATE TABLE IF NOT EXISTS "public"."publications" (
     "newsletter_sent_at" timestamp with time zone,
     "published_at" timestamp with time zone,
     "show_index" boolean DEFAULT false NOT NULL,
+    "cover_image_caption" "jsonb",
+    CONSTRAINT "publications_cover_image_caption_check" CHECK ((("cover_image_caption" IS NULL) OR (("jsonb_typeof"("cover_image_caption") = 'object'::"text") AND (("cover_image_caption" - ARRAY['gl'::"text", 'es'::"text"]) = '{}'::"jsonb") AND ((NOT ("cover_image_caption" ? 'gl'::"text")) OR (("jsonb_typeof"(("cover_image_caption" -> 'gl'::"text")) = 'string'::"text") AND ("char_length"(("cover_image_caption" ->> 'gl'::"text")) <= 500))) AND ((NOT ("cover_image_caption" ? 'es'::"text")) OR (("jsonb_typeof"(("cover_image_caption" -> 'es'::"text")) = 'string'::"text") AND ("char_length"(("cover_image_caption" ->> 'es'::"text")) <= 500)))))),
     CONSTRAINT "publications_language_content_check" CHECK ((("jsonb_typeof"("title") = 'object'::"text") AND ("jsonb_typeof"("content") = 'object'::"text") AND
 CASE
     WHEN ("status" = 'draft'::"public"."publication_status") THEN (("length"("btrim"(COALESCE(("title" ->> 'gl'::"text"), ''::"text"))) > 0) OR ("length"("btrim"(COALESCE(("title" ->> 'es'::"text"), ''::"text"))) > 0) OR ("length"("btrim"(COALESCE(("content" ->> 'gl'::"text"), ''::"text"))) > 0) OR ("length"("btrim"(COALESCE(("content" ->> 'es'::"text"), ''::"text"))) > 0))

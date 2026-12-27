@@ -21,6 +21,7 @@ interface ArticlePreviewModalProps {
   subtitle: string;
   htmlContent: string;
   coverImageUrl: string;
+  coverImageCaption?: string;
   tags: string[];
   publicationType: string;
   showIndex: boolean;
@@ -37,6 +38,7 @@ export default function ArticlePreviewModal({
   subtitle,
   htmlContent,
   coverImageUrl,
+  coverImageCaption,
   tags,
   publicationType,
   showIndex,
@@ -136,7 +138,7 @@ export default function ArticlePreviewModal({
         </header>
 
         {coverImageUrl && (
-          <div className="w-full max-w-6xl px-5 mx-auto mb-16">
+          <figure className="w-full max-w-6xl px-5 mx-auto mb-16">
             <NextImage
               className="w-full h-auto"
               alt={previewEditorDict.previewCoverAlt}
@@ -146,7 +148,12 @@ export default function ArticlePreviewModal({
               priority
               sizes="(max-width: 1152px) 100vw, 1152px"
             />
-          </div>
+            {coverImageCaption?.trim() && (
+              <figcaption className="mt-3 text-base text-charcoal/65 italic text-center font-serif">
+                {coverImageCaption.trim()}
+              </figcaption>
+            )}
+          </figure>
         )}
 
         <article className="w-full max-w-2xl px-5 md:px-0 mx-auto min-w-0">

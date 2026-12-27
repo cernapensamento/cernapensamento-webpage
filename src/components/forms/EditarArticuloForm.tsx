@@ -29,8 +29,8 @@ export interface BuildEditorSaveInputOptions {
 
 function collectLocalizedField(
   data: ArticleData,
-  field: 'title' | 'subtitle' | 'content',
-  legacyPrefix: 'titulo' | 'subtitulo' | 'contenido'
+  field: 'title' | 'subtitle' | 'content' | 'cover_image_caption',
+  legacyPrefix?: 'titulo' | 'subtitulo' | 'contenido'
 ): Record<string, string> {
   const dataRecord = data as Record<string, unknown>;
   const fieldMap = data[field] as LocalizedString | null | undefined;
@@ -42,18 +42,20 @@ function collectLocalizedField(
     }
   }
 
-  const prefixWithUnderscore = `${legacyPrefix}_`;
-  for (const key of Object.keys(dataRecord)) {
-    if (key.startsWith(prefixWithUnderscore)) {
-      const loc = key.slice(prefixWithUnderscore.length);
-      if (loc) locales.add(loc);
+  if (legacyPrefix) {
+    const prefixWithUnderscore = `${legacyPrefix}_`;
+    for (const key of Object.keys(dataRecord)) {
+      if (key.startsWith(prefixWithUnderscore)) {
+        const loc = key.slice(prefixWithUnderscore.length);
+        if (loc) locales.add(loc);
+      }
     }
   }
 
   const result: Record<string, string> = {};
   for (const loc of locales) {
     const primaryVal = fieldMap?.[loc];
-    const legacyVal = dataRecord[`${legacyPrefix}_${loc}`];
+    const legacyVal = legacyPrefix ? dataRecord[`${legacyPrefix}_${loc}`] : undefined;
     result[loc] =
       (typeof primaryVal === 'string' && primaryVal ? primaryVal : '') ||
       (typeof legacyVal === 'string' && legacyVal ? legacyVal : '') ||
@@ -75,13 +77,17 @@ export function buildEditorSaveInput(
   const subtitleMap = collectLocalizedField(data, 'subtitle', 'subtitulo');
   const hasSubtitle = Object.values(subtitleMap).some(Boolean);
   const content = collectLocalizedField(data, 'content', 'contenido');
+  const coverImageUrl = data.cover_image_url || data.imagen_url || null;
+  const coverCaptionMap = collectLocalizedField(data, 'cover_image_caption');
+  const hasCoverCaption = Boolean(coverImageUrl) && Object.values(coverCaptionMap).some(Boolean);
 
   return {
     ...(options.id ? { id: options.id } : {}),
     title,
     subtitle: hasSubtitle ? subtitleMap : null,
     content,
-    cover_image_url: data.cover_image_url || data.imagen_url || null,
+    cover_image_url: coverImageUrl,
+    cover_image_caption: hasCoverCaption ? coverCaptionMap : null,
     tags: data.tags || data.tematicas || [],
     type: data.type || data.tipo,
     original_language: data.original_language || data.idioma_original || i18n.defaultLocale,
@@ -138,6 +144,7 @@ export default function EditarArticuloForm({
         subtitle: pub.subtitle,
         content: pub.content,
         cover_image_url: pub.cover_image_url,
+        cover_image_caption: pub.cover_image_caption ?? null,
         tags: pub.tags?.map((t) => t.slug) || [],
         status: pub.status,
         type: pub.type,
