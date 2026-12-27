@@ -581,6 +581,14 @@ html[data-theme-transition='active']::view-transition-new(root) {
   cursor: zoom-in;
 }
 
+.article-lightbox-scope img[data-lightbox-zoomable="true"][role="button"] {
+  cursor: zoom-in !important;
+}
+
+.article-lightbox-scope a img {
+  cursor: pointer;
+}
+
 .article-lightbox-scope [data-lightbox-zoomable="true"]:focus-visible {
   outline: 2px solid var(--color-gold);
   outline-offset: 2px;
