@@ -1,6 +1,51 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import ArticleMediaLightbox from './ArticleMediaLightbox';
+
+function extractLightboxRuleSelectors(
+  css: string,
+  declarationPattern: RegExp
+): string[] {
+  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const ruleRegex = /([^{}@]+)\{([^{}]+)\}/g;
+  const selectors: string[] = [];
+
+  for (const match of withoutComments.matchAll(ruleRegex)) {
+    const rawSelectorList = match[1].trim();
+    const declarations = match[2];
+    if (!rawSelectorList.includes('.article-lightbox-scope')) continue;
+    if (!declarationPattern.test(declarations)) continue;
+
+    // Split top-level comma-separated selectors without splitting inside :has(...) / :is(...)
+    let current = '';
+    let parenDepth = 0;
+    for (const ch of rawSelectorList) {
+      if (ch === '(') parenDepth += 1;
+      else if (ch === ')') parenDepth -= 1;
+      if (ch === ',' && parenDepth === 0) {
+        if (current.trim()) selectors.push(current.trim());
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+    if (current.trim()) selectors.push(current.trim());
+  }
+
+  return selectors;
+}
+
+function queryMatches(root: ParentNode, selectors: string[]): Element[] {
+  const matched = new Set<Element>();
+  for (const selector of selectors) {
+    for (const el of root.querySelectorAll(selector)) {
+      matched.add(el);
+    }
+  }
+  return Array.from(matched);
+}
 
 describe('ArticleMediaLightbox', () => {
   it('opens the lightbox with the clicked cover or inline image and its caption, and ignores non-article images such as author avatars', () => {
@@ -388,5 +433,110 @@ describe('ArticleMediaLightbox', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
+  });
+
+  it('scopes CSS zoom affordances and zoom-in cursor strictly to lightbox-enabled cover frames and figures', () => {
+    const { container } = render(
+      <ArticleMediaLightbox lang="gl">
+        <figure data-lightbox-cover="true">
+          <div data-lightbox-frame="true" data-testid="zoomable-cover-frame">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="https://example.com/cover.webp" alt="Portada ampliable" />
+          </div>
+        </figure>
+        <figure data-lightbox-cover="true">
+          <div data-lightbox-frame="true" data-testid="linked-cover-frame">
+            <a href="https://arquivo.gal/portada">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="https://example.com/linked-cover.webp" alt="Portada ligada" />
+            </a>
+          </div>
+        </figure>
+        <div className="article-content">
+          <figure data-testid="zoomable-inline-figure">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="https://example.com/inline.webp" alt="Figura ampliable" />
+            <figcaption>Pé da figura</figcaption>
+          </figure>
+          <figure data-testid="linked-inline-figure">
+            <a href="https://arquivo.gal/figura">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="https://example.com/linked-inline.webp" alt="Figura ligada" />
+            </a>
+            <figcaption>Pé ligado</figcaption>
+          </figure>
+          <figure data-testid="empty-inline-figure">
+            <figcaption>Figura sen imaxe</figcaption>
+          </figure>
+        </div>
+      </ArticleMediaLightbox>
+    );
+
+    const globalsCss = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/app/globals.css'),
+      'utf8'
+    );
+
+    const zoomableCoverFrame = screen.getByTestId('zoomable-cover-frame');
+    const linkedCoverFrame = screen.getByTestId('linked-cover-frame');
+    const zoomableInlineFigure = screen.getByTestId('zoomable-inline-figure');
+    const linkedInlineFigure = screen.getByTestId('linked-inline-figure');
+    const emptyInlineFigure = screen.getByTestId('empty-inline-figure');
+
+    // Expand-icon ::after base rule
+    const iconBaseHostSelectors = extractLightboxRuleSelectors(
+      globalsCss,
+      /content\s*:\s*["']["']/
+    )
+      .filter((sel) => sel.endsWith('::after'))
+      .map((sel) => sel.replace(/::after$/, ''));
+
+    expect(iconBaseHostSelectors.length).toBeGreaterThan(0);
+    const iconBaseHosts = queryMatches(container, iconBaseHostSelectors);
+    expect(iconBaseHosts).toEqual(
+      expect.arrayContaining([zoomableCoverFrame, zoomableInlineFigure])
+    );
+    expect(iconBaseHosts).toHaveLength(2);
+    expect(iconBaseHosts).not.toContain(linkedCoverFrame);
+    expect(iconBaseHosts).not.toContain(linkedInlineFigure);
+    expect(iconBaseHosts).not.toContain(emptyInlineFigure);
+
+    // Hover and focus-within reveal rules
+    const revealSelectors = extractLightboxRuleSelectors(globalsCss, /opacity\s*:\s*1\b/);
+    const hoverHostSelectors = revealSelectors
+      .filter((sel) => sel.endsWith(':hover::after'))
+      .map((sel) => sel.replace(/:hover::after$/, ''));
+    const focusWithinHostSelectors = revealSelectors
+      .filter((sel) => sel.endsWith(':focus-within::after'))
+      .map((sel) => sel.replace(/:focus-within::after$/, ''));
+
+    expect(hoverHostSelectors.length).toBeGreaterThan(0);
+    expect(focusWithinHostSelectors.length).toBeGreaterThan(0);
+
+    const hoverHosts = queryMatches(container, hoverHostSelectors);
+    expect(hoverHosts).toEqual(
+      expect.arrayContaining([zoomableCoverFrame, zoomableInlineFigure])
+    );
+    expect(hoverHosts).toHaveLength(2);
+
+    const focusWithinHosts = queryMatches(container, focusWithinHostSelectors);
+    expect(focusWithinHosts).toEqual(
+      expect.arrayContaining([zoomableCoverFrame, zoomableInlineFigure])
+    );
+    expect(focusWithinHosts).toHaveLength(2);
+
+    // Zoom-in cursor rules must not target linked/unenhanced images
+    const zoomCursorSelectors = extractLightboxRuleSelectors(globalsCss, /cursor\s*:\s*zoom-in/);
+    expect(zoomCursorSelectors.length).toBeGreaterThan(0);
+    const zoomCursorTargets = queryMatches(container, zoomCursorSelectors);
+    expect(zoomCursorTargets).toEqual(
+      expect.arrayContaining([
+        screen.getByAltText('Portada ampliable'),
+        screen.getByAltText('Figura ampliable'),
+      ])
+    );
+    expect(zoomCursorTargets).toHaveLength(2);
+    expect(zoomCursorTargets).not.toContain(screen.getByAltText('Portada ligada'));
+    expect(zoomCursorTargets).not.toContain(screen.getByAltText('Figura ligada'));
   });
 });

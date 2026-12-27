@@ -576,12 +576,7 @@ html[data-theme-transition='active']::view-transition-new(root) {
 }
 
 /* Article Image Lightbox Affordances (scoped strictly to reader & preview) */
-.article-lightbox-scope [data-lightbox-cover="true"] img,
-.article-lightbox-scope .article-content img {
-  cursor: zoom-in;
-}
-
-.article-lightbox-scope img[data-lightbox-zoomable="true"][role="button"] {
+.article-lightbox-scope img[data-lightbox-zoomable="true"] {
   cursor: zoom-in !important;
 }
 
@@ -594,13 +589,13 @@ html[data-theme-transition='active']::view-transition-new(root) {
   outline-offset: 2px;
 }
 
-.article-lightbox-scope [data-lightbox-frame="true"],
-.article-lightbox-scope .article-content figure {
+.article-lightbox-scope [data-lightbox-frame="true"]:has(img[data-lightbox-zoomable="true"]),
+.article-lightbox-scope .article-content figure:has(img[data-lightbox-zoomable="true"]) {
   position: relative;
 }
 
-.article-lightbox-scope [data-lightbox-frame="true"]::after,
-.article-lightbox-scope .article-content figure::after {
+.article-lightbox-scope [data-lightbox-frame="true"]:has(img[data-lightbox-zoomable="true"])::after,
+.article-lightbox-scope .article-content figure:has(img[data-lightbox-zoomable="true"])::after {
   content: "";
   position: absolute;
   top: 0.75rem;
@@ -621,10 +616,10 @@ html[data-theme-transition='active']::view-transition-new(root) {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .article-lightbox-scope [data-lightbox-frame="true"]:hover::after,
-  .article-lightbox-scope [data-lightbox-frame="true"]:focus-within::after,
-  .article-lightbox-scope .article-content figure:hover::after,
-  .article-lightbox-scope .article-content figure:focus-within::after {
+  .article-lightbox-scope [data-lightbox-frame="true"]:has(img[data-lightbox-zoomable="true"]):hover::after,
+  .article-lightbox-scope [data-lightbox-frame="true"]:has(img[data-lightbox-zoomable="true"]):focus-within::after,
+  .article-lightbox-scope .article-content figure:has(img[data-lightbox-zoomable="true"]):hover::after,
+  .article-lightbox-scope .article-content figure:has(img[data-lightbox-zoomable="true"]):focus-within::after {
     opacity: 1;
     transform: scale(1);
   }
