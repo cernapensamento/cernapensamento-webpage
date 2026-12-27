@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import ArticuloPage, { generateMetadata } from './page';
 import { SITE_URL } from '@/lib/constants';
 import type { PublicationDetail } from '@/lib/db/types';
@@ -260,5 +260,41 @@ describe('ArticuloPage & generateMetadata — monolingual and bilingual display 
     });
     const noCaptionRender = render(noCaptionUi);
     expect(noCaptionRender.container.querySelector('figure figcaption')).not.toBeInTheDocument();
+  });
+
+  it('opens the shared image lightbox for cover and inline figures with captions while ignoring the author avatar', async () => {
+    const pub = makePublication({
+      slug: 'artigo-con-imaxes',
+      title: { gl: 'Artigo con imaxes' },
+      content: {
+        gl: '<p>Introdución.</p><figure><img src="https://example.com/inline.webp" alt="Figura interior" /><figcaption>Pé da figura interior</figcaption></figure>',
+      },
+      cover_image_url: 'https://example.com/cover.webp',
+      cover_image_caption: { gl: 'Pé da portada' },
+      original_language: 'gl',
+    });
+    mockGetPublicationBySlug.mockResolvedValue(pub);
+
+    const ui = await ArticuloPage({
+      params: Promise.resolve({ lang: 'gl', slug: 'artigo-con-imaxes' }),
+    });
+    render(ui);
+
+    // Click cover image -> opens lightbox at image 1 of 2
+    fireEvent.click(screen.getByAltText('Artigo con imaxes'));
+    const dialog = screen.getByRole('dialog', { name: 'Visor de imaxes do artigo' });
+    expect(dialog.querySelector('img')).toHaveAttribute('src', 'https://example.com/cover.webp');
+    expect(dialog).toHaveTextContent('Pé da portada');
+    expect(dialog).toHaveTextContent('1 de 2');
+
+    // Navigate to inline image -> image 2 of 2
+    fireEvent.click(screen.getByRole('button', { name: 'Imaxe seguinte' }));
+    expect(dialog.querySelector('img')).toHaveAttribute('src', 'https://example.com/inline.webp');
+    expect(dialog).toHaveTextContent('Pé da figura interior');
+    expect(dialog).toHaveTextContent('2 de 2');
+
+    // Close via Escape
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

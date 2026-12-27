@@ -1840,4 +1840,45 @@ describe('ArticleEditor Cover Image Preview, Caption & Preview Modal', () => {
     fireEvent.click(screen.getByRole('button', { name: /vista previa/i }));
     expect(screen.getByText('Crédito vista previa GL')).toBeInTheDocument();
   });
+
+  it('does not open the lightbox inside the TipTap canvas, but opens it inside ArticlePreviewModal for cover and inline images', () => {
+    const { container } = render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-cov-6',
+          title: { gl: 'Título GL', es: 'Título ES' },
+          content: {
+            gl: '<figure><img src="https://example.com/inline.webp" alt="Inline GL" /><figcaption>Pé inline GL</figcaption></figure>',
+            es: '<p>ES</p>',
+          },
+          cover_image_url: 'https://example.com/cover.webp',
+          cover_image_caption: { gl: 'Crédito portada GL', es: 'Crédito portada ES' },
+        }}
+        onSave={vi.fn().mockResolvedValue(true)}
+        isPublishing={false}
+      />
+    );
+
+    // Clicking an inline image inside the TipTap editing canvas must NOT open the lightbox
+    const editorInlineImg = screen.getByAltText('Inline GL');
+    fireEvent.click(editorInlineImg);
+    expect(screen.queryByRole('dialog', { name: 'Visor de imaxes do artigo' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /vista previa/i }));
+
+    // Click inline image inside preview modal -> opens lightbox
+    const previewInlineImg = container.querySelector('.article-lightbox-scope .article-content img') as HTMLElement;
+    expect(previewInlineImg).toBeInTheDocument();
+    fireEvent.click(previewInlineImg);
+    const dialog = screen.getByRole('dialog', { name: 'Visor de imaxes do artigo' });
+    expect(dialog.querySelector('img')).toHaveAttribute('src', 'https://example.com/inline.webp');
+    expect(dialog).toHaveTextContent('Pé inline GL');
+    expect(dialog).toHaveTextContent('2 de 2');
+
+    // Escape closes only the lightbox, leaving the preview modal open
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Visor de imaxes do artigo' })).not.toBeInTheDocument();
+    expect(screen.getByText('Crédito portada GL')).toBeInTheDocument();
+  });
 });
