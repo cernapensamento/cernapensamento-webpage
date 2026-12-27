@@ -70,6 +70,7 @@ export interface ArticleData {
   subtitle?: LocalizedString | null;
   content?: LocalizedString;
   cover_image_url?: string | null;
+  cover_image_caption?: LocalizedString | null;
   tags?: string[];
   status?: string;
   type?: string;

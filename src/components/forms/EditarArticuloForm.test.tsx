@@ -373,4 +373,68 @@ describe('EditarArticuloForm', () => {
 
     expect(screen.getByTestId('editor-permissions').textContent).toBe('');
   });
+
+  it('forwards cover_image_caption through initialData and saveArticleAction when cover image is present, and clears it to null when cover is absent', async () => {
+    vi.mocked(articlesActions.saveArticleAction).mockResolvedValue({
+      success: true,
+      id: 'pub-caption-1',
+      slug: 'artigo-caption-123456',
+    });
+
+    const pubWithCaption = {
+      ...mockPublication,
+      id: 'pub-caption-1',
+      cover_image_url: 'https://example.com/cover.webp',
+      cover_image_caption: { gl: 'Foto en galego', es: 'Foto en español' },
+    } as unknown as PublicationDetail;
+
+    const { rerender } = render(
+      <EditarArticuloForm
+        publication={pubWithCaption}
+        permissions={resolvePermissionsForRoles([USER_ROLES.FOUNDER])}
+        lang="gl"
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('save-draft-btn'));
+
+    await waitFor(() => {
+      expect(articlesActions.saveArticleAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'pub-caption-1',
+          cover_image_url: 'https://example.com/cover.webp',
+          cover_image_caption: { gl: 'Foto en galego', es: 'Foto en español' },
+        })
+      );
+    });
+
+    vi.clearAllMocks();
+    vi.mocked(articlesActions.saveArticleAction).mockResolvedValue({
+      success: true,
+      id: 'pub-caption-1',
+      slug: 'artigo-caption-123456',
+    });
+
+    rerender(
+      <EditarArticuloForm
+        publication={{
+          ...pubWithCaption,
+          cover_image_url: null,
+        }}
+        permissions={resolvePermissionsForRoles([USER_ROLES.FOUNDER])}
+        lang="gl"
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('save-draft-btn'));
+
+    await waitFor(() => {
+      expect(articlesActions.saveArticleAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cover_image_url: null,
+          cover_image_caption: null,
+        })
+      );
+    });
+  });
 });
