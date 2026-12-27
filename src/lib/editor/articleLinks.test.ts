@@ -28,12 +28,23 @@ describe('articleLinks', () => {
 
     it('prefixes bare domains with https://', () => {
       expect(normalizeArticleUrl('rae.es')).toBe('https://rae.es');
+      expect(normalizeArticleUrl('example.org/x')).toBe('https://example.org/x');
       expect(normalizeArticleUrl('www.example.org/docs/page?a=1#h2')).toBe(
         'https://www.example.org/docs/page?a=1#h2'
       );
       expect(normalizeArticleUrl('cernapensamento.org/gl')).toBe(
         'https://cernapensamento.org/gl'
       );
+    });
+
+    it('rejects ambiguous HTTP(S) URLs without //', () => {
+      expect(normalizeArticleUrl('https:example.org/x')).toBeNull();
+      expect(normalizeArticleUrl('HTTPS:example.org/x')).toBeNull();
+      expect(normalizeArticleUrl('http:/example.org/x')).toBeNull();
+      expect(normalizeArticleUrl('https:/example.org/x')).toBeNull();
+      expect(normalizeArticleUrl('https:\\\\example.org/x')).toBeNull();
+      expect(normalizeArticleUrl('https:/\\example.org/x')).toBeNull();
+      expect(normalizeArticleUrl('https://example.org/x')).toBe('https://example.org/x');
     });
 
     it('rejects unsafe schemes, protocol-relative URLs, blank strings, and invalid inputs', () => {
@@ -47,6 +58,8 @@ describe('articleLinks', () => {
       expect(normalizeArticleUrl('vbscript:msgbox(1)')).toBeNull();
       expect(normalizeArticleUrl('ftp://files.example.org')).toBeNull();
       expect(normalizeArticleUrl('//evil.example.org/phish')).toBeNull();
+      expect(normalizeArticleUrl('/\\example.org/x')).toBeNull();
+      expect(normalizeArticleUrl('/\\/example.org/x')).toBeNull();
       expect(normalizeArticleUrl('#')).toBeNull();
       expect(normalizeArticleUrl('mailto:')).toBeNull();
       expect(normalizeArticleUrl('not a valid url')).toBeNull();
@@ -71,6 +84,10 @@ describe('articleLinks', () => {
       expect(isAllowedArticleUrl('blob:http://localhost/abc')).toBe(false);
       expect(isAllowedArticleUrl('vbscript:alert(1)')).toBe(false);
       expect(isAllowedArticleUrl('//evil.com')).toBe(false);
+      expect(isAllowedArticleUrl('/\\example.org/x')).toBe(false);
+      expect(isAllowedArticleUrl('/\\/example.org/x')).toBe(false);
+      expect(isAllowedArticleUrl('https:example.org/x')).toBe(false);
+      expect(isAllowedArticleUrl('http:/example.org/x')).toBe(false);
       expect(isAllowedArticleUrl('#')).toBe(false);
     });
   });
@@ -111,6 +128,8 @@ describe('articleLinks', () => {
       expect(isPdfLinkableUrl('#seccion')).toBe(false);
       expect(isPdfLinkableUrl('javascript:alert(1)')).toBe(false);
       expect(isPdfLinkableUrl('data:text/plain,hi')).toBe(false);
+      expect(isPdfLinkableUrl('https:example.org/x')).toBe(false);
+      expect(isPdfLinkableUrl('http:/example.org/x')).toBe(false);
       expect(isPdfLinkableUrl('')).toBe(false);
     });
   });
