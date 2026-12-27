@@ -154,5 +154,48 @@ SELECT lives_ok($$
   WHERE slug = 'draft-title-only-es';
 $$, 'draft row still accepts NULL original_language');
 
+-- 10. Cover image caption constraints
+SELECT lives_ok($$
+  UPDATE public.publications
+  SET cover_image_caption = NULL
+  WHERE slug = 'bilingual-published';
+$$, 'cover_image_caption accepts NULL');
+
+SELECT lives_ok($$
+  UPDATE public.publications
+  SET cover_image_caption = '{}'::jsonb
+  WHERE slug = 'bilingual-published';
+$$, 'cover_image_caption accepts empty JSON object');
+
+SELECT lives_ok($$
+  UPDATE public.publications
+  SET cover_image_caption = jsonb_build_object('gl', repeat('a', 500), 'es', 'Crédito fotográfico')
+  WHERE slug = 'bilingual-published';
+$$, 'cover_image_caption accepts gl and es strings up to 500 chars');
+
+SELECT throws_ok($$
+  UPDATE public.publications
+  SET cover_image_caption = '{"pt":"Legenda em português"}'::jsonb
+  WHERE slug = 'bilingual-published';
+$$, '23514', NULL, 'cover_image_caption rejects unsupported locale keys');
+
+SELECT throws_ok($$
+  UPDATE public.publications
+  SET cover_image_caption = '{"gl":123}'::jsonb
+  WHERE slug = 'bilingual-published';
+$$, '23514', NULL, 'cover_image_caption rejects non-string locale values');
+
+SELECT throws_ok($$
+  UPDATE public.publications
+  SET cover_image_caption = jsonb_build_object('gl', repeat('a', 501))
+  WHERE slug = 'bilingual-published';
+$$, '23514', NULL, 'cover_image_caption rejects values exceeding 500 chars');
+
+SELECT throws_ok($$
+  UPDATE public.publications
+  SET cover_image_caption = '["gl"]'::jsonb
+  WHERE slug = 'bilingual-published';
+$$, '23514', NULL, 'cover_image_caption rejects non-object JSONB values');
+
 SELECT * FROM finish();
 ROLLBACK;

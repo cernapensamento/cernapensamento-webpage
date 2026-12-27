@@ -208,4 +208,57 @@ describe('ArticuloPage & generateMetadata — monolingual and bilingual display 
     const articleBody = container.querySelector('.article-content');
     expect(articleBody).toHaveAttribute('lang', 'es');
   });
+
+  it('renders localized cover image caption inside figure/figcaption for bilingual publications and falls back to actualLocale for monolingual publications', async () => {
+    const bilingualPub = makePublication({
+      slug: 'artigo-portada-bilingue',
+      title: { gl: 'Título GL', es: 'Título ES' },
+      content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+      cover_image_url: 'https://example.com/cover.webp',
+      cover_image_caption: { gl: 'Crédito en galego', es: 'Crédito en castellano' },
+      original_language: 'gl',
+    });
+    mockGetPublicationBySlug.mockResolvedValue(bilingualPub);
+
+    const esUi = await ArticuloPage({
+      params: Promise.resolve({ lang: 'es', slug: 'artigo-portada-bilingue' }),
+    });
+    const { container, unmount } = render(esUi);
+    const figcaption = container.querySelector('figure figcaption');
+    expect(figcaption).toBeInTheDocument();
+    expect(figcaption).toHaveTextContent('Crédito en castellano');
+    unmount();
+
+    const monoPub = makePublication({
+      slug: 'artigo-portada-mono',
+      title: { gl: 'Só en galego' },
+      content: { gl: '<p>Contido galego</p>' },
+      cover_image_url: 'https://example.com/cover.webp',
+      cover_image_caption: { gl: 'Arquivo galego' },
+      original_language: 'gl',
+    });
+    mockGetPublicationBySlug.mockResolvedValue(monoPub);
+
+    const monoOnEsUi = await ArticuloPage({
+      params: Promise.resolve({ lang: 'es', slug: 'artigo-portada-mono' }),
+    });
+    const monoRender = render(monoOnEsUi);
+    expect(monoRender.container.querySelector('figure figcaption')).toHaveTextContent(
+      'Arquivo galego'
+    );
+    monoRender.unmount();
+
+    const noCaptionPub = makePublication({
+      slug: 'artigo-sen-pe',
+      cover_image_url: 'https://example.com/cover.webp',
+      cover_image_caption: null,
+    });
+    mockGetPublicationBySlug.mockResolvedValue(noCaptionPub);
+
+    const noCaptionUi = await ArticuloPage({
+      params: Promise.resolve({ lang: 'gl', slug: 'artigo-sen-pe' }),
+    });
+    const noCaptionRender = render(noCaptionUi);
+    expect(noCaptionRender.container.querySelector('figure figcaption')).not.toBeInTheDocument();
+  });
 });

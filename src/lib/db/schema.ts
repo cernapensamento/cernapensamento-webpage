@@ -47,6 +47,7 @@ export const PUBLICATION_COLS = {
   ID: 'id',
   SLUG: 'slug',
   COVER_IMAGE_URL: 'cover_image_url',
+  COVER_IMAGE_CAPTION: 'cover_image_caption',
   STATUS: 'status',
   TYPE: 'type',
   ORIGINAL_LANGUAGE: 'original_language',

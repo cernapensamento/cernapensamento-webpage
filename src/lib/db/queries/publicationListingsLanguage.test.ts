@@ -59,6 +59,7 @@ describe('Listing queries original_language metadata & egress guardrail', () => 
 
     expect(getSelect()).toContain('original_language');
     expect(getSelect()).not.toMatch(/\bcontent\b/);
+    expect(getSelect()).not.toMatch(/\bcover_image_caption\b/);
     expect(cards).toHaveLength(1);
     expect(cards[0].original_language).toBe('es');
   });
@@ -87,6 +88,7 @@ describe('Listing queries original_language metadata & egress guardrail', () => 
 
     expect(getSelect()).toContain('original_language');
     expect(getSelect()).not.toMatch(/\bcontent\b/);
+    expect(getSelect()).not.toMatch(/\bcover_image_caption\b/);
     expect(items).toHaveLength(1);
     expect(items[0].original_language).toBe('es');
   });
