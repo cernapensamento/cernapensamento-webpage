@@ -14,6 +14,7 @@ export const MATERIAL_SYMBOLS_ICONS = [
   'badge',
   'check',
   'check_circle',
+  'chevron_left',
   'chevron_right',
   'close',
   'construction',
