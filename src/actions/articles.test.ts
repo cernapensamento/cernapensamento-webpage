@@ -1277,8 +1277,8 @@ describe('saveArticleAction — cover_image_caption persistence', () => {
       data: { id: 'new-pub-caption', slug: 'titulo-en-galego-abc123' } as PublicationRow,
       error: null,
     });
-    vi.mocked(dbModule.updatePublication).mockResolvedValue({ error: null });
-    vi.mocked(dbModule.syncPublicationTagsBySlugs).mockResolvedValue({ error: null });
+    vi.mocked(dbModule.updatePublication).mockResolvedValue({ data: null, error: null });
+    vi.mocked(dbModule.syncPublicationTagsBySlugs).mockResolvedValue({ success: true, error: null });
   });
 
   const baseInput = {
