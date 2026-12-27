@@ -246,6 +246,110 @@ describe('buildArticlePdf Typesetting', () => {
       drawTextSpy.mockRestore();
     }
   });
+
+  it('typesets coverImageCaption beneath the cover image in muted italic style and preserves spacing when absent', async () => {
+    const pngBuffer = await sharp({
+      create: {
+        width: 20,
+        height: 10,
+        channels: 4,
+        background: { r: 20, g: 40, b: 80, alpha: 1 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('cover-caption.png')) {
+        return new Response(pngBuffer, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const drawTextSpy = vi.spyOn(PDFPage.prototype, 'drawText');
+    const drawImageSpy = vi.spyOn(PDFPage.prototype, 'drawImage');
+
+    try {
+      await buildArticlePdf({
+        title: 'Artigo con pé de foto',
+        subtitle: null,
+        typeLabel: 'Ensaio',
+        authorName: 'Autor Proba',
+        date: '28 de outubro de 2026',
+        tags: ['Cultura'],
+        coverImageUrl: 'https://example.com/cover-caption.png',
+        coverImageCaption: 'Arquivo histórico de Compostela',
+        html: '<p>Parágrafo inicial.</p>',
+        siteName: 'Cerna Pensamento',
+        siteUrl: 'https://cernapensamento.org',
+      });
+
+      const imageCall = drawImageSpy.mock.calls[0];
+      expect(imageCall).toBeDefined();
+      const coverBottomY = imageCall[1]?.y ?? 0;
+
+      const captionCall = drawTextSpy.mock.calls.find(([text]) => text === 'Arquivo');
+      expect(captionCall).toBeDefined();
+      const captionOpts = captionCall?.[1];
+      expect(captionOpts?.size).toBe(8.5);
+      expect(captionOpts?.font?.name).toMatch(/Italic/i);
+      expect(captionOpts?.y ?? 0).toBeLessThan(coverBottomY);
+
+      const drawnWithCaption = drawTextSpy.mock.calls.map(([text]) => text);
+      expect(drawnWithCaption).toContain('Compostela');
+      const tagWithCaptionY = drawTextSpy.mock.calls.find(([text]) => text === '#CULTURA')?.[1]?.y ?? 0;
+
+      // Without caption: cover spacing remains unchanged (tag sits higher than with caption)
+      drawTextSpy.mockClear();
+      drawImageSpy.mockClear();
+
+      await buildArticlePdf({
+        title: 'Artigo con pé de foto',
+        subtitle: null,
+        typeLabel: 'Ensaio',
+        authorName: 'Autor Proba',
+        date: '28 de outubro de 2026',
+        tags: ['Cultura'],
+        coverImageUrl: 'https://example.com/cover-caption.png',
+        coverImageCaption: null,
+        html: '<p>Parágrafo inicial.</p>',
+        siteName: 'Cerna Pensamento',
+        siteUrl: 'https://cernapensamento.org',
+      });
+
+      const drawnWithoutCaption = drawTextSpy.mock.calls.map(([text]) => text);
+      expect(drawnWithoutCaption).not.toContain('Arquivo');
+      const tagWithoutCaptionY = drawTextSpy.mock.calls.find(([text]) => text === '#CULTURA')?.[1]?.y ?? 0;
+      expect(tagWithoutCaptionY).toBeGreaterThan(tagWithCaptionY);
+
+      // Without coverImageUrl: caption is never drawn
+      drawTextSpy.mockClear();
+
+      await buildArticlePdf({
+        title: 'Artigo sen portada',
+        subtitle: null,
+        typeLabel: 'Ensaio',
+        authorName: 'Autor Proba',
+        date: '28 de outubro de 2026',
+        tags: [],
+        coverImageUrl: null,
+        coverImageCaption: 'Caption orfo',
+        html: '<p>Parágrafo inicial.</p>',
+        siteName: 'Cerna Pensamento',
+        siteUrl: 'https://cernapensamento.org',
+      });
+
+      expect(drawTextSpy.mock.calls.map(([text]) => text)).not.toContain('Caption');
+    } finally {
+      global.fetch = originalFetch;
+      drawTextSpy.mockRestore();
+      drawImageSpy.mockRestore();
+    }
+  });
 });
 
 interface ExtractedUriAnnotation {

@@ -51,6 +51,9 @@ export async function GET(request: Request, { params }: RouteContext) {
     const subtitle = publication.subtitle
       ? resolveLocalizedText(publication.subtitle, lang, actualLocale)
       : null;
+    const coverImageCaption = publication.cover_image_caption
+      ? resolveLocalizedText(publication.cover_image_caption, lang, actualLocale) || null
+      : null;
     const content = resolveLocalizedText(publication.content, lang, actualLocale);
 
     const date = formatArticleDate(publication.published_at || publication.created_at, lang, { format: 'long' });
@@ -70,6 +73,7 @@ export async function GET(request: Request, { params }: RouteContext) {
       date,
       tags: publication.tags.map((tag) => tag.name),
       coverImageUrl: publication.cover_image_url,
+      coverImageCaption,
       html: content,
       showIndex: publication.show_index,
       indexLabel: dict.article.indexLabel,

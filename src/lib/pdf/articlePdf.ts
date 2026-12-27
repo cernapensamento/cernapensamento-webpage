@@ -30,6 +30,7 @@ export interface ArticlePdfInput {
   date: string;
   tags: string[];
   coverImageUrl: string | null;
+  coverImageCaption?: string | null;
   html: string;
   showIndex?: boolean;
   indexLabel?: string;
@@ -1340,7 +1341,13 @@ class ArticlePdfBuilder {
     this.y -= 22;
 
     if (input.coverImageUrl) {
-      await this.drawImage(input.coverImageUrl, { maxHeight: 300 });
+      const trimmedCoverCaption = input.coverImageCaption?.trim();
+      await this.drawImage(input.coverImageUrl, {
+        maxHeight: 300,
+        caption: trimmedCoverCaption
+          ? [{ text: trimmedCoverCaption, style: { italic: true } }]
+          : undefined,
+      });
     }
 
     if (input.tags.length > 0) {

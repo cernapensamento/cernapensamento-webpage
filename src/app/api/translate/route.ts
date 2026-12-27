@@ -7,14 +7,30 @@ import { getDictionaryClient } from '@/dictionaries/client';
 
 const MAX_TITLE_LENGTH = 500;
 const MAX_SUBTITLE_LENGTH = 1000;
+const MAX_COVER_CAPTION_LENGTH = 500;
 const MAX_HTML_LENGTH = 150000;
 
-const extractSection = (text: string, sectionMarker: string, nextMarker?: string) => {
+const extractSection = (
+  text: string,
+  sectionMarker: string,
+  nextMarkers?: string | string[]
+) => {
   const startIndex = text.indexOf(sectionMarker);
   if (startIndex === -1) return '';
   const start = startIndex + sectionMarker.length;
-  const end = nextMarker ? text.indexOf(nextMarker, start) : text.length;
-  return text.substring(start, end !== -1 ? end : text.length).trim();
+  const markers = !nextMarkers
+    ? []
+    : Array.isArray(nextMarkers)
+      ? nextMarkers
+      : [nextMarkers];
+  let end = text.length;
+  for (const marker of markers) {
+    const idx = text.indexOf(marker, start);
+    if (idx !== -1 && idx < end) {
+      end = idx;
+    }
+  }
+  return text.substring(start, end).trim();
 };
 
 export async function POST(req: Request) {
@@ -30,12 +46,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: authMessages.forbidden }, { status: 403 });
     }
 
-    const { title, subtitle, htmlContent, targetLanguage } = await req.json();
+    const { title, subtitle, coverImageCaption, htmlContent, targetLanguage } = await req.json();
     messages = getDictionaryClient(
       isSupportedLocale(targetLanguage) ? targetLanguage : i18n.defaultLocale
     ).translateApi;
 
-    if (!title && !subtitle && !htmlContent) {
+    const normalizedCoverCaption =
+      typeof coverImageCaption === 'string' ? coverImageCaption : '';
+    const hasCoverCaption = normalizedCoverCaption.trim().length > 0;
+
+    if (!title && !subtitle && !hasCoverCaption && !htmlContent) {
       return NextResponse.json({ error: messages.missingContent }, { status: 400 });
     }
 
@@ -46,6 +66,7 @@ export async function POST(req: Request) {
     if (
       (title && typeof title === 'string' && title.length > MAX_TITLE_LENGTH) ||
       (subtitle && typeof subtitle === 'string' && subtitle.length > MAX_SUBTITLE_LENGTH) ||
+      normalizedCoverCaption.length > MAX_COVER_CAPTION_LENGTH ||
       (htmlContent && typeof htmlContent === 'string' && htmlContent.length > MAX_HTML_LENGTH)
     ) {
       return NextResponse.json({ error: messages.payloadTooLarge }, { status: 413 });
@@ -59,18 +80,24 @@ export async function POST(req: Request) {
 
     const ai = new GoogleGenAI({ apiKey });
     const langName = getTranslationLanguageName(targetLanguage);
-    
+    const coverCaptionPromptSection = hasCoverCaption
+      ? '\n---COVER_CAPTION---\n[translated cover image caption here]'
+      : '';
+
     const systemPrompt = `You are an expert translator specialized in literary and journalistic articles. Translate the user's text to ${langName}. The user will provide their content with separators.
 CRITICAL: You MUST preserve ALL HTML tags, inline styles (such as style="text-align: justify;"), classes, ids, and attributes EXACTLY as they appear. Do not remove or alter any HTML formatting or style attributes.
 You MUST return the translated content using the EXACT SAME separators:
 ---TITLE---
 [translated title here]
 ---SUBTITLE---
-[translated subtitle here]
+[translated subtitle here]${coverCaptionPromptSection}
 ---HTMLCONTENT---
 [translated html content here, keep all HTML tags and style attributes exactly as they are]`;
 
-    const payload = `---TITLE---\n${title || ''}\n---SUBTITLE---\n${subtitle || ''}\n---HTMLCONTENT---\n${htmlContent || ''}`;
+    const coverCaptionPayloadSection = hasCoverCaption
+      ? `\n---COVER_CAPTION---\n${normalizedCoverCaption}`
+      : '';
+    const payload = `---TITLE---\n${title || ''}\n---SUBTITLE---\n${subtitle || ''}${coverCaptionPayloadSection}\n---HTMLCONTENT---\n${htmlContent || ''}`;
 
     const response = await ai.models.generateContent({
       model: 'gemini-3.5-flash-lite',
@@ -86,7 +113,14 @@ You MUST return the translated content using the EXACT SAME separators:
     // Parse the separator-based format
     return NextResponse.json({
       title: extractSection(translatedText, '---TITLE---', '---SUBTITLE---'),
-      subtitle: extractSection(translatedText, '---SUBTITLE---', '---HTMLCONTENT---'),
+      subtitle: extractSection(
+        translatedText,
+        '---SUBTITLE---',
+        hasCoverCaption ? ['---COVER_CAPTION---', '---HTMLCONTENT---'] : '---HTMLCONTENT---'
+      ),
+      coverImageCaption: hasCoverCaption
+        ? extractSection(translatedText, '---COVER_CAPTION---', '---HTMLCONTENT---')
+        : '',
       htmlContent: extractSection(translatedText, '---HTMLCONTENT---'),
     });
   } catch (error: unknown) {
