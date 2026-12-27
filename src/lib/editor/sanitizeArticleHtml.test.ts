@@ -37,6 +37,7 @@ describe('sanitizeArticleHtml', () => {
       '<p><a href="data:text/html,<script>alert(1)</script>">Data</a></p>',
       '<p><a href="blob:https://cernapensamento.org/123">Blob</a></p>',
       '<p><a href="//evil.example.org/phish">ProtoRel</a></p>',
+      '<p><a href="/\\evil.example.org/phish">BackslashProtoRel</a></p>',
       '<p><img src="data:image/webp;base64,UklGRh4=" alt="inline" /></p>',
       '<p><img src="blob:https://cernapensamento.org/abc" alt="preview" /></p>',
     ].join('');
@@ -47,8 +48,25 @@ describe('sanitizeArticleHtml', () => {
     expect(clean).not.toContain('href="data:');
     expect(clean).not.toContain('href="blob:');
     expect(clean).not.toContain('href="//evil.example.org');
+    expect(clean).not.toContain('href="/\\evil.example.org');
+    expect(clean).toContain('<a>ProtoRel</a>');
+    expect(clean).toContain('<a>BackslashProtoRel</a>');
     expect(clean).toContain('src="data:image/webp;base64,UklGRh4="');
     expect(clean).toContain('src="blob:https://cernapensamento.org/abc"');
+  });
+
+  it('preserves protocol-relative media sources on <img> and allowed YouTube <iframe> while rejecting untrusted iframe hosts', () => {
+    const html = [
+      '<figure><img src="//upload.wikimedia.org/example.jpg" alt="Wikimedia" /></figure>',
+      '<iframe src="//www.youtube.com/embed/123" title="Video"></iframe>',
+      '<iframe src="//evil.example.org/embed/123" title="Untrusted"></iframe>',
+    ].join('');
+
+    const clean = sanitizeArticleHtml(html);
+
+    expect(clean).toContain('src="//upload.wikimedia.org/example.jpg"');
+    expect(clean).toContain('src="//www.youtube.com/embed/123"');
+    expect(clean).not.toContain('evil.example.org');
   });
 
   it('normalizes external http/https links with target="_blank" and rel="noopener noreferrer"', () => {
