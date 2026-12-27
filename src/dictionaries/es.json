@@ -486,6 +486,8 @@
     "tools": {
       "bold": "Negrita",
       "italic": "Cursiva",
+      "link": "Enlace",
+      "linkTitle": "Insertar o editar enlace (Ctrl+K)",
       "fontSize": "Tamaño de texto",
       "h1": "Título 1",
       "h2": "Título 2",
@@ -505,6 +507,16 @@
       "clear": "Limpiar todo",
       "changeCover": "Cambiar Imagen de Portada",
       "coverShort": "Portada"
+    },
+    "linkDialog": {
+      "title": "Insertar enlace",
+      "editTitle": "Editar enlace",
+      "urlLabel": "Dirección URL",
+      "urlPlaceholder": "https://ejemplo.org, /es/... o #sección",
+      "apply": "Aplicar",
+      "remove": "Eliminar enlace",
+      "invalidUrl": "Introduce una URL válida (https://, http://, mailto:, /ruta o #sección).",
+      "emptyUrl": "Introduce una dirección URL."
     },
     "originalGl": "Original Galego",
     "originalEs": "Original Castellano",

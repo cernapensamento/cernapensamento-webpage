@@ -38,6 +38,7 @@ export const MATERIAL_SYMBOLS_ICONS = [
   'info',
   'inventory_2',
   'light_mode',
+  'link',
   'location_on',
   'lock',
   'logout',
