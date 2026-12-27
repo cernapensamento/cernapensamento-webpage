@@ -25,14 +25,10 @@ function isValidMailtoUrl(value: string): boolean {
   return recipient.length > 0 && !WHITESPACE_RE.test(recipient);
 }
 
-/**
- * Validates and normalizes a user-entered article hyperlink URL.
- * - Accepts `https://`, `http://`, `mailto:`, root-relative paths (`/...`), and `#...` anchors.
- * - Prefixes bare domains (e.g. `rae.es`, `www.example.org/path`) with `https://`.
- * - Rejects empty/whitespace strings, protocol-relative URLs (`//...`), and unsafe schemes
- *   (`javascript:`, `data:`, `blob:`, `vbscript:`, etc.).
- */
-export function normalizeArticleUrl(raw: string): string | null {
+function parseArticleUrl(
+  raw: string,
+  options: { allowBareDomain: boolean }
+): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (!trimmed || CONTROL_CHARS_RE.test(trimmed) || WHITESPACE_RE.test(trimmed)) {
@@ -63,7 +59,7 @@ export function normalizeArticleUrl(raw: string): string | null {
     return null;
   }
 
-  if (BARE_DOMAIN_RE.test(trimmed)) {
+  if (options.allowBareDomain && BARE_DOMAIN_RE.test(trimmed)) {
     const normalized = `https://${trimmed}`;
     return isValidHttpUrl(normalized) ? normalized : null;
   }
@@ -72,42 +68,22 @@ export function normalizeArticleUrl(raw: string): string | null {
 }
 
 /**
+ * Validates and normalizes a user-entered article hyperlink URL.
+ * - Accepts `https://`, `http://`, `mailto:`, root-relative paths (`/...`), and `#...` anchors.
+ * - Prefixes bare domains (e.g. `rae.es`, `www.example.org/path`) with `https://`.
+ * - Rejects empty/whitespace strings, protocol-relative URLs (`//...`), and unsafe schemes
+ *   (`javascript:`, `data:`, `blob:`, `vbscript:`, etc.).
+ */
+export function normalizeArticleUrl(raw: string): string | null {
+  return parseArticleUrl(raw, { allowBareDomain: true });
+}
+
+/**
  * Checks whether an already-formed href is safe and allowed in article HTML and TipTap.
  * Allows `http:`, `https:`, `mailto:`, root-relative `/...` paths, and non-empty `#...` anchors.
  */
 export function isAllowedArticleUrl(url: string): boolean {
-  if (typeof url !== 'string') return false;
-  const trimmed = url.trim();
-  if (!trimmed || CONTROL_CHARS_RE.test(trimmed) || WHITESPACE_RE.test(trimmed)) {
-    return false;
-  }
-
-  if (trimmed.startsWith('//')) {
-    return false;
-  }
-
-  if (trimmed.startsWith('/')) {
-    return true;
-  }
-
-  if (trimmed.startsWith('#')) {
-    return trimmed.length > 1;
-  }
-
-  const schemeMatch = SCHEME_RE.exec(trimmed);
-  if (!schemeMatch) {
-    return false;
-  }
-
-  const scheme = schemeMatch[1].toLowerCase();
-  if (scheme === 'http' || scheme === 'https') {
-    return isValidHttpUrl(trimmed);
-  }
-  if (scheme === 'mailto') {
-    return isValidMailtoUrl(trimmed);
-  }
-
-  return false;
+  return parseArticleUrl(url, { allowBareDomain: false }) !== null;
 }
 
 /**
