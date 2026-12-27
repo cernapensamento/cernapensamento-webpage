@@ -435,6 +435,52 @@ describe('ArticleMediaLightbox', () => {
     });
   });
 
+  it('restores focus to the close button when navigation buttons unmount while the lightbox is open', async () => {
+    const { rerender } = render(
+      <ArticleMediaLightbox lang="gl">
+        <figure data-lightbox-cover="true">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="blob:pending-cover" alt="Portada pendente" />
+        </figure>
+        <div className="article-content">
+          <figure>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="https://example.com/inline.webp" alt="Imaxe do artigo" />
+          </figure>
+        </div>
+      </ArticleMediaLightbox>
+    );
+
+    fireEvent.click(screen.getByAltText('Portada pendente'));
+
+    const dialog = screen.getByRole('dialog');
+    const nextButton = screen.getByRole('button', { name: 'Imaxe seguinte' });
+    const closeButton = screen.getByRole('button', { name: 'Pechar visor de imaxes' });
+
+    nextButton.focus();
+    expect(document.activeElement).toBe(nextButton);
+
+    // Removing the pending cover image leaves a single image, unmounting Prev/Next buttons
+    rerender(
+      <ArticleMediaLightbox lang="gl">
+        <div className="article-content">
+          <figure>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="https://example.com/inline.webp" alt="Imaxe do artigo" />
+          </figure>
+        </div>
+      </ArticleMediaLightbox>
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Imaxe seguinte' })).not.toBeInTheDocument();
+    });
+
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(closeButton);
+  });
+
   it('scopes CSS zoom affordances and zoom-in cursor strictly to lightbox-enabled cover frames and figures', () => {
     const { container } = render(
       <ArticleMediaLightbox lang="gl">
