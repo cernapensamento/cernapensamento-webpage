@@ -1,4 +1,5 @@
 import sanitizeHtml from 'sanitize-html';
+import { isAllowedArticleUrl, isExternalArticleUrl } from './articleLinks';
 
 export const ARTICLE_SANITIZER_CONFIG: sanitizeHtml.IOptions = {
   allowedTags: [
@@ -48,7 +49,36 @@ export const ARTICLE_SANITIZER_CONFIG: sanitizeHtml.IOptions = {
     h2: ['id', 'style', 'class'],
     h3: ['id', 'style', 'class'],
   },
-  allowedSchemes: ['http', 'https', 'mailto', 'data', 'blob'],
+  allowedSchemes: ['http', 'https', 'mailto'],
+  allowedSchemesByTag: {
+    a: ['http', 'https', 'mailto'],
+    img: ['http', 'https', 'data', 'blob'],
+  },
+  allowProtocolRelative: false,
+  transformTags: {
+    a: (tagName, attribs) => {
+      const nextAttribs = { ...attribs };
+      const rawHref = nextAttribs.href?.trim();
+
+      if (!rawHref || !isAllowedArticleUrl(rawHref)) {
+        delete nextAttribs.href;
+        delete nextAttribs.target;
+        delete nextAttribs.rel;
+        return { tagName, attribs: nextAttribs };
+      }
+
+      nextAttribs.href = rawHref;
+      if (isExternalArticleUrl(rawHref)) {
+        nextAttribs.target = '_blank';
+        nextAttribs.rel = 'noopener noreferrer';
+      } else {
+        delete nextAttribs.target;
+        delete nextAttribs.rel;
+      }
+
+      return { tagName, attribs: nextAttribs };
+    },
+  },
   allowedStyles: {
     '*': {
       'scroll-margin-top': [/./],

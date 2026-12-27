@@ -39,6 +39,7 @@ interface EditorToolbarProps {
   publicationStatus?: string;
   isPublishing: boolean;
   showIndex: boolean;
+  onOpenLink?: () => void;
   onInsertImage: () => void;
   onInsertYoutube: () => void;
   onInsertMath: () => void;
@@ -59,6 +60,7 @@ export default function EditorToolbar({
   publicationStatus,
   isPublishing,
   showIndex,
+  onOpenLink,
   onInsertImage,
   onInsertYoutube,
   onInsertMath,
@@ -124,6 +126,17 @@ export default function EditorToolbar({
           onClick={() => editor?.chain().focus().toggleItalic().run()}
         >
           <span className="material-symbols-outlined text-[20px]" style={iconStyle}>format_italic</span>
+        </button>
+
+        <button
+          type="button"
+          aria-label={tools.link}
+          aria-pressed={Boolean(editor?.isActive('link'))}
+          title={tools.linkTitle}
+          className={`w-10 h-10 shrink-0 flex items-center justify-center hover:bg-lines/30 transition-colors cursor-pointer ${editor?.isActive('link') ? 'bg-gold/20 text-gold' : ''}`}
+          onClick={() => onOpenLink?.()}
+        >
+          <span className="material-symbols-outlined text-[20px]" style={iconStyle}>link</span>
         </button>
 
         <select
