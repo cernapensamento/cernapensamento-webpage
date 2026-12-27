@@ -33,6 +33,11 @@ interface ArticleMetadataSectionProps {
   onChangeTitle: (value: string) => void;
   subtitle: string;
   onChangeSubtitle: (value: string) => void;
+  coverImageUrl?: string;
+  coverImageCaption?: string;
+  onChangeCoverImageCaption?: (value: string) => void;
+  onReplaceCover?: () => void;
+  onRemoveCover?: () => void;
 }
 
 export default function ArticleMetadataSection({
@@ -54,6 +59,11 @@ export default function ArticleMetadataSection({
   onChangeTitle,
   subtitle,
   onChangeSubtitle,
+  coverImageUrl,
+  coverImageCaption = '',
+  onChangeCoverImageCaption,
+  onReplaceCover,
+  onRemoveCover,
 }: ArticleMetadataSectionProps) {
   const routeDict = getDictionaryClient(routeLang);
   const dict = routeDict.articleEditor;
@@ -242,6 +252,63 @@ export default function ArticleMetadataSection({
           value={subtitle}
           rows={1}
         />
+
+        {coverImageUrl && (
+          <div className="border border-lines bg-surface/50 p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-start gap-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={coverImageUrl}
+                alt={dict.coverPreviewAlt}
+                className="w-full sm:w-44 h-28 object-cover border border-lines shrink-0 bg-parchment"
+              />
+              <div className="flex-1 min-w-0 space-y-3">
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {onReplaceCover && (
+                    <button
+                      type="button"
+                      onClick={onReplaceCover}
+                      className="flex items-center gap-1.5 px-2.5 py-1 border border-lines text-[10px] font-sans uppercase tracking-widest font-semibold text-charcoal/70 hover:border-gold hover:text-gold transition-colors cursor-pointer"
+                    >
+                      <span
+                        className="material-symbols-outlined text-[14px]"
+                        style={{ fontFamily: 'Material Symbols Outlined' }}
+                      >
+                        image
+                      </span>
+                      <span>{dict.replaceCover}</span>
+                    </button>
+                  )}
+                  {onRemoveCover && (
+                    <button
+                      type="button"
+                      onClick={onRemoveCover}
+                      className="flex items-center gap-1.5 px-2.5 py-1 border border-lines text-[10px] font-sans uppercase tracking-widest font-semibold text-charcoal/70 hover:border-red-500/60 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
+                    >
+                      <span
+                        className="material-symbols-outlined text-[14px]"
+                        style={{ fontFamily: 'Material Symbols Outlined' }}
+                      >
+                        delete
+                      </span>
+                      <span>{dict.removeCover}</span>
+                    </button>
+                  )}
+                </div>
+
+                <input
+                  type="text"
+                  maxLength={500}
+                  aria-label={activeEditorDict.coverCaptionLabel}
+                  placeholder={activeEditorDict.coverCaptionPlaceholder}
+                  value={coverImageCaption}
+                  onChange={(e) => onChangeCoverImageCaption?.(e.target.value)}
+                  className="w-full bg-transparent border-b border-lines/70 focus:border-gold pb-1.5 font-serif text-base italic text-charcoal/75 placeholder:text-charcoal/35 focus:outline-none transition-colors"
+                />
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </>
   );
