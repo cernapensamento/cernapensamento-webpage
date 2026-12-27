@@ -54,7 +54,6 @@ export const ARTICLE_SANITIZER_CONFIG: sanitizeHtml.IOptions = {
     a: ['http', 'https', 'mailto'],
     img: ['http', 'https', 'data', 'blob'],
   },
-  allowProtocolRelative: false,
   transformTags: {
     a: (tagName, attribs) => {
       const nextAttribs = { ...attribs };

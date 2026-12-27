@@ -125,6 +125,7 @@ function cleanInline(value: string): string {
 }
 
 const ASCII_URI_RE = /^[\x20-\x7E]+$/;
+const PERCENT_ESCAPE_RE = /(%[0-9A-Fa-f]{2})/;
 const PDF_LITERAL_UNSAFE_RE = /[()\\\u0000-\u001F\u007F]/g;
 
 function encodePdfUriString(href: string): string {
@@ -132,6 +133,13 @@ function encodePdfUriString(href: string): string {
     PDF_LITERAL_UNSAFE_RE,
     (char) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`
   );
+}
+
+function encodeUriPreservingPercentEscapes(value: string): string {
+  return value
+    .split(PERCENT_ESCAPE_RE)
+    .map((part, index) => (index % 2 === 1 ? part : encodeURI(part)))
+    .join('');
 }
 
 function resolvePdfHref(rawHref?: string): string | undefined {
@@ -148,7 +156,11 @@ function resolvePdfHref(rawHref?: string): string | undefined {
     }
   }
 
-  return encodeURI(trimmed);
+  try {
+    return encodeUriPreservingPercentEscapes(trimmed);
+  } catch {
+    return undefined;
+  }
 }
 
 /**
