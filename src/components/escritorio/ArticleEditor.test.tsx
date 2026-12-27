@@ -1350,6 +1350,281 @@ describe('ArticleEditor Save Flow and Storage Garbage Collection', () => {
   });
 });
 
+describe('ArticleEditor Hyperlink Authoring', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('opens the link dialog from toolbar, normalizes bare domains, and saves the link in article HTML', async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+
+    render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-link-1',
+          title: { gl: 'Artigo con ligazón' },
+          content: { gl: '<p>Texto inicial</p>' },
+          original_language: 'gl',
+        }}
+        onSave={onSave}
+        isPublishing={false}
+      />
+    );
+
+    const linkBtn = screen.getByRole('button', { name: 'Ligazón' });
+    fireEvent.click(linkBtn);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+
+    const urlInput = screen.getByLabelText('Enderezo URL');
+    fireEvent.change(urlInput, { target: { value: 'rae.es' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    const draftButton = screen.getByRole('button', { name: /borrador/i });
+    fireEvent.click(draftButton);
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalled();
+    });
+
+    const savedPayload = onSave.mock.calls[0][0];
+    expect(savedPayload.content.gl).toContain('href="https://rae.es"');
+  });
+
+  it('rejects unsafe schemes and blank values with clear validation feedback', async () => {
+    render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-link-2',
+          title: { gl: 'Validación URL' },
+          content: { gl: '<p>Parágrafo</p>' },
+          original_language: 'gl',
+        }}
+        onSave={vi.fn().mockResolvedValue(true)}
+        isPublishing={false}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ligazón' }));
+
+    // Empty submission
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/introduce un enderezo url/i);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    // Unsafe scheme
+    const urlInput = screen.getByLabelText('Enderezo URL');
+    fireEvent.change(urlInput, { target: { value: 'javascript:alert(1)' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/url válida/i);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    // Escape closes dialog
+    fireEvent.keyDown(urlInput, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('opens via Ctrl+K on an existing link, pre-fills its URL, edits it, and removes it', async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+
+    const { container } = render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-link-3',
+          title: { gl: 'Editar ligazón' },
+          content: { gl: '<p>Visita <a href="https://example.org">este sitio</a> agora.</p>' },
+          original_language: 'gl',
+        }}
+        onSave={onSave}
+        isPublishing={false}
+      />
+    );
+
+    const proseMirror = await waitFor(() => {
+      const el = container.querySelector('.ProseMirror') as HTMLElement | null;
+      expect(el).not.toBeNull();
+      expect(el?.querySelector('a')).not.toBeNull();
+      return el!;
+    });
+
+    // Focus editor and place selection inside the existing link text node
+    proseMirror.focus();
+    const anchor = proseMirror.querySelector('a')!;
+    const range = document.createRange();
+    range.setStart(anchor.firstChild!, 1);
+    range.setEnd(anchor.firstChild!, 4);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    fireEvent.mouseUp(anchor);
+    fireEvent(document, new Event('selectionchange'));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Ligazón' })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    // Open with Ctrl+K
+    fireEvent.keyDown(proseMirror, { key: 'k', ctrlKey: true });
+
+    const urlInput = await screen.findByLabelText('Enderezo URL');
+    expect(urlInput).toHaveValue('https://example.org');
+
+    // Update URL
+    fireEvent.change(urlInput, { target: { value: '/gl/artigos' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+
+    await waitFor(() => {
+      expect(proseMirror.querySelector('a')).toHaveAttribute('href', '/gl/artigos');
+    });
+
+    // Reopen and remove link
+    fireEvent.keyDown(proseMirror, { key: 'k', metaKey: true });
+    const removeBtn = await screen.findByRole('button', { name: 'Eliminar ligazón' });
+    fireEvent.click(removeBtn);
+
+    await waitFor(() => {
+      expect(proseMirror.querySelector('a')).toBeNull();
+    });
+    expect(proseMirror.textContent).toContain('este sitio');
+  });
+
+  it('preserves hyperlinks inside inline figure captions', async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+
+    const { container } = render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-link-4',
+          title: { gl: 'Figura con ligazón' },
+          content: {
+            gl: '<figure class="image-figure"><img src="https://example.org/photo.webp" /><figcaption>Fonte: <a href="https://arquivo.org/1">Arquivo</a></figcaption></figure>',
+          },
+          original_language: 'gl',
+        }}
+        onSave={onSave}
+        isPublishing={false}
+      />
+    );
+
+    const figcaptionLink = await waitFor(() => {
+      const link = container.querySelector('.ProseMirror figcaption a');
+      expect(link).not.toBeNull();
+      return link!;
+    });
+
+    expect(figcaptionLink).toHaveAttribute('href', 'https://arquivo.org/1');
+    expect(figcaptionLink.textContent).toBe('Arquivo');
+  });
+
+  it('turns selected text into a hyperlink when pasting a valid URL', async () => {
+    const { container } = render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-link-5',
+          title: { gl: 'Pegar URL' },
+          content: { gl: '<p>Consultar fonte oficial agora.</p>' },
+          original_language: 'gl',
+        }}
+        onSave={vi.fn().mockResolvedValue(true)}
+        isPublishing={false}
+      />
+    );
+
+    const proseMirror = await waitFor(() => {
+      const el = container.querySelector('.ProseMirror') as HTMLElement | null;
+      expect(el).not.toBeNull();
+      expect(el?.querySelector('p')).not.toBeNull();
+      return el!;
+    });
+
+    const paragraph = proseMirror.querySelector('p')!;
+    proseMirror.focus();
+    const range = document.createRange();
+    range.setStart(paragraph.firstChild!, 10);
+    range.setEnd(paragraph.firstChild!, 23); // "fonte oficial"
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    fireEvent.mouseUp(paragraph);
+    fireEvent(document, new Event('selectionchange'));
+
+    const clipboardData = {
+      getData: (type: string) => (type === 'text/plain' ? 'https://rae.es/drae' : ''),
+      types: ['text/plain'],
+    };
+    const pasteEvent = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(pasteEvent, 'clipboardData', { value: clipboardData });
+    proseMirror.dispatchEvent(pasteEvent);
+
+    await waitFor(() => {
+      const link = proseMirror.querySelector('a');
+      expect(link).not.toBeNull();
+      expect(link).toHaveAttribute('href', 'https://rae.es/drae');
+      expect(link?.textContent).toBe('fonte oficial');
+    });
+  });
+
+  it('allows adding a hyperlink inside a figure caption and keeps Backspace deletion working for empty captions', async () => {
+    const { container } = render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-link-6',
+          title: { gl: 'Figura interactiva' },
+          content: {
+            gl: '<figure class="image-figure"><img src="https://example.org/photo.webp" /><figcaption>Crédito fotográfico</figcaption></figure>',
+          },
+          original_language: 'gl',
+        }}
+        onSave={vi.fn().mockResolvedValue(true)}
+        isPublishing={false}
+      />
+    );
+
+    const proseMirror = await waitFor(() => {
+      const el = container.querySelector('.ProseMirror') as HTMLElement | null;
+      expect(el).not.toBeNull();
+      expect(el?.querySelector('figcaption')).not.toBeNull();
+      return el!;
+    });
+
+    const figcaption = proseMirror.querySelector('figcaption')!;
+    proseMirror.focus();
+    const range = document.createRange();
+    range.setStart(figcaption.firstChild!, 0);
+    range.setEnd(figcaption.firstChild!, 7); // "Crédito"
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    fireEvent.mouseUp(figcaption);
+    fireEvent(document, new Event('selectionchange'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ligazón' }));
+    const urlInput = await screen.findByLabelText('Enderezo URL');
+    fireEvent.change(urlInput, { target: { value: 'museo.gal' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+
+    await waitFor(() => {
+      const link = proseMirror.querySelector('figcaption a');
+      expect(link).not.toBeNull();
+      expect(link).toHaveAttribute('href', 'https://museo.gal');
+      expect(link?.textContent).toBe('Crédito');
+    });
+  });
+});
+
 describe('ArticleEditor Cover Image Preview, Caption & Preview Modal', () => {
   let mockStorage: Record<string, string> = {};
 

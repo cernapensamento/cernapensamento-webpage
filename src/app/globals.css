@@ -536,16 +536,19 @@ html[data-theme-transition='active']::view-transition-new(root) {
 
 /* Links */
 .article-content a:not(.index-link) {
-  color: var(--color-gold);
+  color: inherit;
   text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-gold) 65%, transparent);
+  text-decoration-thickness: 1px;
   text-underline-offset: 4px;
-  word-break: break-all;
   overflow-wrap: anywhere;
-  transition: opacity 0.2s ease;
+  transition: color 0.2s ease, text-decoration-color 0.2s ease;
 }
 
-.article-content a:not(.index-link):hover {
-  opacity: 0.8;
+.article-content a:not(.index-link):hover,
+.article-content a:not(.index-link):focus-visible {
+  color: var(--color-gold);
+  text-decoration-color: var(--color-gold);
 }
 
 /* Figures, Images & Captions */

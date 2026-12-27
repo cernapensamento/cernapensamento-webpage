@@ -17,8 +17,10 @@ import {
   CustomTableHeader,
 } from '@/lib/editor/TableExtensions';
 import { stripIndex, slugifyHeading } from '@/lib/editor/generateIndex';
+import { isAllowedArticleUrl } from '@/lib/editor/articleLinks';
 import TableControls from '@/components/escritorio/TableControls';
 import EditorToolbar from '@/components/escritorio/EditorToolbar';
+import EditorLinkDialog from '@/components/escritorio/EditorLinkDialog';
 import ArticleMetadataSection from '@/components/escritorio/ArticleMetadataSection';
 import PublishConfirmModal from '@/components/escritorio/PublishConfirmModal';
 import ArticlePreviewModal from '@/components/escritorio/ArticlePreviewModal';
@@ -295,6 +297,16 @@ export default function ArticleEditor({
   }, [draftKey, publicationId]);
 
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [linkDialogState, setLinkDialogState] = useState<{
+    isOpen: boolean;
+    initialUrl: string;
+    isEditing: boolean;
+  }>({
+    isOpen: false,
+    initialUrl: '',
+    isEditing: false,
+  });
+  const openLinkDialogRef = useRef<() => void>(() => {});
   const isInitialized = useRef(false);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initialCleanContentsRef = useRef(initialCleanContents);
@@ -333,6 +345,17 @@ export default function ArticleEditor({
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
+        link: {
+          openOnClick: false,
+          linkOnPaste: true,
+          autolink: false,
+          defaultProtocol: 'https',
+          HTMLAttributes: {
+            target: null,
+            rel: null,
+          },
+          isAllowedUri: (url) => isAllowedArticleUrl(url),
+        },
       }),
       TextAlign.configure({
         types: ['heading', 'paragraph'],
@@ -369,6 +392,14 @@ export default function ArticleEditor({
         class:
           'w-full border-none bg-transparent font-sans text-xl text-charcoal focus:outline-none min-h-[400px] outline-none article-content',
       },
+      handleKeyDown: (_view, event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+          event.preventDefault();
+          openLinkDialogRef.current();
+          return true;
+        }
+        return false;
+      },
     },
     onUpdate: ({ editor: tiptapEditor }) => {
       const html = tiptapEditor.getHTML();
@@ -376,6 +407,51 @@ export default function ArticleEditor({
       setContents((prev) => ({ ...prev, [currentLocale]: html }));
     },
   });
+
+  useEffect(() => {
+    openLinkDialogRef.current = () => {
+      if (!editor) return;
+      const isEditing = editor.isActive('link');
+      const currentHref = isEditing ? String(editor.getAttributes('link').href || '') : '';
+      setLinkDialogState({
+        isOpen: true,
+        initialUrl: currentHref,
+        isEditing,
+      });
+    };
+  }, [editor]);
+
+  const openLinkDialog = () => {
+    openLinkDialogRef.current();
+  };
+
+  const handleApplyLink = (href: string) => {
+    if (!editor) return;
+    if (editor.state.selection.empty && !editor.isActive('link')) {
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: 'text',
+          text: href,
+          marks: [{ type: 'link', attrs: { href } }],
+        })
+        .run();
+    } else {
+      editor.chain().focus().extendMarkRange('link').setLink({ href }).run();
+    }
+    setLinkDialogState((prev) => ({ ...prev, isOpen: false }));
+  };
+
+  const handleRemoveLink = () => {
+    editor?.chain().focus().extendMarkRange('link').unsetLink().run();
+    setLinkDialogState((prev) => ({ ...prev, isOpen: false }));
+  };
+
+  const handleCloseLinkDialog = () => {
+    setLinkDialogState((prev) => ({ ...prev, isOpen: false }));
+    editor?.commands.focus();
+  };
 
   // Debounced auto-save to localStorage on any editor state change
   useEffect(() => {
@@ -1096,6 +1172,17 @@ export default function ArticleEditor({
         />
       )}
 
+      {linkDialogState.isOpen && (
+        <EditorLinkDialog
+          routeLang={routeLang}
+          initialUrl={linkDialogState.initialUrl}
+          isEditingExistingLink={linkDialogState.isEditing}
+          onApply={handleApplyLink}
+          onRemove={handleRemoveLink}
+          onClose={handleCloseLinkDialog}
+        />
+      )}
+
       <div className="flex flex-grow relative">
         <div className="flex-grow w-full">
           <EditorToolbar
@@ -1106,6 +1193,7 @@ export default function ArticleEditor({
             publicationStatus={initialData?.status || initialData?.estado}
             isPublishing={isPublishing}
             showIndex={showIndex}
+            onOpenLink={openLinkDialog}
             onInsertImage={() => inlineImageRef.current?.click()}
             onInsertYoutube={insertYoutube}
             onInsertMath={insertMath}
