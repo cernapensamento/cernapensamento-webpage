@@ -236,7 +236,8 @@ export default function ArticleEditor({
     initialData?.cover_image_url || initialData?.imagen_url || ''
   );
   const coverImageUrlRef = useRef(coverImageUrl);
-  const coverRevisionRef = useRef(0);
+  const coverUploadRevisionRef = useRef(0);
+  const coverCaptionRevisionRef = useRef(0);
   const [tematicas, setTematicas] = useState<string[]>(
     initialData?.tags || initialData?.tematicas || []
   );
@@ -521,12 +522,14 @@ export default function ArticleEditor({
               setActiveLang(monolingualLocale);
             }
             if (typeof patch.coverImageUrl === 'string') {
-              coverRevisionRef.current += 1;
+              coverUploadRevisionRef.current += 1;
+              coverCaptionRevisionRef.current += 1;
+              isUploadingCover.current = false;
               coverImageUrlRef.current = patch.coverImageUrl;
               setCoverImageUrl(patch.coverImageUrl);
             }
             if (Object.keys(patch.coverImageCaptions).length > 0) {
-              coverRevisionRef.current += 1;
+              coverCaptionRevisionRef.current += 1;
               setCoverCaptions((prev) => ({ ...prev, ...patch.coverImageCaptions }));
             }
             if (patch.tags) setTematicas(patch.tags);
@@ -657,16 +660,18 @@ export default function ArticleEditor({
     if (!file) return;
 
     const previousCoverUrl = coverImageUrlRef.current;
-    const uploadRevision = ++coverRevisionRef.current;
+    const uploadRevision = ++coverUploadRevisionRef.current;
+    coverCaptionRevisionRef.current += 1;
     isUploadingCover.current = true;
     const localPreview = URL.createObjectURL(file);
     coverImageUrlRef.current = localPreview;
     setCoverImageUrl(localPreview);
 
-    const isCurrentUpload = () => coverRevisionRef.current === uploadRevision;
+    const isCurrentUpload = () => coverUploadRevisionRef.current === uploadRevision;
     const rollbackCover = () => {
       if (!isCurrentUpload()) return;
-      coverRevisionRef.current += 1;
+      coverUploadRevisionRef.current += 1;
+      coverCaptionRevisionRef.current += 1;
       coverImageUrlRef.current = previousCoverUrl;
       setCoverImageUrl(previousCoverUrl);
       isUploadingCover.current = false;
@@ -703,6 +708,7 @@ export default function ArticleEditor({
 
       uploadedCoverImages.current.push(publicUrl);
       if (isCurrentUpload()) {
+        coverCaptionRevisionRef.current += 1;
         coverImageUrlRef.current = publicUrl;
         setCoverImageUrl(publicUrl);
       }
@@ -869,7 +875,7 @@ export default function ArticleEditor({
     const sourceHtml = editor.getHTML();
     const sourceTitulo = titles[activeLang] || '';
     const sourceSubtitulo = subtitles[activeLang] || '';
-    const translationCoverRevision = coverRevisionRef.current;
+    const translationCoverRevision = coverCaptionRevisionRef.current;
     const sourceCoverCaption = coverImageUrlRef.current ? coverCaptions[activeLang] || '' : '';
 
     try {
@@ -907,7 +913,7 @@ export default function ArticleEditor({
         }
         if (
           data.coverImageCaption &&
-          coverRevisionRef.current === translationCoverRevision &&
+          coverCaptionRevisionRef.current === translationCoverRevision &&
           Boolean(coverImageUrlRef.current)
         ) {
           setCoverCaptions((prev) => ({ ...prev, [targetLang]: data.coverImageCaption }));
@@ -935,7 +941,8 @@ export default function ArticleEditor({
     });
 
     if (ok) {
-      coverRevisionRef.current += 1;
+      coverUploadRevisionRef.current += 1;
+      coverCaptionRevisionRef.current += 1;
       isUploadingCover.current = false;
       coverImageUrlRef.current = '';
       setTitles(createEmptyLocalizedMap());
@@ -952,7 +959,8 @@ export default function ArticleEditor({
   };
 
   const handleRemoveCover = () => {
-    coverRevisionRef.current += 1;
+    coverUploadRevisionRef.current += 1;
+    coverCaptionRevisionRef.current += 1;
     isUploadingCover.current = false;
     coverImageUrlRef.current = '';
     setCoverImageUrl('');
@@ -1271,7 +1279,7 @@ export default function ArticleEditor({
               coverImageUrl={coverImageUrl}
               coverImageCaption={coverCaptions[activeLang] || ''}
               onChangeCoverImageCaption={(val) => {
-                coverRevisionRef.current += 1;
+                coverCaptionRevisionRef.current += 1;
                 setCoverCaptions((prev) => ({ ...prev, [activeLang]: val }));
               }}
               onReplaceCover={() => coverInputRef.current?.click()}
