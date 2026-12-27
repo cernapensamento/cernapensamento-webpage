@@ -53,6 +53,7 @@ export interface SaveArticleInput {
   subtitle?: LocalizedString | null;
   content: LocalizedString;
   cover_image_url?: string | null;
+  cover_image_caption?: LocalizedString | null;
   tags?: string[];
   type?: PublicationTypeValue | string;
   original_language?: Locale | string;
@@ -148,6 +149,37 @@ function buildSubtitlePayload(
   }
 
   return Object.keys(result).length > 0 ? result : null;
+}
+
+const MAX_COVER_CAPTION_LENGTH = 500;
+
+function buildCoverCaptionPayload(
+  caption: LocalizedString | null | undefined,
+  activeLocales: readonly Locale[],
+  coverImageUrl: string | null | undefined
+): { payload: LocalizedString | null; tooLong: boolean } {
+  if (!coverImageUrl?.trim() || !caption) {
+    return { payload: null, tooLong: false };
+  }
+
+  const result: Record<string, string> = {};
+  for (const loc of activeLocales) {
+    const val = caption[loc];
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (trimmed.length > MAX_COVER_CAPTION_LENGTH) {
+        return { payload: null, tooLong: true };
+      }
+      if (trimmed.length > 0) {
+        result[loc] = trimmed;
+      }
+    }
+  }
+
+  return {
+    payload: Object.keys(result).length > 0 ? result : null,
+    tooLong: false,
+  };
 }
 
 function buildContentPayload(
@@ -265,6 +297,15 @@ export async function saveArticleAction(
     const titlePayload = buildTitlePayload(input.title, activeLocales);
     const subtitlePayload = buildSubtitlePayload(input.subtitle, activeLocales);
     const contentPayload = buildContentPayload(input.content, activeLocales);
+    const coverCaptionResult = buildCoverCaptionPayload(
+      input.cover_image_caption,
+      activeLocales,
+      input.cover_image_url
+    );
+
+    if (coverCaptionResult.tooLong) {
+      return { success: false, error: edDict.coverCaptionTooLong };
+    }
 
     if (targetStatus === PUBLICATION_STATUSES.DRAFT) {
       const hasAnyDraftData = activeLocales.some(
@@ -324,6 +365,7 @@ export async function saveArticleAction(
         [PUBLICATION_COLS.SLUG]: finalSlug,
         [PUBLICATION_COLS.CONTENT]: contentPayload,
         [PUBLICATION_COLS.COVER_IMAGE_URL]: input.cover_image_url || null,
+        [PUBLICATION_COLS.COVER_IMAGE_CAPTION]: coverCaptionResult.payload,
         [PUBLICATION_COLS.STATUS]: targetStatus,
         [PUBLICATION_COLS.PUBLISHED_AT]: targetPublishedAt,
         [PUBLICATION_COLS.UPDATED_AT]: new Date().toISOString(),
@@ -350,6 +392,7 @@ export async function saveArticleAction(
         [PUBLICATION_COLS.CONTENT]: contentPayload,
         [PUBLICATION_COLS.AUTHOR_ID]: user.id,
         [PUBLICATION_COLS.COVER_IMAGE_URL]: input.cover_image_url || null,
+        [PUBLICATION_COLS.COVER_IMAGE_CAPTION]: coverCaptionResult.payload,
         [PUBLICATION_COLS.STATUS]: targetStatus,
         [PUBLICATION_COLS.PUBLISHED_AT]: publishedAt,
         [PUBLICATION_COLS.TYPE]: pubType,
