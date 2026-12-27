@@ -627,6 +627,9 @@ DECLARE
   v_non_pin_changed boolean;
 BEGIN
   IF v_caller_role NOT IN ('authenticated', 'anon') THEN
+    IF NEW.cover_image_url IS NULL OR btrim(NEW.cover_image_url) = '' THEN
+      NEW.cover_image_caption := NULL;
+    END IF;
     RETURN NEW;
   END IF;
 
@@ -651,6 +654,9 @@ BEGIN
       RAISE EXCEPTION 'Insufficient privilege: publications:pin permission is required to pin a publication.'
         USING ERRCODE = '42501';
     END IF;
+    IF NEW.cover_image_url IS NULL OR btrim(NEW.cover_image_url) = '' THEN
+      NEW.cover_image_caption := NULL;
+    END IF;
     RETURN NEW;
   END IF;
 
@@ -664,6 +670,7 @@ BEGIN
     NEW.id IS DISTINCT FROM OLD.id
     OR NEW.slug IS DISTINCT FROM OLD.slug
     OR NEW.cover_image_url IS DISTINCT FROM OLD.cover_image_url
+    OR NEW.cover_image_caption IS DISTINCT FROM OLD.cover_image_caption
     OR NEW.status IS DISTINCT FROM OLD.status
     OR NEW.created_at IS DISTINCT FROM OLD.created_at
     OR NEW.updated_at IS DISTINCT FROM OLD.updated_at
@@ -681,6 +688,10 @@ BEGIN
   IF v_non_pin_changed AND NOT public.can_edit_publication(OLD.id) THEN
     RAISE EXCEPTION 'Insufficient privilege: cannot modify non-pin fields on this publication.'
       USING ERRCODE = '42501';
+  END IF;
+
+  IF NEW.cover_image_url IS NULL OR btrim(NEW.cover_image_url) = '' THEN
+    NEW.cover_image_caption := NULL;
   END IF;
 
   RETURN NEW;
@@ -1872,6 +1883,10 @@ GRANT INSERT("published_at"),UPDATE("published_at") ON TABLE "public"."publicati
 
 
 GRANT INSERT("show_index"),UPDATE("show_index") ON TABLE "public"."publications" TO "authenticated";
+
+
+
+GRANT INSERT("cover_image_caption"),UPDATE("cover_image_caption") ON TABLE "public"."publications" TO "authenticated";
 
 
 
