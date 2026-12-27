@@ -1821,6 +1821,46 @@ describe('ArticleEditor Cover Image Preview, Caption & Preview Modal', () => {
     });
   });
 
+  it('restores a cleared cover image from local draft storage when editing a publication with a saved cover', async () => {
+    const draftPayload = serializeDraft({
+      title: { gl: 'Borrador', es: 'Borrador' },
+      subtitle: { gl: '', es: '' },
+      content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+      cover_image_url: '',
+      cover_image_caption: { gl: '', es: '' },
+      tags: [],
+      type: 'article',
+      original_language: 'gl',
+      language_mode: 'bilingual',
+      show_index: false,
+    });
+
+    const parsed = parseDraft(draftPayload);
+    expect(parsed?.coverImageUrl).toBe('');
+
+    window.localStorage.setItem('cerna_draft_art-cov-cleared', draftPayload);
+
+    render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-cov-cleared',
+          title: { gl: 'Orixinal', es: 'Original' },
+          content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+          cover_image_url: 'https://example.com/existing-cover.webp',
+          cover_image_caption: { gl: 'Pé existente', es: 'Pie existente' },
+        }}
+        onSave={vi.fn().mockResolvedValue(true)}
+        isPublishing={false}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByAltText(/vista previa da portada/i)).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/pé de foto da portada/i)).not.toBeInTheDocument();
+    });
+  });
+
   it('renders the active locale cover caption inside ArticlePreviewModal', () => {
     render(
       <ArticleEditor

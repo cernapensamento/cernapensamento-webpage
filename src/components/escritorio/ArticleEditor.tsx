@@ -518,7 +518,7 @@ export default function ArticleEditor({
               activeLangRef.current = monolingualLocale;
               setActiveLang(monolingualLocale);
             }
-            if (patch.coverImageUrl) setCoverImageUrl(patch.coverImageUrl);
+            if (typeof patch.coverImageUrl === 'string') setCoverImageUrl(patch.coverImageUrl);
             if (Object.keys(patch.coverImageCaptions).length > 0) {
               setCoverCaptions((prev) => ({ ...prev, ...patch.coverImageCaptions }));
             }

@@ -296,8 +296,7 @@ export function parseDraft(rawJson: string): ParsedDraftPatch | null {
       titles: extractLocalizedDraftPatch(raw, 'title', 'titulo'),
       subtitles: extractLocalizedDraftPatch(raw, 'subtitle', 'subtitulo'),
       contents: extractLocalizedDraftPatch(raw, 'content', 'contenido', stripIndex),
-      coverImageUrl:
-        typeof rawCover === 'string' && rawCover.length > 0 ? rawCover : undefined,
+      coverImageUrl: typeof rawCover === 'string' ? rawCover : undefined,
       coverImageCaptions: extractLocalizedDraftPatch(raw, 'cover_image_caption'),
       tags: Array.isArray(rawTags)
         ? rawTags.filter((t): t is string => typeof t === 'string')
