@@ -3,10 +3,14 @@ import { SITE_URL } from '@/lib/constants';
 const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F]/;
 const WHITESPACE_RE = /\s/;
 const SCHEME_RE = /^([a-zA-Z][a-zA-Z0-9+.-]*):/;
+const HTTP_ABSOLUTE_PREFIX_RE = /^https?:\/\//i;
 const BARE_DOMAIN_RE =
   /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}(?:[/?#].*)?$/;
 
 function isValidHttpUrl(value: string): boolean {
+  if (!HTTP_ABSOLUTE_PREFIX_RE.test(value)) {
+    return false;
+  }
   try {
     const parsed = new URL(value);
     return (
@@ -35,7 +39,7 @@ function parseArticleUrl(
     return null;
   }
 
-  if (trimmed.startsWith('//')) {
+  if (trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
     return null;
   }
 
