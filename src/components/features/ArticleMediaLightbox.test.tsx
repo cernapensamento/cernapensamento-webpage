@@ -200,8 +200,22 @@ describe('ArticleMediaLightbox', () => {
     fireEvent.click(dialog.querySelector('img')!);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
 
-    // Clicking the backdrop closes the lightbox and restores scroll + focus
-    fireEvent.click(dialog);
+    // Clicking the caption text itself does NOT close the lightbox
+    const captionEl = dialog.querySelector('p')!;
+    fireEvent.click(captionEl);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    // Clicking the empty area inside the inner image/caption wrapper (e.g. beside a portrait image with a wide caption) closes the lightbox
+    const mediaWrapper = dialog.querySelector('img')!.parentElement!;
+    fireEvent.click(mediaWrapper);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.body.style.overflow).toBe('auto');
+    expect(document.activeElement).toBe(coverImg);
+
+    // Reopen and click the outer backdrop to close the lightbox and restore scroll + focus
+    fireEvent.click(coverImg);
+    const reopenedDialog = screen.getByRole('dialog');
+    fireEvent.click(reopenedDialog);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.body.style.overflow).toBe('auto');
     expect(document.activeElement).toBe(coverImg);

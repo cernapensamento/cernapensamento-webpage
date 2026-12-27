@@ -49,6 +49,7 @@ export default function ArticleMediaLightbox({
 }: ArticleMediaLightboxProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const contentWrapperRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const triggerElementRef = useRef<HTMLElement | null>(null);
   const [images, setImages] = useState<LightboxImageItem[]>([]);
@@ -214,7 +215,7 @@ export default function ArticleMediaLightbox({
             aria-modal="true"
             aria-label={dict.dialogLabel}
             onClick={(e) => {
-              if (e.target === e.currentTarget) {
+              if (e.target === e.currentTarget || e.target === contentWrapperRef.current) {
                 closeLightbox();
               }
             }}
@@ -281,15 +282,18 @@ export default function ArticleMediaLightbox({
               </>
             )}
 
-            <div className="flex flex-col items-center justify-center max-w-[92vw] max-h-[92vh]">
+            <div
+              ref={contentWrapperRef}
+              className="flex flex-col items-center justify-center max-w-[92vw] max-h-[92vh] pointer-events-none"
+            >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={activeImage.src}
                 alt={activeImage.alt}
-                className="max-w-[92vw] max-h-[85vh] w-auto h-auto object-contain select-none shadow-2xl"
+                className="max-w-[92vw] max-h-[85vh] w-auto h-auto object-contain select-none shadow-2xl pointer-events-auto"
               />
               {activeImage.caption && (
-                <p className="mt-4 text-sm sm:text-base text-white/85 italic text-center font-serif max-w-3xl px-2">
+                <p className="mt-4 text-sm sm:text-base text-white/85 italic text-center font-serif max-w-3xl px-2 pointer-events-auto">
                   {activeImage.caption}
                 </p>
               )}
