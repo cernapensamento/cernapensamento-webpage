@@ -2197,6 +2197,220 @@ describe('ArticleEditor Cover Image Preview, Caption & Preview Modal', () => {
     }
   });
 
+  it('applies the uploaded cover URL, clears the upload lock, and lets save succeed when cover caption is edited while upload is in flight', async () => {
+    let resolveUpload!: (res: { publicUrl: string; path: string; width: number; height: number }) => void;
+    const deferredUpload = new Promise<{ publicUrl: string; path: string; width: number; height: number }>(
+      (resolve) => {
+        resolveUpload = resolve;
+      }
+    );
+
+    const uploadSpy = vi.spyOn(storage, 'uploadStorageImage').mockReturnValueOnce(deferredUpload);
+    const revokeSpy = vi.fn();
+    global.URL.createObjectURL = vi.fn(() => 'blob:cover-caption-race');
+    global.URL.revokeObjectURL = revokeSpy;
+    const onSave = vi.fn().mockResolvedValue(true);
+
+    try {
+      const { container } = render(
+        <ArticleEditor
+          mode="edit"
+          initialData={{
+            id: 'art-cov-caption-race',
+            title: { gl: 'Título GL', es: 'Título ES' },
+            content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+          }}
+          onSave={onSave}
+          isPublishing={false}
+        />
+      );
+
+      const [coverFileInput] = container.querySelectorAll('input[type="file"]');
+      fireEvent.change(coverFileInput, {
+        target: { files: [new File(['cover'], 'cover.png', { type: 'image/png' })] },
+      });
+
+      await waitFor(() => {
+        expect(uploadSpy).toHaveBeenCalledTimes(1);
+      });
+
+      // Edit the cover caption while the cover upload is still pending
+      const captionInput = screen.getByLabelText(/pé de foto da portada/i);
+      fireEvent.change(captionInput, { target: { value: 'Pé editado durante a subida' } });
+
+      // Saving while the upload is genuinely in flight should still be blocked
+      fireEvent.click(screen.getByRole('button', { name: /borrador/i }));
+      expect(mockToastWarning).toHaveBeenCalledTimes(1);
+      expect(onSave).not.toHaveBeenCalled();
+      mockToastWarning.mockClear();
+
+      // Finish the upload — must apply publicUrl and clear isUploadingCover
+      const uploadedUrl =
+        'https://srbrnpbtfmilohkicpbb.supabase.co/storage/v1/object/public/media/publications/art-cov-caption-race/cover-uploaded.webp';
+      resolveUpload({
+        publicUrl: uploadedUrl,
+        path: 'publications/art-cov-caption-race/cover-uploaded.webp',
+        width: 1200,
+        height: 800,
+      });
+
+      await waitFor(() => {
+        expect(revokeSpy).toHaveBeenCalledWith('blob:cover-caption-race');
+      });
+
+      await waitFor(() => {
+        expect(screen.getByAltText(/imaxe de portada/i)).toHaveAttribute('src', uploadedUrl);
+      });
+
+      // Subsequent save must NOT be blocked by the upload-in-progress guard
+      fireEvent.click(screen.getByRole('button', { name: /borrador/i }));
+      await waitFor(() => {
+        expect(onSave).toHaveBeenCalledWith(
+          expect.objectContaining({
+            cover_image_url: uploadedUrl,
+            cover_image_caption: { gl: 'Pé editado durante a subida', es: '' },
+          }),
+          'draft'
+        );
+      });
+      expect(mockToastWarning).not.toHaveBeenCalled();
+    } finally {
+      uploadSpy.mockRestore();
+    }
+  });
+
+  it('rolls back cover URL, clears the upload lock, and lets save succeed when cover caption is edited before an upload failure', async () => {
+    let rejectUpload!: (err: Error) => void;
+    const deferredUpload = new Promise<{ publicUrl: string; path: string; width: number; height: number }>(
+      (_resolve, reject) => {
+        rejectUpload = reject;
+      }
+    );
+
+    const uploadSpy = vi.spyOn(storage, 'uploadStorageImage').mockReturnValueOnce(deferredUpload);
+    const revokeSpy = vi.fn();
+    global.URL.createObjectURL = vi.fn(() => 'blob:cover-caption-reject-race');
+    global.URL.revokeObjectURL = revokeSpy;
+    const onSave = vi.fn().mockResolvedValue(true);
+
+    try {
+      const { container } = render(
+        <ArticleEditor
+          mode="edit"
+          initialData={{
+            id: 'art-cov-caption-reject-race',
+            title: { gl: 'Título GL', es: 'Título ES' },
+            content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+            cover_image_url: 'https://example.com/previous-cover.webp',
+            cover_image_caption: { gl: 'Pé anterior', es: '' },
+          }}
+          onSave={onSave}
+          isPublishing={false}
+        />
+      );
+
+      const [coverFileInput] = container.querySelectorAll('input[type="file"]');
+      fireEvent.change(coverFileInput, {
+        target: { files: [new File(['cover'], 'cover.png', { type: 'image/png' })] },
+      });
+
+      await waitFor(() => {
+        expect(uploadSpy).toHaveBeenCalledTimes(1);
+      });
+
+      // Edit caption while replacement upload is pending
+      const captionInput = screen.getByLabelText(/pé de foto da portada/i);
+      fireEvent.change(captionInput, { target: { value: 'Pé editado antes do erro' } });
+
+      // Fail the upload — must rollback to previous cover and clear upload lock
+      rejectUpload(new Error('Upload failed'));
+
+      await waitFor(() => {
+        expect(revokeSpy).toHaveBeenCalledWith('blob:cover-caption-reject-race');
+      });
+
+      await waitFor(() => {
+        expect(screen.getByAltText(/imaxe de portada/i)).toHaveAttribute(
+          'src',
+          'https://example.com/previous-cover.webp'
+        );
+      });
+      expect(mockToastError).toHaveBeenCalled();
+
+      // Saving must succeed immediately without being blocked by the upload lock
+      fireEvent.click(screen.getByRole('button', { name: /borrador/i }));
+      await waitFor(() => {
+        expect(onSave).toHaveBeenCalledWith(
+          expect.objectContaining({
+            cover_image_url: 'https://example.com/previous-cover.webp',
+            cover_image_caption: { gl: 'Pé editado antes do erro', es: '' },
+          }),
+          'draft'
+        );
+      });
+      expect(mockToastWarning).not.toHaveBeenCalled();
+    } finally {
+      uploadSpy.mockRestore();
+    }
+  });
+
+  it('still discards a late translated cover caption if the caption is edited while translation is in flight', async () => {
+    let resolveFetch!: (res: Response) => void;
+    const deferredFetch = new Promise<Response>((resolve) => {
+      resolveFetch = resolve;
+    });
+    const fetchSpy = vi.spyOn(global, 'fetch').mockReturnValueOnce(deferredFetch);
+
+    try {
+      render(
+        <ArticleEditor
+          mode="edit"
+          permissions={[PERMISSIONS.AI_TRANSLATE]}
+          initialData={{
+            id: 'art-cov-translate-caption-edit',
+            title: { gl: 'Título GL', es: 'Título ES' },
+            content: { gl: '<p>Contido GL</p>', es: '<p>Contenido ES</p>' },
+            cover_image_url: 'https://example.com/cover.webp',
+            cover_image_caption: { gl: 'Pé orixinal GL', es: '' },
+          }}
+          onSave={vi.fn().mockResolvedValue(true)}
+          isPublishing={false}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /traducir a/i }));
+
+      await waitFor(() => {
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+      });
+
+      // Edit the target caption manually while translation is in flight
+      fireEvent.click(screen.getByRole('button', { name: /^castellano$/i }));
+      const esCaptionInput = screen.getByLabelText(/pie de foto de la portada/i) as HTMLInputElement;
+      fireEvent.change(esCaptionInput, { target: { value: 'Pie editado manualmente' } });
+
+      resolveFetch(
+        new Response(
+          JSON.stringify({
+            title: 'Título ES traducido',
+            subtitle: '',
+            coverImageCaption: 'Pie traducido tardío',
+            htmlContent: '<p>Contenido ES traducido</p>',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+      await waitFor(() => {
+        expect(mockToastSuccess).toHaveBeenCalled();
+      });
+
+      expect(esCaptionInput.value).toBe('Pie editado manualmente');
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it('does not open the lightbox inside the TipTap canvas, but opens it inside ArticlePreviewModal for cover and inline images', () => {
     const { container } = render(
       <ArticleEditor
