@@ -717,4 +717,39 @@ describe('buildArticlePdf Hyperlinks', () => {
       }
     }
   });
+
+  it('preserves existing valid percent escapes when encoding non-ASCII mailto URLs', async () => {
+    const html = `
+      <p>
+        Escribe a
+        <a href="mailto:info@example.org?subject=Información%20adicional">información adicional</a>
+        ou sobre
+        <a href="mailto:info@example.org?subject=100%_éxito%20total">éxito</a>.
+      </p>
+    `;
+
+    const pdfBytes = await buildArticlePdf({
+      title: 'Artigo con mailto Unicode',
+      subtitle: null,
+      typeLabel: 'Ensaio',
+      authorName: 'Autor Proba',
+      date: '28 de outubro de 2026',
+      tags: [],
+      coverImageUrl: null,
+      html,
+      siteName: 'Cerna Pensamento',
+      siteUrl: 'https://cernapensamento.org',
+    });
+
+    const doc = await PDFDocument.load(pdfBytes);
+    const annotations = extractUriAnnotations(doc);
+
+    expect(annotations.map((a) => a.uri)).toEqual([
+      'mailto:info@example.org?subject=Informaci%C3%B3n%20adicional',
+      'mailto:info@example.org?subject=100%25_%C3%A9xito%20total',
+    ]);
+    expect(annotations[0].uri).not.toContain('%2520');
+    expect(new URL(annotations[0].uri).searchParams.get('subject')).toBe('Información adicional');
+    expect(new URL(annotations[1].uri).searchParams.get('subject')).toBe('100%_éxito total');
+  });
 });

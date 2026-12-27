@@ -235,6 +235,14 @@ export default function ArticleMediaLightbox({
   }, [isOpen]);
 
   useEffect(() => {
+    if (!isOpen || hasMultiple) return;
+
+    if (dialogRef.current && !dialogRef.current.contains(document.activeElement)) {
+      closeButtonRef.current?.focus();
+    }
+  }, [isOpen, hasMultiple]);
+
+  useEffect(() => {
     if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
