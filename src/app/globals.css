@@ -575,6 +575,53 @@ html[data-theme-transition='active']::view-transition-new(root) {
   font-family: var(--font-serif);
 }
 
+/* Article Image Lightbox Affordances (scoped strictly to reader & preview) */
+.article-lightbox-scope [data-lightbox-cover="true"] img,
+.article-lightbox-scope .article-content img {
+  cursor: zoom-in;
+}
+
+.article-lightbox-scope [data-lightbox-zoomable="true"]:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+.article-lightbox-scope [data-lightbox-frame="true"],
+.article-lightbox-scope .article-content figure {
+  position: relative;
+}
+
+.article-lightbox-scope [data-lightbox-frame="true"]::after,
+.article-lightbox-scope .article-content figure::after {
+  content: "";
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9999px;
+  background-color: rgba(15, 15, 15, 0.62);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='15 3 21 3 21 9'/%3E%3Cpolyline points='9 21 3 21 3 15'/%3E%3Cline x1='21' y1='3' x2='14' y2='10'/%3E%3Cline x1='3' y1='21' x2='10' y2='14'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 1rem 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  transform: scale(0.92);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .article-lightbox-scope [data-lightbox-frame="true"]:hover::after,
+  .article-lightbox-scope [data-lightbox-frame="true"]:focus-within::after,
+  .article-lightbox-scope .article-content figure:hover::after,
+  .article-lightbox-scope .article-content figure:focus-within::after {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 /* Tables */
 .article-content table,
 .article-content .cerna-editor-table {
