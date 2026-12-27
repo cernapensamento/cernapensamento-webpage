@@ -1266,3 +1266,111 @@ describe('deleteArticleAction', () => {
     expect(storageModule.sweepPublicationStorageFolder).toHaveBeenCalledWith(expect.anything(), 'pub-other-pub');
   });
 });
+
+describe('saveArticleAction — cover_image_caption persistence', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(authModule.getAuthenticatedUser).mockResolvedValue(
+      makeAuthSession('founder-1', USER_ROLES.FOUNDER)
+    );
+    vi.mocked(dbModule.createPublication).mockResolvedValue({
+      data: { id: 'new-pub-caption', slug: 'titulo-en-galego-abc123' } as PublicationRow,
+      error: null,
+    });
+    vi.mocked(dbModule.updatePublication).mockResolvedValue({ data: null, error: null });
+    vi.mocked(dbModule.syncPublicationTagsBySlugs).mockResolvedValue({ success: true, error: null });
+  });
+
+  const baseInput = {
+    title: { gl: 'Título en Galego', es: 'Título en Español' },
+    subtitle: { gl: 'Subtítulo gl', es: 'Subtítulo es' },
+    content: { gl: '<p>Texto gl</p>', es: '<p>Texto es</p>' },
+    cover_image_url: 'https://example.com/cover.webp',
+    tags: [],
+    type: 'article',
+    original_language: 'gl',
+    action: EDITOR_ACTIONS.DRAFT,
+    lang: 'gl',
+  };
+
+  it('persists trimmed localized cover_image_caption in bilingual mode when cover_image_url is present', async () => {
+    const result = await saveArticleAction({
+      ...baseInput,
+      cover_image_caption: { gl: '  Foto de arquivo  ', es: '  Foto de archivo  ' },
+    });
+
+    expect(result.success).toBe(true);
+    expect(dbModule.createPublication).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cover_image_caption: { gl: 'Foto de arquivo', es: 'Foto de archivo' },
+      })
+    );
+  });
+
+  it('filters cover_image_caption to the active locale in monolingual mode', async () => {
+    const result = await saveArticleAction({
+      ...baseInput,
+      language_mode: 'monolingual',
+      original_language: 'es',
+      cover_image_caption: { gl: 'Non debe gardarse', es: '  Solo en castellano  ' },
+    });
+
+    expect(result.success).toBe(true);
+    expect(dbModule.createPublication).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cover_image_caption: { es: 'Solo en castellano' },
+      })
+    );
+  });
+
+  it('persists cover_image_caption as null when cover_image_url is absent or removed', async () => {
+    const createResult = await saveArticleAction({
+      ...baseInput,
+      cover_image_url: '',
+      cover_image_caption: { gl: 'Pé orfo', es: 'Pie huérfano' },
+    });
+
+    expect(createResult.success).toBe(true);
+    expect(dbModule.createPublication).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cover_image_url: null,
+        cover_image_caption: null,
+      })
+    );
+
+    vi.mocked(dbModule.getPublicationById).mockResolvedValue({
+      id: 'pub-existing',
+      slug: 'artigo-existente-123456',
+      status: PUBLICATION_STATUSES.DRAFT,
+      author: { id: 'founder-1' },
+    } as unknown as PublicationDetail);
+
+    const updateResult = await saveArticleAction({
+      ...baseInput,
+      id: 'pub-existing',
+      cover_image_url: null,
+      cover_image_caption: { gl: 'Pé orfo', es: 'Pie huérfano' },
+    });
+
+    expect(updateResult.success).toBe(true);
+    expect(dbModule.updatePublication).toHaveBeenCalledWith(
+      'pub-existing',
+      expect.objectContaining({
+        cover_image_url: null,
+        cover_image_caption: null,
+      })
+    );
+  });
+
+  it('rejects cover_image_caption exceeding 500 characters in an active locale', async () => {
+    const tooLong = 'a'.repeat(501);
+    const result = await saveArticleAction({
+      ...baseInput,
+      cover_image_caption: { gl: tooLong, es: 'Válido' },
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('500');
+    expect(dbModule.createPublication).not.toHaveBeenCalled();
+  });
+});

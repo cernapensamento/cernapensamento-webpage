@@ -7,6 +7,7 @@ import { PUBLICATION_TYPES, normalizePublicationType } from '@/lib/db/schema';
 import type { Locale } from '@/i18n-config';
 import { getDictionaryClient } from '@/dictionaries/client';
 import FormattedDate from '@/components/ui/FormattedDate';
+import ArticleMediaLightbox from '@/components/features/ArticleMediaLightbox';
 import ArticleTableOfContents from '@/components/features/ArticleTableOfContents';
 import { getHeadingsFromHtml, stripIndex } from '@/lib/editor/generateIndex';
 import { renderMathInHtml } from '@/lib/editor/renderMath';
@@ -21,6 +22,7 @@ interface ArticlePreviewModalProps {
   subtitle: string;
   htmlContent: string;
   coverImageUrl: string;
+  coverImageCaption?: string;
   tags: string[];
   publicationType: string;
   showIndex: boolean;
@@ -37,6 +39,7 @@ export default function ArticlePreviewModal({
   subtitle,
   htmlContent,
   coverImageUrl,
+  coverImageCaption,
   tags,
   publicationType,
   showIndex,
@@ -135,37 +138,46 @@ export default function ArticlePreviewModal({
           </div>
         </header>
 
-        {coverImageUrl && (
-          <div className="w-full max-w-6xl px-5 mx-auto mb-16">
-            <NextImage
-              className="w-full h-auto"
-              alt={previewEditorDict.previewCoverAlt}
-              src={coverImageUrl}
-              width={1200}
-              height={800}
-              priority
-              sizes="(max-width: 1152px) 100vw, 1152px"
-            />
-          </div>
-        )}
-
-        <article className="w-full max-w-2xl px-5 md:px-0 mx-auto min-w-0">
-          {showIndex && previewTocItems.length > 0 && (
-            <ArticleTableOfContents
-              items={previewTocItems}
-              label={previewArticleDict.indexLabel}
-              ariaLabel={previewArticleDict.indexAriaLabel}
-            />
+        <ArticleMediaLightbox lang={activeLang} className="w-full">
+          {coverImageUrl && (
+            <figure data-lightbox-cover="true" className="w-full max-w-6xl px-5 mx-auto mb-16">
+              <div className="relative inline-flex justify-center w-full" data-lightbox-frame="true">
+                <NextImage
+                  className="w-full h-auto"
+                  alt={previewEditorDict.previewCoverAlt}
+                  src={coverImageUrl}
+                  width={1200}
+                  height={800}
+                  priority
+                  sizes="(max-width: 1152px) 100vw, 1152px"
+                />
+              </div>
+              {coverImageCaption?.trim() && (
+                <figcaption className="mt-3 text-base text-charcoal/65 italic text-center font-serif">
+                  {coverImageCaption.trim()}
+                </figcaption>
+              )}
+            </figure>
           )}
-          <div
-            className={`article-content ${isEssay ? 'article-content-essay' : ''}`}
-            dangerouslySetInnerHTML={{
-              __html: sanitizeArticleHtml(
-                renderHeadingAnchors(renderMathInHtml(cleanHtml))
-              ),
-            }}
-          />
-        </article>
+
+          <article className="w-full max-w-2xl px-5 md:px-0 mx-auto min-w-0">
+            {showIndex && previewTocItems.length > 0 && (
+              <ArticleTableOfContents
+                items={previewTocItems}
+                label={previewArticleDict.indexLabel}
+                ariaLabel={previewArticleDict.indexAriaLabel}
+              />
+            )}
+            <div
+              className={`article-content ${isEssay ? 'article-content-essay' : ''}`}
+              dangerouslySetInnerHTML={{
+                __html: sanitizeArticleHtml(
+                  renderHeadingAnchors(renderMathInHtml(cleanHtml))
+                ),
+              }}
+            />
+          </article>
+        </ArticleMediaLightbox>
 
         <div className="w-full max-w-2xl px-5 md:px-0 mx-auto mt-20 pt-8 border-t border-lines flex items-start gap-6">
           <div className="w-12 h-12 rounded-full overflow-hidden border border-lines relative shrink-0">

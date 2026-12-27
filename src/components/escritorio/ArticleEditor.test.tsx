@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import ArticleEditor from './ArticleEditor';
 import { parseDraft, serializeDraft } from './articleEditorUtils';
 import * as storage from '@/lib/storage';
@@ -1347,5 +1348,893 @@ describe('ArticleEditor Save Flow and Storage Garbage Collection', () => {
     );
 
     expect(screen.queryByRole('button', { name: /traducir a/i })).not.toBeInTheDocument();
+  });
+});
+
+describe('ArticleEditor Hyperlink Authoring', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('opens the link dialog from toolbar, normalizes bare domains, and saves the link in article HTML', async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+
+    render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-link-1',
+          title: { gl: 'Artigo con ligazón' },
+          content: { gl: '<p>Texto inicial</p>' },
+          original_language: 'gl',
+        }}
+        onSave={onSave}
+        isPublishing={false}
+      />
+    );
+
+    const linkBtn = screen.getByRole('button', { name: 'Ligazón' });
+    fireEvent.click(linkBtn);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+
+    const urlInput = screen.getByLabelText('Enderezo URL');
+    fireEvent.change(urlInput, { target: { value: 'rae.es' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    const draftButton = screen.getByRole('button', { name: /borrador/i });
+    fireEvent.click(draftButton);
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalled();
+    });
+
+    const savedPayload = onSave.mock.calls[0][0];
+    expect(savedPayload.content.gl).toContain('href="https://rae.es"');
+  });
+
+  it('rejects unsafe schemes and blank values with clear validation feedback', async () => {
+    render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-link-2',
+          title: { gl: 'Validación URL' },
+          content: { gl: '<p>Parágrafo</p>' },
+          original_language: 'gl',
+        }}
+        onSave={vi.fn().mockResolvedValue(true)}
+        isPublishing={false}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ligazón' }));
+
+    // Empty submission
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/introduce un enderezo url/i);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    // Unsafe scheme
+    const urlInput = screen.getByLabelText('Enderezo URL');
+    fireEvent.change(urlInput, { target: { value: 'javascript:alert(1)' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/url válida/i);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    // Escape closes dialog
+    fireEvent.keyDown(urlInput, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('traps Tab and Shift+Tab keyboard focus inside EditorLinkDialog without escaping to underlying editor controls', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-link-focus-trap',
+          title: { gl: 'Foco diálogo' },
+          content: { gl: '<p>Parágrafo</p>' },
+          original_language: 'gl',
+        }}
+        onSave={vi.fn().mockResolvedValue(true)}
+        isPublishing={false}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ligazón' }));
+
+    const dialog = screen.getByRole('dialog');
+    const urlInput = screen.getByLabelText('Enderezo URL');
+    expect(document.activeElement).toBe(urlInput);
+
+    // Forward Tab cycle: input -> Cancel -> Apply -> Close (wrap) -> input
+    for (let i = 0; i < 6; i += 1) {
+      await user.tab();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    }
+
+    // Backward Shift+Tab cycle: stays strictly contained within dialog
+    for (let i = 0; i < 6; i += 1) {
+      await user.tab({ shift: true });
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    }
+
+    // Escape still closes the dialog
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('opens via Ctrl+K on an existing link, pre-fills its URL, edits it, and removes it', async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+
+    const { container } = render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-link-3',
+          title: { gl: 'Editar ligazón' },
+          content: { gl: '<p>Visita <a href="https://example.org">este sitio</a> agora.</p>' },
+          original_language: 'gl',
+        }}
+        onSave={onSave}
+        isPublishing={false}
+      />
+    );
+
+    const proseMirror = await waitFor(() => {
+      const el = container.querySelector('.ProseMirror') as HTMLElement | null;
+      expect(el).not.toBeNull();
+      expect(el?.querySelector('a')).not.toBeNull();
+      return el!;
+    });
+
+    // Focus editor and place selection inside the existing link text node
+    proseMirror.focus();
+    const anchor = proseMirror.querySelector('a')!;
+    const range = document.createRange();
+    range.setStart(anchor.firstChild!, 1);
+    range.setEnd(anchor.firstChild!, 4);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    fireEvent.mouseUp(anchor);
+    fireEvent(document, new Event('selectionchange'));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Ligazón' })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    // Open with Ctrl+K
+    fireEvent.keyDown(proseMirror, { key: 'k', ctrlKey: true });
+
+    const urlInput = await screen.findByLabelText('Enderezo URL');
+    expect(urlInput).toHaveValue('https://example.org');
+
+    // Update URL
+    fireEvent.change(urlInput, { target: { value: '/gl/artigos' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+
+    await waitFor(() => {
+      expect(proseMirror.querySelector('a')).toHaveAttribute('href', '/gl/artigos');
+    });
+
+    // Reopen and remove link
+    fireEvent.keyDown(proseMirror, { key: 'k', metaKey: true });
+    const removeBtn = await screen.findByRole('button', { name: 'Eliminar ligazón' });
+    fireEvent.click(removeBtn);
+
+    await waitFor(() => {
+      expect(proseMirror.querySelector('a')).toBeNull();
+    });
+    expect(proseMirror.textContent).toContain('este sitio');
+  });
+
+  it('preserves hyperlinks inside inline figure captions', async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+
+    const { container } = render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-link-4',
+          title: { gl: 'Figura con ligazón' },
+          content: {
+            gl: '<figure class="image-figure"><img src="https://example.org/photo.webp" /><figcaption>Fonte: <a href="https://arquivo.org/1">Arquivo</a></figcaption></figure>',
+          },
+          original_language: 'gl',
+        }}
+        onSave={onSave}
+        isPublishing={false}
+      />
+    );
+
+    const figcaptionLink = await waitFor(() => {
+      const link = container.querySelector('.ProseMirror figcaption a');
+      expect(link).not.toBeNull();
+      return link!;
+    });
+
+    expect(figcaptionLink).toHaveAttribute('href', 'https://arquivo.org/1');
+    expect(figcaptionLink.textContent).toBe('Arquivo');
+  });
+
+  it('turns selected text into a hyperlink when pasting a valid URL', async () => {
+    const { container } = render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-link-5',
+          title: { gl: 'Pegar URL' },
+          content: { gl: '<p>Consultar fonte oficial agora.</p>' },
+          original_language: 'gl',
+        }}
+        onSave={vi.fn().mockResolvedValue(true)}
+        isPublishing={false}
+      />
+    );
+
+    const proseMirror = await waitFor(() => {
+      const el = container.querySelector('.ProseMirror') as HTMLElement | null;
+      expect(el).not.toBeNull();
+      expect(el?.querySelector('p')).not.toBeNull();
+      return el!;
+    });
+
+    const paragraph = proseMirror.querySelector('p')!;
+    proseMirror.focus();
+    const range = document.createRange();
+    range.setStart(paragraph.firstChild!, 10);
+    range.setEnd(paragraph.firstChild!, 23); // "fonte oficial"
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    fireEvent.mouseUp(paragraph);
+    fireEvent(document, new Event('selectionchange'));
+
+    const clipboardData = {
+      getData: (type: string) => (type === 'text/plain' ? 'https://rae.es/drae' : ''),
+      types: ['text/plain'],
+    };
+    const pasteEvent = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(pasteEvent, 'clipboardData', { value: clipboardData });
+    proseMirror.dispatchEvent(pasteEvent);
+
+    await waitFor(() => {
+      const link = proseMirror.querySelector('a');
+      expect(link).not.toBeNull();
+      expect(link).toHaveAttribute('href', 'https://rae.es/drae');
+      expect(link?.textContent).toBe('fonte oficial');
+    });
+  });
+
+  it('allows adding a hyperlink inside a figure caption and keeps Backspace deletion working for empty captions', async () => {
+    const { container } = render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-link-6',
+          title: { gl: 'Figura interactiva' },
+          content: {
+            gl: '<figure class="image-figure"><img src="https://example.org/photo.webp" /><figcaption>Crédito fotográfico</figcaption></figure>',
+          },
+          original_language: 'gl',
+        }}
+        onSave={vi.fn().mockResolvedValue(true)}
+        isPublishing={false}
+      />
+    );
+
+    const proseMirror = await waitFor(() => {
+      const el = container.querySelector('.ProseMirror') as HTMLElement | null;
+      expect(el).not.toBeNull();
+      expect(el?.querySelector('figcaption')).not.toBeNull();
+      return el!;
+    });
+
+    const figcaption = proseMirror.querySelector('figcaption')!;
+    proseMirror.focus();
+    const range = document.createRange();
+    range.setStart(figcaption.firstChild!, 0);
+    range.setEnd(figcaption.firstChild!, 7); // "Crédito"
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    fireEvent.mouseUp(figcaption);
+    fireEvent(document, new Event('selectionchange'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ligazón' }));
+    const urlInput = await screen.findByLabelText('Enderezo URL');
+    fireEvent.change(urlInput, { target: { value: 'museo.gal' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+
+    await waitFor(() => {
+      const link = proseMirror.querySelector('figcaption a');
+      expect(link).not.toBeNull();
+      expect(link).toHaveAttribute('href', 'https://museo.gal');
+      expect(link?.textContent).toBe('Crédito');
+    });
+  });
+});
+
+describe('ArticleEditor Cover Image Preview, Caption & Preview Modal', () => {
+  let mockStorage: Record<string, string> = {};
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockConfirm.mockResolvedValue(true);
+    mockStorage = {};
+
+    const localStorageMock = {
+      getItem: vi.fn((key: string) => mockStorage[key] || null),
+      setItem: vi.fn((key: string, val: string) => {
+        mockStorage[key] = val;
+      }),
+      removeItem: vi.fn((key: string) => {
+        delete mockStorage[key];
+      }),
+      clear: vi.fn(() => {
+        mockStorage = {};
+      }),
+    };
+
+    Object.defineProperty(window, 'localStorage', {
+      value: localStorageMock,
+      writable: true,
+    });
+    global.localStorage = localStorageMock as unknown as Storage;
+  });
+
+  it('hides cover preview and caption input when no cover image is present, and shows them when a cover image exists', () => {
+    const { unmount } = render(
+      <ArticleEditor
+        mode="create"
+        onSave={vi.fn().mockResolvedValue(true)}
+        isPublishing={false}
+      />
+    );
+
+    expect(screen.queryByLabelText(/pé de foto da portada/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /eliminar portada/i })).not.toBeInTheDocument();
+
+    unmount();
+
+    render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-cov-1',
+          title: { gl: 'Título GL', es: 'Título ES' },
+          content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+          cover_image_url: 'https://example.com/cover.webp',
+          cover_image_caption: { gl: 'Crédito inicial GL', es: 'Crédito inicial ES' },
+        }}
+        onSave={vi.fn().mockResolvedValue(true)}
+        isPublishing={false}
+      />
+    );
+
+    const captionInput = screen.getByLabelText(/pé de foto da portada/i) as HTMLInputElement;
+    expect(captionInput).toBeInTheDocument();
+    expect(captionInput.value).toBe('Crédito inicial GL');
+    expect(captionInput.maxLength).toBe(500);
+    expect(screen.getByRole('button', { name: /substituír portada/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /eliminar portada/i })).toBeInTheDocument();
+  });
+
+  it('edits localized cover captions across language tabs in bilingual mode and filters to active locale in monolingual mode', async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+
+    render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-cov-2',
+          title: { gl: 'Título GL', es: 'Título ES' },
+          content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+          cover_image_url: 'https://example.com/cover.webp',
+        }}
+        onSave={onSave}
+        isPublishing={false}
+      />
+    );
+
+    // Edit GL caption
+    const glInput = screen.getByLabelText(/pé de foto da portada/i);
+    fireEvent.change(glInput, { target: { value: 'Foto en galego' } });
+
+    // Switch to ES tab and edit ES caption
+    fireEvent.click(screen.getByRole('button', { name: /^castellano$/i }));
+    const esInput = screen.getByLabelText(/pie de foto de la portada/i);
+    fireEvent.change(esInput, { target: { value: 'Foto en castellano' } });
+
+    // Save draft in bilingual mode
+    fireEvent.click(screen.getByRole('button', { name: /borrador/i }));
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cover_image_url: 'https://example.com/cover.webp',
+          cover_image_caption: { gl: 'Foto en galego', es: 'Foto en castellano' },
+        }),
+        'draft'
+      );
+    });
+
+    // Switch to monolingual mode (activeLang is 'es') and save
+    onSave.mockClear();
+    fireEvent.click(screen.getByRole('switch'));
+    fireEvent.click(screen.getByRole('button', { name: /borrador/i }));
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          language_mode: 'monolingual',
+          cover_image_caption: { es: 'Foto en castellano' },
+        }),
+        'draft'
+      );
+    });
+  });
+
+  it('clears cover image URL and localized captions across all locales when removing cover image', async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+
+    render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-cov-3',
+          title: { gl: 'Título GL', es: 'Título ES' },
+          content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+          cover_image_url: 'https://example.com/cover.webp',
+          cover_image_caption: { gl: 'Pé GL', es: 'Pie ES' },
+        }}
+        onSave={onSave}
+        isPublishing={false}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /eliminar portada/i }));
+
+    expect(screen.queryByLabelText(/pé de foto da portada/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /borrador/i }));
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cover_image_url: '',
+          cover_image_caption: null,
+        }),
+        'draft'
+      );
+    });
+  });
+
+  it('persists and restores localized cover_image_caption via local draft storage', async () => {
+    const draftPayload = serializeDraft({
+      title: { gl: 'Borrador', es: 'Borrador' },
+      subtitle: { gl: '', es: '' },
+      content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+      cover_image_url: 'https://example.com/cover.webp',
+      cover_image_caption: { gl: 'Pé gardado GL', es: 'Pie guardado ES' },
+      tags: [],
+      type: 'article',
+      original_language: 'gl',
+      language_mode: 'bilingual',
+      show_index: false,
+    });
+
+    const parsed = parseDraft(draftPayload);
+    expect(parsed?.coverImageCaptions).toEqual({
+      gl: 'Pé gardado GL',
+      es: 'Pie guardado ES',
+    });
+
+    window.localStorage.setItem('cerna_draft_art-cov-4', draftPayload);
+
+    render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-cov-4',
+          title: { gl: 'Orixinal', es: 'Original' },
+          content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+        }}
+        onSave={vi.fn().mockResolvedValue(true)}
+        isPublishing={false}
+      />
+    );
+
+    await waitFor(() => {
+      const captionInput = screen.getByLabelText(/pé de foto da portada/i) as HTMLInputElement;
+      expect(captionInput.value).toBe('Pé gardado GL');
+    });
+  });
+
+  it('restores a cleared cover image from local draft storage when editing a publication with a saved cover', async () => {
+    const draftPayload = serializeDraft({
+      title: { gl: 'Borrador', es: 'Borrador' },
+      subtitle: { gl: '', es: '' },
+      content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+      cover_image_url: '',
+      cover_image_caption: { gl: '', es: '' },
+      tags: [],
+      type: 'article',
+      original_language: 'gl',
+      language_mode: 'bilingual',
+      show_index: false,
+    });
+
+    const parsed = parseDraft(draftPayload);
+    expect(parsed?.coverImageUrl).toBe('');
+
+    window.localStorage.setItem('cerna_draft_art-cov-cleared', draftPayload);
+
+    render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-cov-cleared',
+          title: { gl: 'Orixinal', es: 'Original' },
+          content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+          cover_image_url: 'https://example.com/existing-cover.webp',
+          cover_image_caption: { gl: 'Pé existente', es: 'Pie existente' },
+        }}
+        onSave={vi.fn().mockResolvedValue(true)}
+        isPublishing={false}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByAltText(/vista previa da portada/i)).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/pé de foto da portada/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it('renders the active locale cover caption inside ArticlePreviewModal', () => {
+    render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-cov-5',
+          title: { gl: 'Título GL', es: 'Título ES' },
+          content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+          cover_image_url: 'https://example.com/cover.webp',
+          cover_image_caption: { gl: 'Crédito vista previa GL', es: 'Crédito vista previa ES' },
+        }}
+        onSave={vi.fn().mockResolvedValue(true)}
+        isPublishing={false}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /vista previa/i }));
+    expect(screen.getByText('Crédito vista previa GL')).toBeInTheDocument();
+  });
+
+  it('sends active locale coverImageCaption on AI translate and populates target locale cover caption', async () => {
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          title: 'Título en español',
+          subtitle: 'Subtítulo en español',
+          coverImageCaption: 'Pie de foto traducido al español',
+          htmlContent: '<p>Contenido traducido</p>',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    try {
+      render(
+        <ArticleEditor
+          mode="edit"
+          permissions={[PERMISSIONS.AI_TRANSLATE]}
+          initialData={{
+            id: 'art-cov-translate',
+            title: { gl: 'Título en galego', es: 'Título previo' },
+            subtitle: { gl: 'Subtítulo en galego', es: '' },
+            content: { gl: '<p>Contido en galego</p>', es: '<p>Previo</p>' },
+            cover_image_url: 'https://example.com/cover.webp',
+            cover_image_caption: { gl: 'Pé de foto en galego', es: '' },
+          }}
+          onSave={vi.fn().mockResolvedValue(true)}
+          isPublishing={false}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /traducir a/i }));
+
+      await waitFor(() => {
+        expect(fetchSpy).toHaveBeenCalledWith(
+          '/api/translate',
+          expect.objectContaining({
+            method: 'POST',
+          })
+        );
+      });
+
+      const [, init] = fetchSpy.mock.calls[0];
+      const sentBody = JSON.parse(String((init as RequestInit).body));
+      expect(sentBody).toMatchObject({
+        title: 'Título en galego',
+        subtitle: 'Subtítulo en galego',
+        coverImageCaption: 'Pé de foto en galego',
+        targetLanguage: 'es',
+      });
+
+      // Switch to ES tab and verify translated cover caption populated
+      fireEvent.click(screen.getByRole('button', { name: /^castellano$/i }));
+      await waitFor(() => {
+        const esCaptionInput = screen.getByLabelText(/pie de foto de la portada/i) as HTMLInputElement;
+        expect(esCaptionInput.value).toBe('Pie de foto traducido al español');
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('discards a late translated cover caption if the cover is removed while translation is in flight', async () => {
+    let resolveFetch!: (res: Response) => void;
+    const deferredFetch = new Promise<Response>((resolve) => {
+      resolveFetch = resolve;
+    });
+    const fetchSpy = vi.spyOn(global, 'fetch').mockReturnValueOnce(deferredFetch);
+    const uploadSpy = vi.spyOn(storage, 'uploadStorageImage').mockResolvedValueOnce({
+      publicUrl: 'https://srbrnpbtfmilohkicpbb.supabase.co/storage/v1/object/public/media/publications/art-cov-race/cover-b.webp',
+      path: 'publications/art-cov-race/cover-b.webp',
+      width: 1200,
+      height: 800,
+    });
+    global.URL.createObjectURL = vi.fn(() => 'blob:cover-b-preview');
+    global.URL.revokeObjectURL = vi.fn();
+    const onSave = vi.fn().mockResolvedValue(true);
+
+    try {
+      const { container } = render(
+        <ArticleEditor
+          mode="edit"
+          permissions={[PERMISSIONS.AI_TRANSLATE]}
+          initialData={{
+            id: 'art-cov-race',
+            title: { gl: 'Título GL', es: 'Título previo' },
+            content: { gl: '<p>Contido GL</p>', es: '<p>Previo</p>' },
+            cover_image_url: 'https://example.com/cover-a.webp',
+            cover_image_caption: { gl: 'Pé da portada A', es: '' },
+          }}
+          onSave={onSave}
+          isPublishing={false}
+        />
+      );
+
+      // Start AI translation while cover A is present
+      fireEvent.click(screen.getByRole('button', { name: /traducir a/i }));
+
+      await waitFor(() => {
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+      });
+
+      // Remove cover A before the translation request finishes
+      fireEvent.click(screen.getByRole('button', { name: /eliminar portada/i }));
+      expect(screen.queryByLabelText(/pé de foto da portada/i)).not.toBeInTheDocument();
+
+      // Now resolve the late translation response containing cover A's translated caption
+      resolveFetch(
+        new Response(
+          JSON.stringify({
+            title: 'Título ES',
+            subtitle: '',
+            coverImageCaption: 'Pie de foto A traducido',
+            htmlContent: '<p>Contenido ES</p>',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+      await waitFor(() => {
+        expect(mockToastSuccess).toHaveBeenCalled();
+      });
+
+      // Upload a replacement cover B and switch to ES tab — cover A's late caption must NOT appear
+      const [coverFileInput] = container.querySelectorAll('input[type="file"]');
+      fireEvent.change(coverFileInput, {
+        target: { files: [new File(['cover-b'], 'cover-b.png', { type: 'image/png' })] },
+      });
+
+      await waitFor(() => {
+        expect(uploadSpy).toHaveBeenCalledTimes(1);
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /^castellano$/i }));
+      const esCaptionInput = screen.getByLabelText(/pie de foto de la portada/i) as HTMLInputElement;
+      expect(esCaptionInput.value).toBe('');
+    } finally {
+      fetchSpy.mockRestore();
+      uploadSpy.mockRestore();
+    }
+  });
+
+  it('keeps the cover removed when an in-flight cover upload resolves or rejects after removal', async () => {
+    let resolveUpload!: (res: { publicUrl: string; path: string; width: number; height: number }) => void;
+    let rejectUpload!: (err: Error) => void;
+    const deferredResolve = new Promise<{ publicUrl: string; path: string; width: number; height: number }>(
+      (resolve) => {
+        resolveUpload = resolve;
+      }
+    );
+    const deferredReject = new Promise<{ publicUrl: string; path: string; width: number; height: number }>(
+      (_resolve, reject) => {
+        rejectUpload = reject;
+      }
+    );
+
+    const uploadSpy = vi
+      .spyOn(storage, 'uploadStorageImage')
+      .mockReturnValueOnce(deferredResolve)
+      .mockReturnValueOnce(deferredReject);
+    const revokeSpy = vi.fn();
+    let blobCounter = 0;
+    global.URL.createObjectURL = vi.fn(() => `blob:cover-preview-${++blobCounter}`);
+    global.URL.revokeObjectURL = revokeSpy;
+
+    try {
+      // Case 1: In-flight upload resolves after handleRemoveCover
+      const onSaveResolve = vi.fn().mockResolvedValue(true);
+      const { container, unmount } = render(
+        <ArticleEditor
+          mode="edit"
+          initialData={{
+            id: 'art-cov-upload-resolve',
+            title: { gl: 'Título GL', es: 'Título ES' },
+            content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+            cover_image_url: 'https://example.com/initial-cover.webp',
+            cover_image_caption: { gl: 'Pé inicial', es: 'Pie inicial' },
+          }}
+          onSave={onSaveResolve}
+          isPublishing={false}
+        />
+      );
+
+      const [coverFileInput] = container.querySelectorAll('input[type="file"]');
+      fireEvent.change(coverFileInput, {
+        target: { files: [new File(['new-cover'], 'new-cover.png', { type: 'image/png' })] },
+      });
+
+      await waitFor(() => {
+        expect(uploadSpy).toHaveBeenCalledTimes(1);
+      });
+
+      // Remove the cover while the upload is still pending
+      fireEvent.click(screen.getByRole('button', { name: /eliminar portada/i }));
+      expect(screen.queryByAltText(/vista previa da portada/i)).not.toBeInTheDocument();
+
+      // Upload resolves late — must NOT restore a cover image
+      resolveUpload({
+        publicUrl: 'https://srbrnpbtfmilohkicpbb.supabase.co/storage/v1/object/public/media/publications/art-cov-upload-resolve/late-cover.webp',
+        path: 'publications/art-cov-upload-resolve/late-cover.webp',
+        width: 1200,
+        height: 800,
+      });
+
+      await waitFor(() => {
+        expect(revokeSpy).toHaveBeenCalledWith('blob:cover-preview-1');
+      });
+
+      expect(screen.queryByAltText(/vista previa da portada/i)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /borrador/i }));
+      await waitFor(() => {
+        expect(onSaveResolve).toHaveBeenCalledWith(
+          expect.objectContaining({
+            cover_image_url: '',
+            cover_image_caption: null,
+          }),
+          'draft'
+        );
+      });
+
+      unmount();
+
+      // Case 2: In-flight upload rejects after handleRemoveCover — rollback must NOT restore previous cover
+      const onSaveReject = vi.fn().mockResolvedValue(true);
+      const { container: container2 } = render(
+        <ArticleEditor
+          mode="edit"
+          initialData={{
+            id: 'art-cov-upload-reject',
+            title: { gl: 'Título GL', es: 'Título ES' },
+            content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+            cover_image_url: 'https://example.com/previous-cover.webp',
+            cover_image_caption: { gl: 'Pé previo', es: 'Pie previo' },
+          }}
+          onSave={onSaveReject}
+          isPublishing={false}
+        />
+      );
+
+      const [coverFileInput2] = container2.querySelectorAll('input[type="file"]');
+      fireEvent.change(coverFileInput2, {
+        target: { files: [new File(['failing-cover'], 'failing-cover.png', { type: 'image/png' })] },
+      });
+
+      await waitFor(() => {
+        expect(uploadSpy).toHaveBeenCalledTimes(2);
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /eliminar portada/i }));
+      expect(screen.queryByAltText(/vista previa da portada/i)).not.toBeInTheDocument();
+
+      rejectUpload(new Error('Network failure'));
+
+      await waitFor(() => {
+        expect(revokeSpy).toHaveBeenCalledWith('blob:cover-preview-2');
+      });
+
+      expect(screen.queryByAltText(/vista previa da portada/i)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /borrador/i }));
+      await waitFor(() => {
+        expect(onSaveReject).toHaveBeenCalledWith(
+          expect.objectContaining({
+            cover_image_url: '',
+            cover_image_caption: null,
+          }),
+          'draft'
+        );
+      });
+    } finally {
+      uploadSpy.mockRestore();
+    }
+  });
+
+  it('does not open the lightbox inside the TipTap canvas, but opens it inside ArticlePreviewModal for cover and inline images', () => {
+    const { container } = render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-cov-6',
+          title: { gl: 'Título GL', es: 'Título ES' },
+          content: {
+            gl: '<figure><img src="https://example.com/inline.webp" alt="Inline GL" /><figcaption>Pé inline GL</figcaption></figure>',
+            es: '<p>ES</p>',
+          },
+          cover_image_url: 'https://example.com/cover.webp',
+          cover_image_caption: { gl: 'Crédito portada GL', es: 'Crédito portada ES' },
+        }}
+        onSave={vi.fn().mockResolvedValue(true)}
+        isPublishing={false}
+      />
+    );
+
+    // Clicking an inline image inside the TipTap editing canvas must NOT open the lightbox
+    const editorInlineImg = screen.getByAltText('Inline GL');
+    fireEvent.click(editorInlineImg);
+    expect(screen.queryByRole('dialog', { name: 'Visor de imaxes do artigo' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /vista previa/i }));
+
+    // Click inline image inside preview modal -> opens lightbox
+    const previewInlineImg = container.querySelector('.article-lightbox-scope .article-content img') as HTMLElement;
+    expect(previewInlineImg).toBeInTheDocument();
+    fireEvent.click(previewInlineImg);
+    const dialog = screen.getByRole('dialog', { name: 'Visor de imaxes do artigo' });
+    expect(dialog.querySelector('img')).toHaveAttribute('src', 'https://example.com/inline.webp');
+    expect(dialog).toHaveTextContent('Pé inline GL');
+    expect(dialog).toHaveTextContent('2 de 2');
+
+    // Escape closes only the lightbox, leaving the preview modal open
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Visor de imaxes do artigo' })).not.toBeInTheDocument();
+    expect(screen.getByText('Crédito portada GL')).toBeInTheDocument();
   });
 });

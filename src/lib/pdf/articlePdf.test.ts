@@ -1,6 +1,15 @@
 import { describe, it, expect, vi } from 'vitest';
 import { buildArticlePdf, formatMathText } from './articlePdf';
-import { PDFDocument, PDFPage, PDFRawStream, PDFName } from 'pdf-lib';
+import {
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFNumber,
+  PDFPage,
+  PDFRawStream,
+  PDFString,
+} from 'pdf-lib';
 import sharp from 'sharp';
 
 describe('formatMathText', () => {
@@ -235,6 +244,477 @@ describe('buildArticlePdf Typesetting', () => {
       expect(withoutIndexStrings).not.toContain('ÍNDICE DE CONTIDOS');
     } finally {
       drawTextSpy.mockRestore();
+    }
+  });
+
+  it('typesets coverImageCaption beneath the cover image in muted italic style and preserves spacing when absent', async () => {
+    const pngBuffer = await sharp({
+      create: {
+        width: 20,
+        height: 10,
+        channels: 4,
+        background: { r: 20, g: 40, b: 80, alpha: 1 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('cover-caption.png')) {
+        return new Response(pngBuffer, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    const drawTextSpy = vi.spyOn(PDFPage.prototype, 'drawText');
+    const drawImageSpy = vi.spyOn(PDFPage.prototype, 'drawImage');
+
+    try {
+      await buildArticlePdf({
+        title: 'Artigo con pé de foto',
+        subtitle: null,
+        typeLabel: 'Ensaio',
+        authorName: 'Autor Proba',
+        date: '28 de outubro de 2026',
+        tags: ['Cultura'],
+        coverImageUrl: 'https://example.com/cover-caption.png',
+        coverImageCaption: 'Arquivo histórico de Compostela',
+        html: '<p>Parágrafo inicial.</p>',
+        siteName: 'Cerna Pensamento',
+        siteUrl: 'https://cernapensamento.org',
+      });
+
+      const imageCall = drawImageSpy.mock.calls[0];
+      expect(imageCall).toBeDefined();
+      const coverBottomY = imageCall[1]?.y ?? 0;
+
+      const captionCall = drawTextSpy.mock.calls.find(([text]) => text === 'Arquivo');
+      expect(captionCall).toBeDefined();
+      const captionOpts = captionCall?.[1];
+      expect(captionOpts?.size).toBe(8.5);
+      expect(captionOpts?.font?.name).toMatch(/Italic/i);
+      expect(captionOpts?.y ?? 0).toBeLessThan(coverBottomY);
+
+      const drawnWithCaption = drawTextSpy.mock.calls.map(([text]) => text);
+      expect(drawnWithCaption).toContain('Compostela');
+      const tagWithCaptionY = drawTextSpy.mock.calls.find(([text]) => text === '#CULTURA')?.[1]?.y ?? 0;
+
+      // Without caption: cover spacing remains unchanged (tag sits higher than with caption)
+      drawTextSpy.mockClear();
+      drawImageSpy.mockClear();
+
+      await buildArticlePdf({
+        title: 'Artigo con pé de foto',
+        subtitle: null,
+        typeLabel: 'Ensaio',
+        authorName: 'Autor Proba',
+        date: '28 de outubro de 2026',
+        tags: ['Cultura'],
+        coverImageUrl: 'https://example.com/cover-caption.png',
+        coverImageCaption: null,
+        html: '<p>Parágrafo inicial.</p>',
+        siteName: 'Cerna Pensamento',
+        siteUrl: 'https://cernapensamento.org',
+      });
+
+      const drawnWithoutCaption = drawTextSpy.mock.calls.map(([text]) => text);
+      expect(drawnWithoutCaption).not.toContain('Arquivo');
+      const tagWithoutCaptionY = drawTextSpy.mock.calls.find(([text]) => text === '#CULTURA')?.[1]?.y ?? 0;
+      expect(tagWithoutCaptionY).toBeGreaterThan(tagWithCaptionY);
+
+      // Without coverImageUrl: caption is never drawn
+      drawTextSpy.mockClear();
+
+      await buildArticlePdf({
+        title: 'Artigo sen portada',
+        subtitle: null,
+        typeLabel: 'Ensaio',
+        authorName: 'Autor Proba',
+        date: '28 de outubro de 2026',
+        tags: [],
+        coverImageUrl: null,
+        coverImageCaption: 'Caption orfo',
+        html: '<p>Parágrafo inicial.</p>',
+        siteName: 'Cerna Pensamento',
+        siteUrl: 'https://cernapensamento.org',
+      });
+
+      expect(drawTextSpy.mock.calls.map(([text]) => text)).not.toContain('Caption');
+    } finally {
+      global.fetch = originalFetch;
+      drawTextSpy.mockRestore();
+      drawImageSpy.mockRestore();
+    }
+  });
+});
+
+interface ExtractedUriAnnotation {
+  pageIndex: number;
+  uri: string;
+  rect: [number, number, number, number];
+}
+
+function extractUriAnnotations(doc: PDFDocument): ExtractedUriAnnotation[] {
+  const results: ExtractedUriAnnotation[] = [];
+
+  doc.getPages().forEach((page, pageIndex) => {
+    const annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray);
+    if (!annots) return;
+
+    for (let i = 0; i < annots.size(); i++) {
+      const annot = annots.lookupMaybe(i, PDFDict);
+      if (!annot) continue;
+      if (annot.get(PDFName.of('Subtype')) !== PDFName.of('Link')) continue;
+
+      const action = annot.lookupMaybe(PDFName.of('A'), PDFDict);
+      if (!action || action.get(PDFName.of('S')) !== PDFName.of('URI')) continue;
+
+      const uriObj = action.lookupMaybe(PDFName.of('URI'), PDFString);
+      const rectObj = annot.lookupMaybe(PDFName.of('Rect'), PDFArray);
+      if (!uriObj || !rectObj || rectObj.size() !== 4) continue;
+
+      const rect = [0, 1, 2, 3].map((idx) => {
+        const num = rectObj.lookupMaybe(idx, PDFNumber);
+        return num ? num.asNumber() : NaN;
+      }) as [number, number, number, number];
+
+      results.push({
+        pageIndex,
+        uri: uriObj.decodeText(),
+        rect,
+      });
+    }
+  });
+
+  return results;
+}
+
+describe('buildArticlePdf Hyperlinks', () => {
+  it('emits clickable URI annotations and underlines for http, https, and mailto links in paragraphs', async () => {
+    const drawLineSpy = vi.spyOn(PDFPage.prototype, 'drawLine');
+    const drawTextSpy = vi.spyOn(PDFPage.prototype, 'drawText');
+
+    const html = `
+      <p>
+        Visita <a href="https://rae.es/diccionario">o dicionario da RAE</a>,
+        consulta <a href="http://example.org/arquivo">o arquivo</a> ou escribe a
+        <a href="mailto:redaccion@cernapensamento.org">redacción</a>.
+      </p>
+    `;
+
+    try {
+      const pdfBytes = await buildArticlePdf({
+        title: 'Artigo con ligazóns',
+        subtitle: null,
+        typeLabel: 'Ensaio',
+        authorName: 'Autor Proba',
+        date: '28 de outubro de 2026',
+        tags: [],
+        coverImageUrl: null,
+        html,
+        siteName: 'Cerna Pensamento',
+        siteUrl: 'https://cernapensamento.org',
+      });
+
+      const doc = await PDFDocument.load(pdfBytes);
+      const annotations = extractUriAnnotations(doc);
+
+      expect(annotations.map((a) => a.uri)).toEqual([
+        'https://rae.es/diccionario',
+        'http://example.org/arquivo',
+        'mailto:redaccion@cernapensamento.org',
+      ]);
+
+      for (const annot of annotations) {
+        const [x1, y1, x2, y2] = annot.rect;
+        expect(x2).toBeGreaterThan(x1);
+        expect(y2).toBeGreaterThan(y1);
+
+        // Verify a subtle underline was drawn matching the linked span's horizontal bounds
+        const matchingUnderline = drawLineSpy.mock.calls.some(([opts]) => {
+          return (
+            Math.abs(opts.start.x - x1) < 0.5 &&
+            Math.abs(opts.end.x - x2) < 0.5 &&
+            opts.start.y === opts.end.y &&
+            opts.start.y >= y1 &&
+            opts.start.y <= y2
+          );
+        });
+        expect(matchingUnderline).toBe(true);
+      }
+
+      // Verify the bounding box of "redacción" starts at the exact x of the drawn text
+      const redaccionCall = drawTextSpy.mock.calls.find(([text]) => text === 'redacción');
+      expect(redaccionCall).toBeDefined();
+      const mailtoAnnot = annotations.find((a) => a.uri === 'mailto:redaccion@cernapensamento.org');
+      expect(mailtoAnnot).toBeDefined();
+      expect(mailtoAnnot!.rect[0]).toBeCloseTo(redaccionCall![1]!.x!, 2);
+    } finally {
+      drawLineSpy.mockRestore();
+      drawTextSpy.mockRestore();
+    }
+  });
+
+  it('preserves clickable URI annotations in headings, lists, blockquotes, and inline figure captions', async () => {
+    const pngBuffer = await sharp({
+      create: {
+        width: 20,
+        height: 10,
+        channels: 4,
+        background: { r: 200, g: 200, b: 200, alpha: 1 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(pngBuffer, {
+        status: 200,
+        headers: { 'content-type': 'image/png' },
+      })
+    );
+
+    const html = `
+      <h2>Sección con <a href="https://heading.example/doc">ligazón no título</a></h2>
+      <ul>
+        <li>Elemento de lista con <a href="https://list.example/item">referencia <strong>en grosa</strong></a></li>
+      </ul>
+      <blockquote>
+        <p>Cita con <a href="http://quote.example/source">fonte citada</a>.</p>
+      </blockquote>
+      <figure>
+        <img src="https://example.com/figure.png" alt="Figura de proba" />
+        <figcaption>Arquivo fotográfico de <a href="https://caption.example/archive">Museo Galego</a>.</figcaption>
+      </figure>
+    `;
+
+    try {
+      const pdfBytes = await buildArticlePdf({
+        title: 'Artigo multi-contexto',
+        subtitle: null,
+        typeLabel: 'Ensaio',
+        authorName: 'Autor Proba',
+        date: '28 de outubro de 2026',
+        tags: [],
+        coverImageUrl: null,
+        html,
+        siteName: 'Cerna Pensamento',
+        siteUrl: 'https://cernapensamento.org',
+      });
+
+      const doc = await PDFDocument.load(pdfBytes);
+      const annotations = extractUriAnnotations(doc);
+
+      expect(annotations.map((a) => a.uri)).toEqual([
+        'https://heading.example/doc',
+        'https://list.example/item',
+        'http://quote.example/source',
+        'https://caption.example/archive',
+      ]);
+
+      for (const annot of annotations) {
+        const [x1, y1, x2, y2] = annot.rect;
+        expect(x2).toBeGreaterThan(x1);
+        expect(y2).toBeGreaterThan(y1);
+      }
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('ignores relative, fragment-only, empty, and unsafe links without emitting broken annotations', async () => {
+    const drawTextSpy = vi.spyOn(PDFPage.prototype, 'drawText');
+
+    const html = `
+      <p>
+        <a href="/gl/articulo/outro">Ligazón relativa</a>,
+        <a href="#seccion-1">Sección interna</a>,
+        <a href="javascript:alert(1)">Script perigoso</a>,
+        <a href="data:text/html,hi">Data URI</a>,
+        <a href="blob:https://example.org/id">Blob URI</a>,
+        <a href="vbscript:msgbox(1)">VBScript</a>,
+        <a href="">Baleira</a>,
+        <a>Sen href</a>.
+      </p>
+    `;
+
+    try {
+      const pdfBytes = await buildArticlePdf({
+        title: 'Artigo con ligazóns non enlazables',
+        subtitle: null,
+        typeLabel: 'Ensaio',
+        authorName: 'Autor Proba',
+        date: '28 de outubro de 2026',
+        tags: [],
+        coverImageUrl: null,
+        html,
+        siteName: 'Cerna Pensamento',
+        siteUrl: 'https://cernapensamento.org',
+      });
+
+      const doc = await PDFDocument.load(pdfBytes);
+      const annotations = extractUriAnnotations(doc);
+      expect(annotations).toEqual([]);
+
+      // Visible anchor text is still rendered cleanly
+      const renderedText = drawTextSpy.mock.calls.map(([text]) => text).join('');
+      expect(renderedText).toContain('Ligazón relativa');
+      expect(renderedText).toContain('Sección interna');
+      expect(renderedText).toContain('Script perigoso');
+    } finally {
+      drawTextSpy.mockRestore();
+    }
+  });
+
+  it('emits per-line URI annotations and underlines when links wrap across lines and page boundaries', async () => {
+    const drawLineSpy = vi.spyOn(PDFPage.prototype, 'drawLine');
+
+    const fillerParagraphs = Array.from(
+      { length: 14 },
+      (_, idx) =>
+        `<p>Parágrafo de recheo número ${idx + 1} cun texto suficientemente longo para ocupar dúas liñas completas no documento PDF de Cerna Pensamento e achegar o fluxo ao final da primeira páxina.</p>`
+    ).join('\n');
+
+    const wrappedUrl = 'https://example.org/ensaio-longo/artículo';
+    const longLinkedText =
+      'Este é un texto de ligazón deliberadamente moi longo que debe dividirse en varias liñas consecutivas e continuar limpamente a través do salto de páxina mantendo subliñado e anotación clicable en cada segmento renderizado do documento editorial, engadindo máis palabras para garantir que atravesa exactamente o límite inferior da primeira páxina e continúa na segunda páxina sen perder o enlace.';
+
+    const html = `
+      ${fillerParagraphs}
+      <p>Antes da ligazón: <a href="${wrappedUrl}">${longLinkedText}</a> Fin do parágrafo.</p>
+    `;
+
+    try {
+      const pdfBytes = await buildArticlePdf({
+        title: 'Artigo con ligazón multilínea',
+        subtitle: null,
+        typeLabel: 'Ensaio',
+        authorName: 'Autor Proba',
+        date: '28 de outubro de 2026',
+        tags: [],
+        coverImageUrl: null,
+        html,
+        siteName: 'Cerna Pensamento',
+        siteUrl: 'https://cernapensamento.org',
+      });
+
+      const doc = await PDFDocument.load(pdfBytes);
+      expect(doc.getPageCount()).toBeGreaterThanOrEqual(2);
+
+      const annotations = extractUriAnnotations(doc);
+      // Should span multiple lines (at least 3 wrapped lines)
+      expect(annotations.length).toBeGreaterThanOrEqual(3);
+
+      // Non-ASCII URL should be cleanly percent-encoded for PDF URI action
+      for (const annot of annotations) {
+        expect(annot.uri).toBe('https://example.org/ensaio-longo/art%C3%ADculo');
+        const [x1, y1, x2, y2] = annot.rect;
+        expect(x2).toBeGreaterThan(x1);
+        expect(y2).toBeGreaterThan(y1);
+
+        const hasUnderline = drawLineSpy.mock.calls.some(([opts]) => {
+          return (
+            Math.abs(opts.start.x - x1) < 0.5 &&
+            Math.abs(opts.end.x - x2) < 0.5 &&
+            opts.start.y === opts.end.y &&
+            opts.start.y >= y1 &&
+            opts.start.y <= y2
+          );
+        });
+        expect(hasUnderline).toBe(true);
+      }
+
+      // Link should span across the page boundary onto both page 0 and page 1
+      const page0Annots = annotations.filter((a) => a.pageIndex === 0);
+      const page1Annots = annotations.filter((a) => a.pageIndex === 1);
+      expect(page0Annots.length).toBeGreaterThan(0);
+      expect(page1Annots.length).toBeGreaterThan(0);
+      expect(page0Annots.length + page1Annots.length).toBe(annotations.length);
+
+      for (const pageGroup of [page0Annots, page1Annots]) {
+        for (let i = 1; i < pageGroup.length; i++) {
+          expect(pageGroup[i].rect[1]).toBeLessThan(pageGroup[i - 1].rect[1]);
+        }
+      }
+    } finally {
+      drawLineSpy.mockRestore();
+    }
+  });
+
+  it('percent-encodes PDF literal string delimiters in URI annotations to prevent corruption and JavaScript injection', async () => {
+    const payloads = [
+      {
+        raw: 'https://example.org/a(b',
+        expected: 'https://example.org/a%28b',
+        label: 'Paréntese sen pechar',
+      },
+      {
+        raw: 'https://example.org/)/S/JavaScript/JS(app.alert(1))%',
+        expected: 'https://example.org/%29/S/JavaScript/JS%28app.alert%281%29%29%',
+        label: 'Intento de inxección',
+      },
+      {
+        raw: 'https://example.org/path?q=a\\b',
+        expected: 'https://example.org/path?q=a%5Cb',
+        label: 'Barra invertida',
+      },
+    ];
+
+    for (const payload of payloads) {
+      const pdfBytes = await buildArticlePdf({
+        title: 'Artigo con delimitadores PDF en ligazóns',
+        subtitle: null,
+        typeLabel: 'Ensaio',
+        authorName: 'Autor Proba',
+        date: '28 de outubro de 2026',
+        tags: [],
+        coverImageUrl: null,
+        html: `<p><a href="${payload.raw}">${payload.label}</a></p>`,
+        siteName: 'Cerna Pensamento',
+        siteUrl: 'https://cernapensamento.org',
+      });
+
+      const doc = await PDFDocument.load(pdfBytes);
+      expect(doc.getPageCount()).toBeGreaterThanOrEqual(1);
+
+      const linkActions: { subtype: unknown; uri: string | undefined; hasJsKey: boolean }[] = [];
+      for (const page of doc.getPages()) {
+        const annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray);
+        if (!annots) continue;
+        for (let i = 0; i < annots.size(); i++) {
+          const annot = annots.lookupMaybe(i, PDFDict);
+          if (!annot || annot.get(PDFName.of('Subtype')) !== PDFName.of('Link')) continue;
+          const action = annot.lookupMaybe(PDFName.of('A'), PDFDict);
+          expect(action).toBeDefined();
+          linkActions.push({
+            subtype: action!.get(PDFName.of('S')),
+            uri: action!.lookupMaybe(PDFName.of('URI'), PDFString)?.decodeText(),
+            hasJsKey:
+              action!.has(PDFName.of('JS')) ||
+              action!.has(PDFName.of('JavaScript')) ||
+              action!.get(PDFName.of('S')) === PDFName.of('JavaScript'),
+          });
+        }
+      }
+
+      expect(linkActions).toHaveLength(1);
+      expect(linkActions[0].subtype).toBe(PDFName.of('URI'));
+      expect(linkActions[0].hasJsKey).toBe(false);
+      expect(linkActions[0].uri).toBe(payload.expected);
+
+      // Ensure no indirect object anywhere in the reloaded PDF contains /JavaScript or /JS keys
+      for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+        if (obj instanceof PDFDict) {
+          expect(obj.has(PDFName.of('JS'))).toBe(false);
+          expect(obj.has(PDFName.of('JavaScript'))).toBe(false);
+          expect(obj.get(PDFName.of('S'))).not.toBe(PDFName.of('JavaScript'));
+        }
+      }
     }
   });
 });

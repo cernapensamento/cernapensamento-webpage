@@ -63,6 +63,7 @@ export interface PublicationRow {
   id: string;
   slug: string;
   cover_image_url: string | null;
+  cover_image_caption?: LocalizedString | null;
   status: PublicationStatus;
   type: PublicationType;
   original_language: string;
@@ -158,6 +159,7 @@ export interface PublicationDetail {
   subtitle: LocalizedString | null;
   content: LocalizedString;
   cover_image_url: string | null;
+  cover_image_caption?: LocalizedString | null;
   type: PublicationType;
   status: PublicationStatus;
   original_language: string;

@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import type { Editor } from '@tiptap/react';
 import EditorToolbar from './EditorToolbar';
 import { getDictionaryClient } from '@/dictionaries/client';
 import {
@@ -34,23 +35,27 @@ function renderToolbar({
   mode = 'edit',
   publicationStatus = PUBLICATION_STATUSES.DRAFT,
   permissions,
+  editor = null,
 }: {
   mode?: 'create' | 'edit';
   publicationStatus?: string;
   permissions?: readonly PermissionValue[];
+  editor?: Editor | null;
 }) {
   const onSubmitAction = vi.fn();
   const onOpenPublishModal = vi.fn();
+  const onOpenLink = vi.fn();
 
   render(
     <EditorToolbar
-      editor={null}
+      editor={editor}
       routeLang="gl"
       mode={mode}
       permissions={permissions}
       publicationStatus={publicationStatus}
       isPublishing={false}
       showIndex={false}
+      onOpenLink={onOpenLink}
       onInsertImage={vi.fn()}
       onInsertYoutube={vi.fn()}
       onInsertMath={vi.fn()}
@@ -64,7 +69,7 @@ function renderToolbar({
     />
   );
 
-  return { onSubmitAction, onOpenPublishModal };
+  return { onSubmitAction, onOpenPublishModal, onOpenLink };
 }
 
 describe('EditorToolbar atomic permission gating', () => {
@@ -237,5 +242,23 @@ describe('EditorToolbar atomic permission gating', () => {
     expect(screen.queryByRole('button', { name: glDict.approveAndPublish })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: glDict.reject })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: new RegExp(glDict.revokeApproval, 'i') })).toBeInTheDocument();
+  });
+
+  it('renders link toggle button, reflects active link state, and calls onOpenLink', () => {
+    const mockEditor = {
+      isActive: vi.fn((name: string) => name === 'link'),
+    } as unknown as Editor;
+
+    const { onOpenLink } = renderToolbar({
+      editor: mockEditor,
+      permissions: resolvePermissionsForRoles([USER_ROLES.MEMBER]),
+    });
+
+    const linkBtn = screen.getByRole('button', { name: glDict.tools.link });
+    expect(linkBtn).toBeInTheDocument();
+    expect(linkBtn).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(linkBtn);
+    expect(onOpenLink).toHaveBeenCalledTimes(1);
   });
 });

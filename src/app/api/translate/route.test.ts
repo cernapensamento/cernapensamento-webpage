@@ -4,13 +4,15 @@ import * as auth from '@/lib/auth';
 import { USER_ROLES, PERMISSIONS, resolvePermissionsForRoles } from '@/lib/db/schema';
 import type { User } from '@supabase/supabase-js';
 
+const mockGenerateContent = vi.fn().mockResolvedValue({
+  text: '---TITLE---\nTítulo traducido\n---SUBTITLE---\nSubtítulo traducido\n---HTMLCONTENT---\n<p>Contido traducido</p>',
+});
+
 vi.mock('@google/genai', () => {
   return {
     GoogleGenAI: vi.fn().mockImplementation(() => ({
       models: {
-        generateContent: vi.fn().mockResolvedValue({
-          text: '---TITLE---\nTítulo traducido\n---SUBTITLE---\nSubtítulo traducido\n---HTMLCONTENT---\n<p>Contido traducido</p>',
-        }),
+        generateContent: mockGenerateContent,
       },
     })),
   };
@@ -19,6 +21,9 @@ vi.mock('@google/genai', () => {
 describe('POST /api/translate', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGenerateContent.mockResolvedValue({
+      text: '---TITLE---\nTítulo traducido\n---SUBTITLE---\nSubtítulo traducido\n---HTMLCONTENT---\n<p>Contido traducido</p>',
+    });
     process.env.GEMINI_API_KEY = 'test-gemini-key';
   });
 
@@ -174,6 +179,250 @@ describe('POST /api/translate', () => {
 
       const res = await POST(req);
       expect(res.status).toBe(200);
+    }
+  });
+
+  it('translates optional coverImageCaption alongside title, subtitle, and htmlContent', async () => {
+    vi.spyOn(auth, 'getAuthenticatedUser').mockResolvedValue({
+      user: { id: 'writer-1' } as unknown as User,
+      profile: null,
+      roles: [USER_ROLES.MEMBER],
+      permissions: resolvePermissionsForRoles([USER_ROLES.MEMBER]),
+    });
+
+    mockGenerateContent.mockResolvedValueOnce({
+      text: '---TITLE---\nTítulo traducido\n---SUBTITLE---\nSubtítulo traducido\n---COVER_CAPTION---\nPé de foto traducido\n---HTMLCONTENT---\n<p>Contido traducido</p>',
+    });
+
+    const req = new Request('http://localhost:3000/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Título original',
+        subtitle: 'Subtítulo original',
+        coverImageCaption: 'Pie de foto original',
+        htmlContent: '<p>Contenido original</p>',
+        targetLanguage: 'gl',
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json).toEqual({
+      title: 'Título traducido',
+      subtitle: 'Subtítulo traducido',
+      coverImageCaption: 'Pé de foto traducido',
+      htmlContent: '<p>Contido traducido</p>',
+    });
+
+    expect(mockGenerateContent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contents: expect.stringContaining('---COVER_CAPTION---\nPie de foto original'),
+        config: expect.objectContaining({
+          systemInstruction: expect.stringContaining('---COVER_CAPTION---'),
+        }),
+      })
+    );
+  });
+
+  it('remains backward-compatible when coverImageCaption is omitted', async () => {
+    vi.spyOn(auth, 'getAuthenticatedUser').mockResolvedValue({
+      user: { id: 'writer-1' } as unknown as User,
+      profile: null,
+      roles: [USER_ROLES.MEMBER],
+      permissions: resolvePermissionsForRoles([USER_ROLES.MEMBER]),
+    });
+
+    const req = new Request('http://localhost:3000/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Original Title',
+        subtitle: 'Original Subtitle',
+        htmlContent: '<p>Contenido original</p>',
+        targetLanguage: 'gl',
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json).toEqual({
+      title: 'Título traducido',
+      subtitle: 'Subtítulo traducido',
+      coverImageCaption: '',
+      htmlContent: '<p>Contido traducido</p>',
+    });
+
+    expect(mockGenerateContent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contents: expect.not.stringContaining('---COVER_CAPTION---'),
+      })
+    );
+  });
+
+  it('rejects coverImageCaption exceeding 500 characters with 413', async () => {
+    vi.spyOn(auth, 'getAuthenticatedUser').mockResolvedValue({
+      user: { id: 'writer-1' } as unknown as User,
+      profile: null,
+      roles: [USER_ROLES.MEMBER],
+      permissions: resolvePermissionsForRoles([USER_ROLES.MEMBER]),
+    });
+
+    const req = new Request('http://localhost:3000/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Original Title',
+        coverImageCaption: 'a'.repeat(501),
+        targetLanguage: 'gl',
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(413);
+    expect(mockGenerateContent).not.toHaveBeenCalled();
+  });
+
+  it('accepts a request containing only coverImageCaption', async () => {
+    vi.spyOn(auth, 'getAuthenticatedUser').mockResolvedValue({
+      user: { id: 'writer-1' } as unknown as User,
+      profile: null,
+      roles: [USER_ROLES.MEMBER],
+      permissions: resolvePermissionsForRoles([USER_ROLES.MEMBER]),
+    });
+
+    mockGenerateContent.mockResolvedValueOnce({
+      text: '---TITLE---\n\n---SUBTITLE---\n\n---COVER_CAPTION---\nPé só de portada\n---HTMLCONTENT---\n',
+    });
+
+    const req = new Request('http://localhost:3000/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        coverImageCaption: 'Pie solo de portada',
+        targetLanguage: 'gl',
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.coverImageCaption).toBe('Pé só de portada');
+  });
+
+  it('returns 502 when non-empty coverImageCaption is sent but the model omits or empties ---COVER_CAPTION---', async () => {
+    vi.spyOn(auth, 'getAuthenticatedUser').mockResolvedValue({
+      user: { id: 'writer-1' } as unknown as User,
+      profile: null,
+      roles: [USER_ROLES.MEMBER],
+      permissions: resolvePermissionsForRoles([USER_ROLES.MEMBER]),
+    });
+
+    const malformedOutputs = [
+      '---TITLE---\nTítulo traducido\n---SUBTITLE---\nSubtítulo traducido\n---HTMLCONTENT---\n<p>Contido</p>',
+      '---TITLE---\nTítulo traducido\n---SUBTITLE---\nSubtítulo traducido\n---COVER_CAPTION---\n   \n---HTMLCONTENT---\n<p>Contido</p>',
+    ];
+
+    for (const output of malformedOutputs) {
+      mockGenerateContent.mockResolvedValueOnce({ text: output });
+
+      const req = new Request('http://localhost:3000/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'Título original',
+          coverImageCaption: 'Pie de foto original',
+          htmlContent: '<p>Contenido</p>',
+          targetLanguage: 'gl',
+        }),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(502);
+      const json = await res.json();
+      expect(json.error).toBe('Non foi posible completar a tradución');
+    }
+  });
+
+  it('returns 422 when translated coverImageCaption exceeds 500 characters and allows exact 500-char boundary', async () => {
+    vi.spyOn(auth, 'getAuthenticatedUser').mockResolvedValue({
+      user: { id: 'writer-1' } as unknown as User,
+      profile: null,
+      roles: [USER_ROLES.MEMBER],
+      permissions: resolvePermissionsForRoles([USER_ROLES.MEMBER]),
+    });
+
+    const overLimitCaption = 'x'.repeat(501);
+    mockGenerateContent.mockResolvedValueOnce({
+      text: `---TITLE---\nTítulo traducido\n---SUBTITLE---\nSubtítulo\n---COVER_CAPTION---\n${overLimitCaption}\n---HTMLCONTENT---\n<p>Contido</p>`,
+    });
+
+    const overLimitReq = new Request('http://localhost:3000/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Título original',
+        coverImageCaption: 'Pie de foto original',
+        htmlContent: '<p>Contenido</p>',
+        targetLanguage: 'es',
+      }),
+    });
+
+    const overLimitRes = await POST(overLimitReq);
+    expect(overLimitRes.status).toBe(422);
+    const overLimitJson = await overLimitRes.json();
+    expect(overLimitJson.error).toBe(
+      'El pie de foto de la portada no puede superar los 500 caracteres.'
+    );
+
+    const exactLimitCaption = 'y'.repeat(500);
+    mockGenerateContent.mockResolvedValueOnce({
+      text: `---TITLE---\nTítulo traducido\n---SUBTITLE---\nSubtítulo\n---COVER_CAPTION---\n${exactLimitCaption}\n---HTMLCONTENT---\n<p>Contido</p>`,
+    });
+
+    const exactLimitReq = new Request('http://localhost:3000/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Título original',
+        coverImageCaption: 'Pie de foto original',
+        htmlContent: '<p>Contenido</p>',
+        targetLanguage: 'gl',
+      }),
+    });
+
+    const exactLimitRes = await POST(exactLimitReq);
+    expect(exactLimitRes.status).toBe(200);
+    const exactLimitJson = await exactLimitRes.json();
+    expect(exactLimitJson.coverImageCaption).toBe(exactLimitCaption);
+  });
+
+  it('remains backward-compatible when coverImageCaption is empty or whitespace-only', async () => {
+    vi.spyOn(auth, 'getAuthenticatedUser').mockResolvedValue({
+      user: { id: 'writer-1' } as unknown as User,
+      profile: null,
+      roles: [USER_ROLES.MEMBER],
+      permissions: resolvePermissionsForRoles([USER_ROLES.MEMBER]),
+    });
+
+    for (const emptyCaption of ['', '   ']) {
+      const req = new Request('http://localhost:3000/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'Original Title',
+          coverImageCaption: emptyCaption,
+          htmlContent: '<p>Contenido</p>',
+          targetLanguage: 'gl',
+        }),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.coverImageCaption).toBe('');
     }
   });
 });

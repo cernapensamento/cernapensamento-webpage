@@ -531,6 +531,8 @@ CREATE TABLE IF NOT EXISTS "public"."publications" (
     "newsletter_sent_at" timestamp with time zone,
     "published_at" timestamp with time zone,
     "show_index" boolean DEFAULT false NOT NULL,
+    "cover_image_caption" "jsonb",
+    CONSTRAINT "publications_cover_image_caption_check" CHECK ((("cover_image_caption" IS NULL) OR (("jsonb_typeof"("cover_image_caption") = 'object'::"text") AND (("cover_image_caption" - ARRAY['gl'::"text", 'es'::"text"]) = '{}'::"jsonb") AND ((NOT ("cover_image_caption" ? 'gl'::"text")) OR (("jsonb_typeof"(("cover_image_caption" -> 'gl'::"text")) = 'string'::"text") AND ("char_length"(("cover_image_caption" ->> 'gl'::"text")) <= 500))) AND ((NOT ("cover_image_caption" ? 'es'::"text")) OR (("jsonb_typeof"(("cover_image_caption" -> 'es'::"text")) = 'string'::"text") AND ("char_length"(("cover_image_caption" ->> 'es'::"text")) <= 500)))))),
     CONSTRAINT "publications_language_content_check" CHECK ((("jsonb_typeof"("title") = 'object'::"text") AND ("jsonb_typeof"("content") = 'object'::"text") AND
 CASE
     WHEN ("status" = 'draft'::"public"."publication_status") THEN (("length"("btrim"(COALESCE(("title" ->> 'gl'::"text"), ''::"text"))) > 0) OR ("length"("btrim"(COALESCE(("title" ->> 'es'::"text"), ''::"text"))) > 0) OR ("length"("btrim"(COALESCE(("content" ->> 'gl'::"text"), ''::"text"))) > 0) OR ("length"("btrim"(COALESCE(("content" ->> 'es'::"text"), ''::"text"))) > 0))
@@ -625,6 +627,9 @@ DECLARE
   v_non_pin_changed boolean;
 BEGIN
   IF v_caller_role NOT IN ('authenticated', 'anon') THEN
+    IF NEW.cover_image_url IS NULL OR btrim(NEW.cover_image_url) = '' THEN
+      NEW.cover_image_caption := NULL;
+    END IF;
     RETURN NEW;
   END IF;
 
@@ -649,6 +654,9 @@ BEGIN
       RAISE EXCEPTION 'Insufficient privilege: publications:pin permission is required to pin a publication.'
         USING ERRCODE = '42501';
     END IF;
+    IF NEW.cover_image_url IS NULL OR btrim(NEW.cover_image_url) = '' THEN
+      NEW.cover_image_caption := NULL;
+    END IF;
     RETURN NEW;
   END IF;
 
@@ -662,6 +670,7 @@ BEGIN
     NEW.id IS DISTINCT FROM OLD.id
     OR NEW.slug IS DISTINCT FROM OLD.slug
     OR NEW.cover_image_url IS DISTINCT FROM OLD.cover_image_url
+    OR NEW.cover_image_caption IS DISTINCT FROM OLD.cover_image_caption
     OR NEW.status IS DISTINCT FROM OLD.status
     OR NEW.created_at IS DISTINCT FROM OLD.created_at
     OR NEW.updated_at IS DISTINCT FROM OLD.updated_at
@@ -679,6 +688,10 @@ BEGIN
   IF v_non_pin_changed AND NOT public.can_edit_publication(OLD.id) THEN
     RAISE EXCEPTION 'Insufficient privilege: cannot modify non-pin fields on this publication.'
       USING ERRCODE = '42501';
+  END IF;
+
+  IF NEW.cover_image_url IS NULL OR btrim(NEW.cover_image_url) = '' THEN
+    NEW.cover_image_caption := NULL;
   END IF;
 
   RETURN NEW;
@@ -1870,6 +1883,10 @@ GRANT INSERT("published_at"),UPDATE("published_at") ON TABLE "public"."publicati
 
 
 GRANT INSERT("show_index"),UPDATE("show_index") ON TABLE "public"."publications" TO "authenticated";
+
+
+
+GRANT INSERT("cover_image_caption"),UPDATE("cover_image_caption") ON TABLE "public"."publications" TO "authenticated";
 
 
 
