@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import ArticleMediaLightbox from './ArticleMediaLightbox';
 
 describe('ArticleMediaLightbox', () => {
@@ -296,5 +296,97 @@ describe('ArticleMediaLightbox', () => {
     fireEvent.click(screen.getByAltText('Documento histórico'));
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent('Fonte: Arquivo de Galicia');
+  });
+
+  it('does not enhance images inside anchors as lightbox buttons and preserves Enter/Space navigation on linked images', () => {
+    render(
+      <ArticleMediaLightbox lang="gl">
+        <div className="article-content">
+          <p>
+            <a href="https://arquivo.gal/documento">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="https://example.com/linked.webp" alt="Imaxe ligada" />
+            </a>
+          </p>
+          <figure>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="https://example.com/unlinked.webp" alt="Imaxe normal" />
+          </figure>
+        </div>
+      </ArticleMediaLightbox>
+    );
+
+    const linkedImg = screen.getByAltText('Imaxe ligada');
+    expect(linkedImg).not.toHaveAttribute('role');
+    expect(linkedImg).not.toHaveAttribute('tabindex');
+    expect(linkedImg).not.toHaveAttribute('aria-label');
+    expect(linkedImg).not.toHaveAttribute('data-lightbox-zoomable');
+
+    fireEvent.click(linkedImg);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    const enterEvent = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    });
+    linkedImg.dispatchEvent(enterEvent);
+    expect(enterEvent.defaultPrevented).toBe(false);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.keyDown(linkedImg, { key: ' ' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // Unlinked image keeps Enter/Space activation and is the sole gallery item
+    const unlinkedImg = screen.getByAltText('Imaxe normal');
+    expect(unlinkedImg).toHaveAttribute('role', 'button');
+    expect(unlinkedImg).toHaveAttribute('tabindex', '0');
+    expect(unlinkedImg).toHaveAttribute('data-lightbox-zoomable', 'true');
+    fireEvent.keyDown(unlinkedImg, { key: 'Enter' });
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.querySelector('img')).toHaveAttribute('src', 'https://example.com/unlinked.webp');
+    expect(screen.queryByRole('button', { name: 'Imaxe seguinte' })).not.toBeInTheDocument();
+  });
+
+  it('refreshes the open lightbox when an image src mutates and closes if all zoomable images are removed', async () => {
+    const { rerender } = render(
+      <ArticleMediaLightbox lang="gl">
+        <figure data-lightbox-cover="true">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="blob:temporary-cover" alt="Portada en carga" />
+          <figcaption>Pé de portada</figcaption>
+        </figure>
+      </ArticleMediaLightbox>
+    );
+
+    const coverImg = screen.getByAltText('Portada en carga');
+    fireEvent.click(coverImg);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.querySelector('img')).toHaveAttribute('src', 'blob:temporary-cover');
+
+    // Mutate the img src directly in the DOM (e.g. rollback after failed cover upload)
+    coverImg.setAttribute('src', 'https://example.com/restored-cover.webp');
+
+    await waitFor(() => {
+      expect(screen.getByRole('dialog').querySelector('img')).toHaveAttribute(
+        'src',
+        'https://example.com/restored-cover.webp'
+      );
+    });
+
+    // Removing all zoomable images while the lightbox is open closes the gallery
+    rerender(
+      <ArticleMediaLightbox lang="gl">
+        <div className="article-content">
+          <p>Sen imaxes</p>
+        </div>
+      </ArticleMediaLightbox>
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
   });
 });

@@ -27,6 +27,7 @@ export default function EditorLinkDialog({
   const titleId = useId();
   const inputId = useId();
   const errorId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [urlValue, setUrlValue] = useState(initialUrl);
@@ -46,6 +47,33 @@ export default function EditorLinkDialog({
       e.preventDefault();
       e.stopPropagation();
       onClose();
+      return;
+    }
+
+    if (e.key === 'Tab' && dialogRef.current) {
+      const focusables = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      );
+      if (focusables.length === 0) {
+        e.preventDefault();
+        return;
+      }
+
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+
+      if (e.shiftKey) {
+        if (!active || !dialogRef.current.contains(active) || active === first) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (!active || !dialogRef.current.contains(active) || active === last) {
+        e.preventDefault();
+        first.focus();
+      }
     }
   };
 
@@ -80,6 +108,7 @@ export default function EditorLinkDialog({
       onKeyDown={handleKeyDown}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

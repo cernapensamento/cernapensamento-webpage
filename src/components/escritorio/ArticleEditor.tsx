@@ -235,6 +235,8 @@ export default function ArticleEditor({
   const [coverImageUrl, setCoverImageUrl] = useState(
     initialData?.cover_image_url || initialData?.imagen_url || ''
   );
+  const coverImageUrlRef = useRef(coverImageUrl);
+  const coverRevisionRef = useRef(0);
   const [tematicas, setTematicas] = useState<string[]>(
     initialData?.tags || initialData?.tematicas || []
   );
@@ -518,8 +520,13 @@ export default function ArticleEditor({
               activeLangRef.current = monolingualLocale;
               setActiveLang(monolingualLocale);
             }
-            if (typeof patch.coverImageUrl === 'string') setCoverImageUrl(patch.coverImageUrl);
+            if (typeof patch.coverImageUrl === 'string') {
+              coverRevisionRef.current += 1;
+              coverImageUrlRef.current = patch.coverImageUrl;
+              setCoverImageUrl(patch.coverImageUrl);
+            }
             if (Object.keys(patch.coverImageCaptions).length > 0) {
+              coverRevisionRef.current += 1;
               setCoverCaptions((prev) => ({ ...prev, ...patch.coverImageCaptions }));
             }
             if (patch.tags) setTematicas(patch.tags);
@@ -649,35 +656,43 @@ export default function ArticleEditor({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const previousCoverUrl = coverImageUrl;
+    const previousCoverUrl = coverImageUrlRef.current;
+    const uploadRevision = ++coverRevisionRef.current;
     isUploadingCover.current = true;
     const localPreview = URL.createObjectURL(file);
+    coverImageUrlRef.current = localPreview;
     setCoverImageUrl(localPreview);
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      toast.error(storageDict.sessionRequired);
+    const isCurrentUpload = () => coverRevisionRef.current === uploadRevision;
+    const rollbackCover = () => {
+      if (!isCurrentUpload()) return;
+      coverRevisionRef.current += 1;
+      coverImageUrlRef.current = previousCoverUrl;
       setCoverImageUrl(previousCoverUrl);
       isUploadingCover.current = false;
-      URL.revokeObjectURL(localPreview);
       if (coverInputRef.current) coverInputRef.current.value = '';
-      return;
-    }
-
-    const targetPublicationId = await ensurePublicationId({
-      coverUrl: previousCoverUrl || null,
-    });
-    if (!targetPublicationId) {
-      setCoverImageUrl(previousCoverUrl);
-      isUploadingCover.current = false;
-      URL.revokeObjectURL(localPreview);
-      if (coverInputRef.current) coverInputRef.current.value = '';
-      return;
-    }
+    };
 
     try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        if (isCurrentUpload()) {
+          toast.error(storageDict.sessionRequired);
+          rollbackCover();
+        }
+        return;
+      }
+
+      const targetPublicationId = await ensurePublicationId({
+        coverUrl: previousCoverUrl || null,
+      });
+      if (!targetPublicationId) {
+        rollbackCover();
+        return;
+      }
+
       const { publicUrl } = await uploadStorageImage({
         supabase,
         file,
@@ -687,16 +702,23 @@ export default function ArticleEditor({
       });
 
       uploadedCoverImages.current.push(publicUrl);
-      setCoverImageUrl(publicUrl);
+      if (isCurrentUpload()) {
+        coverImageUrlRef.current = publicUrl;
+        setCoverImageUrl(publicUrl);
+      }
     } catch (err: unknown) {
-      toast.error(
-        getStorageUploadErrorMessage(err, storageDict, routeDict.dashboard.genericUploadError)
-      );
-      setCoverImageUrl(previousCoverUrl);
+      if (isCurrentUpload()) {
+        toast.error(
+          getStorageUploadErrorMessage(err, storageDict, routeDict.dashboard.genericUploadError)
+        );
+        rollbackCover();
+      }
     } finally {
       URL.revokeObjectURL(localPreview);
-      isUploadingCover.current = false;
-      if (coverInputRef.current) coverInputRef.current.value = '';
+      if (isCurrentUpload()) {
+        isUploadingCover.current = false;
+        if (coverInputRef.current) coverInputRef.current.value = '';
+      }
     }
   };
 
@@ -847,7 +869,8 @@ export default function ArticleEditor({
     const sourceHtml = editor.getHTML();
     const sourceTitulo = titles[activeLang] || '';
     const sourceSubtitulo = subtitles[activeLang] || '';
-    const sourceCoverCaption = coverImageUrl ? coverCaptions[activeLang] || '' : '';
+    const translationCoverRevision = coverRevisionRef.current;
+    const sourceCoverCaption = coverImageUrlRef.current ? coverCaptions[activeLang] || '' : '';
 
     try {
       for (const targetLang of targetLangs) {
@@ -882,7 +905,11 @@ export default function ArticleEditor({
         if (data.subtitle) {
           setSubtitles((prev) => ({ ...prev, [targetLang]: data.subtitle }));
         }
-        if (data.coverImageCaption && coverImageUrl) {
+        if (
+          data.coverImageCaption &&
+          coverRevisionRef.current === translationCoverRevision &&
+          Boolean(coverImageUrlRef.current)
+        ) {
           setCoverCaptions((prev) => ({ ...prev, [targetLang]: data.coverImageCaption }));
         }
         if (data.htmlContent) {
@@ -908,6 +935,9 @@ export default function ArticleEditor({
     });
 
     if (ok) {
+      coverRevisionRef.current += 1;
+      isUploadingCover.current = false;
+      coverImageUrlRef.current = '';
       setTitles(createEmptyLocalizedMap());
       setSubtitles(createEmptyLocalizedMap());
       setCoverCaptions(createEmptyLocalizedMap());
@@ -922,6 +952,9 @@ export default function ArticleEditor({
   };
 
   const handleRemoveCover = () => {
+    coverRevisionRef.current += 1;
+    isUploadingCover.current = false;
+    coverImageUrlRef.current = '';
     setCoverImageUrl('');
     setCoverCaptions(createEmptyLocalizedMap());
     if (coverInputRef.current) {
@@ -1237,9 +1270,10 @@ export default function ArticleEditor({
               }
               coverImageUrl={coverImageUrl}
               coverImageCaption={coverCaptions[activeLang] || ''}
-              onChangeCoverImageCaption={(val) =>
-                setCoverCaptions((prev) => ({ ...prev, [activeLang]: val }))
-              }
+              onChangeCoverImageCaption={(val) => {
+                coverRevisionRef.current += 1;
+                setCoverCaptions((prev) => ({ ...prev, [activeLang]: val }));
+              }}
               onReplaceCover={() => coverInputRef.current?.click()}
               onRemoveCover={handleRemoveCover}
             />

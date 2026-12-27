@@ -20,13 +20,33 @@ interface ArticleMediaLightboxProps {
 
 const ZOOMABLE_IMAGE_SELECTOR = '[data-lightbox-cover="true"] img, .article-content img';
 
+function isExcludedLightboxTarget(el: Element): boolean {
+  return Boolean(el.closest('figcaption') || el.closest('a'));
+}
+
+function clearLightboxImageAttributes(img: HTMLImageElement): void {
+  if (!img.hasAttribute('data-lightbox-zoomable')) return;
+  img.removeAttribute('data-lightbox-zoomable');
+  img.removeAttribute('role');
+  img.removeAttribute('tabindex');
+  img.removeAttribute('aria-label');
+}
+
 function collectZoomableImages(container: HTMLElement): LightboxImageItem[] {
   const nodes = Array.from(container.querySelectorAll<HTMLImageElement>(ZOOMABLE_IMAGE_SELECTOR));
   const items: LightboxImageItem[] = [];
 
   for (const img of nodes) {
+    if (isExcludedLightboxTarget(img)) {
+      clearLightboxImageAttributes(img);
+      continue;
+    }
+
     const src = img.getAttribute('src') || img.currentSrc || img.src;
-    if (!src) continue;
+    if (!src) {
+      clearLightboxImageAttributes(img);
+      continue;
+    }
 
     const figure = img.closest('figure');
     const captionText = figure?.querySelector('figcaption')?.textContent?.trim() || null;
@@ -54,6 +74,16 @@ export default function ArticleMediaLightbox({
   const triggerElementRef = useRef<HTMLElement | null>(null);
   const [images, setImages] = useState<LightboxImageItem[]>([]);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const imagesRef = useRef<LightboxImageItem[]>(images);
+  const activeIndexRef = useRef<number | null>(activeIndex);
+
+  useEffect(() => {
+    imagesRef.current = images;
+  }, [images]);
+
+  useEffect(() => {
+    activeIndexRef.current = activeIndex;
+  }, [activeIndex]);
 
   const dict = getDictionaryClient(lang).article.lightbox;
 
@@ -65,18 +95,86 @@ export default function ArticleMediaLightbox({
     for (const item of discovered) {
       const img = item.element;
       const ariaLabel = item.alt ? `${dict.openImage}: ${item.alt}` : dict.openImage;
-      img.setAttribute('data-lightbox-zoomable', 'true');
-      img.setAttribute('role', 'button');
-      img.setAttribute('tabindex', '0');
-      img.setAttribute('aria-label', ariaLabel);
+      if (img.getAttribute('data-lightbox-zoomable') !== 'true') {
+        img.setAttribute('data-lightbox-zoomable', 'true');
+      }
+      if (img.getAttribute('role') !== 'button') {
+        img.setAttribute('role', 'button');
+      }
+      if (img.getAttribute('tabindex') !== '0') {
+        img.setAttribute('tabindex', '0');
+      }
+      if (img.getAttribute('aria-label') !== ariaLabel) {
+        img.setAttribute('aria-label', ariaLabel);
+      }
     }
 
     return discovered;
   }, [dict.openImage]);
 
+  const reconcileImages = useCallback(() => {
+    const discovered = enhanceImages();
+    const currentActiveIndex = activeIndexRef.current;
+    if (currentActiveIndex === null) return discovered;
+
+    const currentImages = imagesRef.current;
+    const hasChanged =
+      discovered.length !== currentImages.length ||
+      discovered.some(
+        (item, idx) =>
+          item.element !== currentImages[idx]?.element ||
+          item.src !== currentImages[idx]?.src ||
+          item.alt !== currentImages[idx]?.alt ||
+          item.caption !== currentImages[idx]?.caption
+      );
+
+    if (!hasChanged) return discovered;
+
+    if (discovered.length === 0) {
+      imagesRef.current = [];
+      activeIndexRef.current = null;
+      triggerElementRef.current = null;
+      setImages([]);
+      setActiveIndex(null);
+      return discovered;
+    }
+
+    const currentActiveElement = currentImages[currentActiveIndex]?.element;
+    const matchingIndex = currentActiveElement
+      ? discovered.findIndex((item) => item.element === currentActiveElement)
+      : -1;
+    const nextIndex =
+      matchingIndex !== -1 ? matchingIndex : Math.min(currentActiveIndex, discovered.length - 1);
+
+    imagesRef.current = discovered;
+    activeIndexRef.current = nextIndex;
+    setImages(discovered);
+    setActiveIndex(nextIndex);
+    return discovered;
+  }, [enhanceImages]);
+
   useEffect(() => {
     enhanceImages();
   }, [enhanceImages, children]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || typeof MutationObserver === 'undefined') return;
+
+    const observer = new MutationObserver(() => {
+      reconcileImages();
+    });
+
+    observer.observe(container, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['src', 'alt'],
+    });
+
+    return () => observer.disconnect();
+  }, [reconcileImages]);
 
   const openForElement = useCallback(
     (imgElement: HTMLImageElement) => {
@@ -85,6 +183,8 @@ export default function ArticleMediaLightbox({
       if (idx === -1) return;
 
       triggerElementRef.current = imgElement;
+      imagesRef.current = discovered;
+      activeIndexRef.current = idx;
       setImages(discovered);
       setActiveIndex(idx);
     },
@@ -92,6 +192,7 @@ export default function ArticleMediaLightbox({
   );
 
   const closeLightbox = useCallback(() => {
+    activeIndexRef.current = null;
     setActiveIndex(null);
     const trigger = triggerElementRef.current;
     triggerElementRef.current = null;
@@ -106,14 +207,18 @@ export default function ArticleMediaLightbox({
   const showPrevious = useCallback(() => {
     setActiveIndex((prev) => {
       if (prev === null || images.length <= 1) return prev;
-      return (prev - 1 + images.length) % images.length;
+      const next = (prev - 1 + images.length) % images.length;
+      activeIndexRef.current = next;
+      return next;
     });
   }, [images.length]);
 
   const showNext = useCallback(() => {
     setActiveIndex((prev) => {
       if (prev === null || images.length <= 1) return prev;
-      return (prev + 1) % images.length;
+      const next = (prev + 1) % images.length;
+      activeIndexRef.current = next;
+      return next;
     });
   }, [images.length]);
 
@@ -175,10 +280,10 @@ export default function ArticleMediaLightbox({
     (e: React.MouseEvent<HTMLDivElement>) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
-      if (target.closest('figcaption') || target.closest('a')) return;
+      if (isExcludedLightboxTarget(target)) return;
 
       const img = target.closest('img');
-      if (!img || !img.matches(ZOOMABLE_IMAGE_SELECTOR)) return;
+      if (!img || isExcludedLightboxTarget(img) || !img.matches(ZOOMABLE_IMAGE_SELECTOR)) return;
 
       openForElement(img as HTMLImageElement);
     },
@@ -190,7 +295,7 @@ export default function ArticleMediaLightbox({
       if (e.key !== 'Enter' && e.key !== ' ') return;
       const target = e.target as HTMLElement | null;
       if (!target || target.tagName !== 'IMG') return;
-      if (!target.matches(ZOOMABLE_IMAGE_SELECTOR)) return;
+      if (isExcludedLightboxTarget(target) || !target.matches(ZOOMABLE_IMAGE_SELECTOR)) return;
 
       e.preventDefault();
       openForElement(target as HTMLImageElement);
