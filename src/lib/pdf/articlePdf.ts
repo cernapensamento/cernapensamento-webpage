@@ -1,5 +1,6 @@
 import {
   PDFDocument,
+  PDFString,
   StandardFonts,
   rgb,
   type PDFFont,
@@ -8,6 +9,7 @@ import {
 } from 'pdf-lib';
 import { parseDocument } from 'htmlparser2';
 import type { ChildNode, Element } from 'domhandler';
+import { isPdfLinkableUrl } from '@/lib/editor/articleLinks';
 import { getHeadingsFromHtml, stripIndex } from '@/lib/editor/generateIndex';
 
 /**
@@ -40,6 +42,7 @@ interface InlineStyle {
   bold?: boolean;
   italic?: boolean;
   mono?: boolean;
+  href?: string;
 }
 
 interface Run {
@@ -121,6 +124,25 @@ function cleanInline(value: string): string {
   return value.replace(/\s+/g, ' ');
 }
 
+const ASCII_URI_RE = /^[\x20-\x7E]+$/;
+
+function resolvePdfHref(rawHref?: string): string | undefined {
+  if (!rawHref || !isPdfLinkableUrl(rawHref)) return undefined;
+  const trimmed = rawHref.trim();
+  if (ASCII_URI_RE.test(trimmed)) return trimmed;
+
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('http://') || lower.startsWith('https://')) {
+    try {
+      return new URL(trimmed).toString();
+    } catch {
+      return undefined;
+    }
+  }
+
+  return encodeURI(trimmed);
+}
+
 /**
  * Returns new runs with adjacent matching styles merged and outer whitespace
  * trimmed; empty runs are dropped without modifying the supplied runs.
@@ -136,7 +158,8 @@ function mergeRuns(runs: Run[]): Run[] {
       previous &&
       Boolean(previous.style.bold) === Boolean(run.style.bold) &&
       Boolean(previous.style.italic) === Boolean(run.style.italic) &&
-      Boolean(previous.style.mono) === Boolean(run.style.mono);
+      Boolean(previous.style.mono) === Boolean(run.style.mono) &&
+      (previous.style.href ?? '') === (run.style.href ?? '');
 
     if (sameStyle) {
       previous.text += run.text;
@@ -419,6 +442,12 @@ function inlineRuns(nodes: ChildNode[], style: InlineStyle = {}): Run[] {
 
     if (name === 'code' || name === 'kbd') {
       runs.push(...inlineRuns(node.children, { ...style, mono: true }));
+      continue;
+    }
+
+    if (name === 'a') {
+      const href = resolvePdfHref(node.attribs.href);
+      runs.push(...inlineRuns(node.children, href ? { ...style, href } : style));
       continue;
     }
 
@@ -725,6 +754,7 @@ interface LineSegment {
   text: string;
   font: PDFFont;
   size: number;
+  href?: string;
 }
 
 type Line = LineSegment[];
@@ -736,6 +766,7 @@ interface WordToken {
   width: number;
   spaceBefore: boolean;
   breakBefore: boolean;
+  href?: string;
 }
 
 type SharpInstance = typeof import('sharp')['default'];
@@ -874,6 +905,7 @@ class ArticlePdfBuilder {
             width: font.widthOfTextAtSize(word, size),
             spaceBefore,
             breakBefore: false,
+            href: run.style.href,
           });
         });
 
@@ -907,17 +939,35 @@ class ArticlePdfBuilder {
       }
 
       if (line.length > 0 && token.spaceBefore) {
-        line.push({ text: ' ', font: token.font, size: token.size });
+        const previousSegment = line[line.length - 1];
+        const spaceHref =
+          previousSegment?.href && previousSegment.href === token.href ? token.href : undefined;
+        line.push({ text: ' ', font: token.font, size: token.size, href: spaceHref });
         width += token.font.widthOfTextAtSize(' ', token.size);
       }
 
-      line.push({ text: token.text, font: token.font, size: token.size });
+      line.push({ text: token.text, font: token.font, size: token.size, href: token.href });
       width += token.width;
     }
 
     flush();
 
     return result;
+  }
+
+  private addUriLinkAnnotation(href: string, rect: [number, number, number, number]): void {
+    const linkAnnot = this.document.context.obj({
+      Type: 'Annot',
+      Subtype: 'Link',
+      Rect: rect,
+      Border: [0, 0, 0],
+      A: {
+        Type: 'Action',
+        S: 'URI',
+        URI: PDFString.of(href),
+      },
+    });
+    this.page.node.addAnnot(this.document.context.register(linkAnnot));
   }
 
   private drawLines(
@@ -931,8 +981,34 @@ class ArticlePdfBuilder {
     for (const line of lines) {
       this.ensureSpace(lineHeight);
       let cursor = x;
+      let activeHref: string | undefined;
+      let spanStartX = 0;
+      let spanEndX = 0;
+      let spanMaxSize = 0;
+
+      const flushLinkSpan = () => {
+        if (!activeHref || spanEndX <= spanStartX) {
+          activeHref = undefined;
+          return;
+        }
+        this.page.drawLine({
+          start: { x: spanStartX, y: this.y - 1.5 },
+          end: { x: spanEndX, y: this.y - 1.5 },
+          thickness: 0.5,
+          color: GOLD,
+        });
+        this.addUriLinkAnnotation(activeHref, [
+          spanStartX,
+          this.y - 2,
+          spanEndX,
+          this.y + spanMaxSize,
+        ]);
+        activeHref = undefined;
+      };
 
       for (const segment of line) {
+        const segmentWidth = segment.font.widthOfTextAtSize(segment.text, segment.size);
+
         if (segment.text) {
           this.page.drawText(segment.text, {
             x: cursor,
@@ -942,9 +1018,26 @@ class ArticlePdfBuilder {
             color,
           });
         }
-        cursor += segment.font.widthOfTextAtSize(segment.text, segment.size);
+
+        if (segment.href && segmentWidth > 0) {
+          if (activeHref === segment.href) {
+            spanEndX = cursor + segmentWidth;
+            spanMaxSize = Math.max(spanMaxSize, segment.size);
+          } else {
+            flushLinkSpan();
+            activeHref = segment.href;
+            spanStartX = cursor;
+            spanEndX = cursor + segmentWidth;
+            spanMaxSize = segment.size;
+          }
+        } else {
+          flushLinkSpan();
+        }
+
+        cursor += segmentWidth;
       }
 
+      flushLinkSpan();
       this.y -= lineHeight;
     }
   }
