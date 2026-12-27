@@ -125,6 +125,14 @@ function cleanInline(value: string): string {
 }
 
 const ASCII_URI_RE = /^[\x20-\x7E]+$/;
+const PDF_LITERAL_UNSAFE_RE = /[()\\\u0000-\u001F\u007F]/g;
+
+function encodePdfUriString(href: string): string {
+  return href.replace(
+    PDF_LITERAL_UNSAFE_RE,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`
+  );
+}
 
 function resolvePdfHref(rawHref?: string): string | undefined {
   if (!rawHref || !isPdfLinkableUrl(rawHref)) return undefined;
@@ -964,7 +972,7 @@ class ArticlePdfBuilder {
       A: {
         Type: 'Action',
         S: 'URI',
-        URI: PDFString.of(href),
+        URI: PDFString.of(encodePdfUriString(href)),
       },
     });
     this.page.node.addAnnot(this.document.context.register(linkAnnot));

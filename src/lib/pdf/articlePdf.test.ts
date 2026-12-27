@@ -645,4 +645,76 @@ describe('buildArticlePdf Hyperlinks', () => {
       drawLineSpy.mockRestore();
     }
   });
+
+  it('percent-encodes PDF literal string delimiters in URI annotations to prevent corruption and JavaScript injection', async () => {
+    const payloads = [
+      {
+        raw: 'https://example.org/a(b',
+        expected: 'https://example.org/a%28b',
+        label: 'Paréntese sen pechar',
+      },
+      {
+        raw: 'https://example.org/)/S/JavaScript/JS(app.alert(1))%',
+        expected: 'https://example.org/%29/S/JavaScript/JS%28app.alert%281%29%29%',
+        label: 'Intento de inxección',
+      },
+      {
+        raw: 'https://example.org/path?q=a\\b',
+        expected: 'https://example.org/path?q=a%5Cb',
+        label: 'Barra invertida',
+      },
+    ];
+
+    for (const payload of payloads) {
+      const pdfBytes = await buildArticlePdf({
+        title: 'Artigo con delimitadores PDF en ligazóns',
+        subtitle: null,
+        typeLabel: 'Ensaio',
+        authorName: 'Autor Proba',
+        date: '28 de outubro de 2026',
+        tags: [],
+        coverImageUrl: null,
+        html: `<p><a href="${payload.raw}">${payload.label}</a></p>`,
+        siteName: 'Cerna Pensamento',
+        siteUrl: 'https://cernapensamento.org',
+      });
+
+      const doc = await PDFDocument.load(pdfBytes);
+      expect(doc.getPageCount()).toBeGreaterThanOrEqual(1);
+
+      const linkActions: { subtype: unknown; uri: string | undefined; hasJsKey: boolean }[] = [];
+      for (const page of doc.getPages()) {
+        const annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray);
+        if (!annots) continue;
+        for (let i = 0; i < annots.size(); i++) {
+          const annot = annots.lookupMaybe(i, PDFDict);
+          if (!annot || annot.get(PDFName.of('Subtype')) !== PDFName.of('Link')) continue;
+          const action = annot.lookupMaybe(PDFName.of('A'), PDFDict);
+          expect(action).toBeDefined();
+          linkActions.push({
+            subtype: action!.get(PDFName.of('S')),
+            uri: action!.lookupMaybe(PDFName.of('URI'), PDFString)?.decodeText(),
+            hasJsKey:
+              action!.has(PDFName.of('JS')) ||
+              action!.has(PDFName.of('JavaScript')) ||
+              action!.get(PDFName.of('S')) === PDFName.of('JavaScript'),
+          });
+        }
+      }
+
+      expect(linkActions).toHaveLength(1);
+      expect(linkActions[0].subtype).toBe(PDFName.of('URI'));
+      expect(linkActions[0].hasJsKey).toBe(false);
+      expect(linkActions[0].uri).toBe(payload.expected);
+
+      // Ensure no indirect object anywhere in the reloaded PDF contains /JavaScript or /JS keys
+      for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+        if (obj instanceof PDFDict) {
+          expect(obj.has(PDFName.of('JS'))).toBe(false);
+          expect(obj.has(PDFName.of('JavaScript'))).toBe(false);
+          expect(obj.get(PDFName.of('S'))).not.toBe(PDFName.of('JavaScript'));
+        }
+      }
+    }
+  });
 });
