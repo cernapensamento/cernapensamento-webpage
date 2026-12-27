@@ -46,9 +46,10 @@ export async function POST(req: Request) {
     }
 
     const { title, subtitle, coverImageCaption, htmlContent, targetLanguage } = await req.json();
-    messages = getDictionaryClient(
+    const targetDict = getDictionaryClient(
       isSupportedLocale(targetLanguage) ? targetLanguage : i18n.defaultLocale
-    ).translateApi;
+    );
+    messages = targetDict.translateApi;
 
     const normalizedCoverCaption =
       typeof coverImageCaption === 'string' ? coverImageCaption : '';
@@ -108,6 +109,21 @@ You MUST return the translated content using the EXACT SAME separators:
     });
 
     const translatedText = response.text || '';
+    const translatedCoverCaption = hasCoverCaption
+      ? extractSection(translatedText, '---COVER_CAPTION---', '---HTMLCONTENT---')
+      : '';
+
+    if (hasCoverCaption) {
+      if (!translatedCoverCaption) {
+        return NextResponse.json({ error: messages.translateFailed }, { status: 502 });
+      }
+      if (translatedCoverCaption.length > MAX_COVER_CAPTION_LENGTH) {
+        return NextResponse.json(
+          { error: targetDict.articleEditor.coverCaptionTooLong },
+          { status: 422 }
+        );
+      }
+    }
 
     // Parse the separator-based format
     return NextResponse.json({
@@ -117,9 +133,7 @@ You MUST return the translated content using the EXACT SAME separators:
         '---SUBTITLE---',
         hasCoverCaption ? ['---COVER_CAPTION---', '---HTMLCONTENT---'] : '---HTMLCONTENT---'
       ),
-      coverImageCaption: hasCoverCaption
-        ? extractSection(translatedText, '---COVER_CAPTION---', '---HTMLCONTENT---')
-        : '',
+      coverImageCaption: translatedCoverCaption,
       htmlContent: extractSection(translatedText, '---HTMLCONTENT---'),
     });
   } catch (error: unknown) {

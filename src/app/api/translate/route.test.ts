@@ -311,4 +311,118 @@ describe('POST /api/translate', () => {
     const json = await res.json();
     expect(json.coverImageCaption).toBe('Pé só de portada');
   });
+
+  it('returns 502 when non-empty coverImageCaption is sent but the model omits or empties ---COVER_CAPTION---', async () => {
+    vi.spyOn(auth, 'getAuthenticatedUser').mockResolvedValue({
+      user: { id: 'writer-1' } as unknown as User,
+      profile: null,
+      roles: [USER_ROLES.MEMBER],
+      permissions: resolvePermissionsForRoles([USER_ROLES.MEMBER]),
+    });
+
+    const malformedOutputs = [
+      '---TITLE---\nTítulo traducido\n---SUBTITLE---\nSubtítulo traducido\n---HTMLCONTENT---\n<p>Contido</p>',
+      '---TITLE---\nTítulo traducido\n---SUBTITLE---\nSubtítulo traducido\n---COVER_CAPTION---\n   \n---HTMLCONTENT---\n<p>Contido</p>',
+    ];
+
+    for (const output of malformedOutputs) {
+      mockGenerateContent.mockResolvedValueOnce({ text: output });
+
+      const req = new Request('http://localhost:3000/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'Título original',
+          coverImageCaption: 'Pie de foto original',
+          htmlContent: '<p>Contenido</p>',
+          targetLanguage: 'gl',
+        }),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(502);
+      const json = await res.json();
+      expect(json.error).toBe('Non foi posible completar a tradución');
+    }
+  });
+
+  it('returns 422 when translated coverImageCaption exceeds 500 characters and allows exact 500-char boundary', async () => {
+    vi.spyOn(auth, 'getAuthenticatedUser').mockResolvedValue({
+      user: { id: 'writer-1' } as unknown as User,
+      profile: null,
+      roles: [USER_ROLES.MEMBER],
+      permissions: resolvePermissionsForRoles([USER_ROLES.MEMBER]),
+    });
+
+    const overLimitCaption = 'x'.repeat(501);
+    mockGenerateContent.mockResolvedValueOnce({
+      text: `---TITLE---\nTítulo traducido\n---SUBTITLE---\nSubtítulo\n---COVER_CAPTION---\n${overLimitCaption}\n---HTMLCONTENT---\n<p>Contido</p>`,
+    });
+
+    const overLimitReq = new Request('http://localhost:3000/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Título original',
+        coverImageCaption: 'Pie de foto original',
+        htmlContent: '<p>Contenido</p>',
+        targetLanguage: 'es',
+      }),
+    });
+
+    const overLimitRes = await POST(overLimitReq);
+    expect(overLimitRes.status).toBe(422);
+    const overLimitJson = await overLimitRes.json();
+    expect(overLimitJson.error).toBe(
+      'El pie de foto de la portada no puede superar los 500 caracteres.'
+    );
+
+    const exactLimitCaption = 'y'.repeat(500);
+    mockGenerateContent.mockResolvedValueOnce({
+      text: `---TITLE---\nTítulo traducido\n---SUBTITLE---\nSubtítulo\n---COVER_CAPTION---\n${exactLimitCaption}\n---HTMLCONTENT---\n<p>Contido</p>`,
+    });
+
+    const exactLimitReq = new Request('http://localhost:3000/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Título original',
+        coverImageCaption: 'Pie de foto original',
+        htmlContent: '<p>Contenido</p>',
+        targetLanguage: 'gl',
+      }),
+    });
+
+    const exactLimitRes = await POST(exactLimitReq);
+    expect(exactLimitRes.status).toBe(200);
+    const exactLimitJson = await exactLimitRes.json();
+    expect(exactLimitJson.coverImageCaption).toBe(exactLimitCaption);
+  });
+
+  it('remains backward-compatible when coverImageCaption is empty or whitespace-only', async () => {
+    vi.spyOn(auth, 'getAuthenticatedUser').mockResolvedValue({
+      user: { id: 'writer-1' } as unknown as User,
+      profile: null,
+      roles: [USER_ROLES.MEMBER],
+      permissions: resolvePermissionsForRoles([USER_ROLES.MEMBER]),
+    });
+
+    for (const emptyCaption of ['', '   ']) {
+      const req = new Request('http://localhost:3000/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'Original Title',
+          coverImageCaption: emptyCaption,
+          htmlContent: '<p>Contenido</p>',
+          targetLanguage: 'gl',
+        }),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.coverImageCaption).toBe('');
+    }
+  });
 });
