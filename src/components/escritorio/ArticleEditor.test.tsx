@@ -1840,4 +1840,66 @@ describe('ArticleEditor Cover Image Preview, Caption & Preview Modal', () => {
     fireEvent.click(screen.getByRole('button', { name: /vista previa/i }));
     expect(screen.getByText('Crédito vista previa GL')).toBeInTheDocument();
   });
+
+  it('sends active locale coverImageCaption on AI translate and populates target locale cover caption', async () => {
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          title: 'Título en español',
+          subtitle: 'Subtítulo en español',
+          coverImageCaption: 'Pie de foto traducido al español',
+          htmlContent: '<p>Contenido traducido</p>',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    try {
+      render(
+        <ArticleEditor
+          mode="edit"
+          permissions={[PERMISSIONS.AI_TRANSLATE]}
+          initialData={{
+            id: 'art-cov-translate',
+            title: { gl: 'Título en galego', es: 'Título previo' },
+            subtitle: { gl: 'Subtítulo en galego', es: '' },
+            content: { gl: '<p>Contido en galego</p>', es: '<p>Previo</p>' },
+            cover_image_url: 'https://example.com/cover.webp',
+            cover_image_caption: { gl: 'Pé de foto en galego', es: '' },
+          }}
+          onSave={vi.fn().mockResolvedValue(true)}
+          isPublishing={false}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /traducir a/i }));
+
+      await waitFor(() => {
+        expect(fetchSpy).toHaveBeenCalledWith(
+          '/api/translate',
+          expect.objectContaining({
+            method: 'POST',
+          })
+        );
+      });
+
+      const [, init] = fetchSpy.mock.calls[0];
+      const sentBody = JSON.parse(String((init as RequestInit).body));
+      expect(sentBody).toMatchObject({
+        title: 'Título en galego',
+        subtitle: 'Subtítulo en galego',
+        coverImageCaption: 'Pé de foto en galego',
+        targetLanguage: 'es',
+      });
+
+      // Switch to ES tab and verify translated cover caption populated
+      fireEvent.click(screen.getByRole('button', { name: /^castellano$/i }));
+      await waitFor(() => {
+        const esCaptionInput = screen.getByLabelText(/pie de foto de la portada/i) as HTMLInputElement;
+        expect(esCaptionInput.value).toBe('Pie de foto traducido al español');
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });

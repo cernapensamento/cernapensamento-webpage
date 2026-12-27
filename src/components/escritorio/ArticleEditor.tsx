@@ -847,6 +847,7 @@ export default function ArticleEditor({
     const sourceHtml = editor.getHTML();
     const sourceTitulo = titles[activeLang] || '';
     const sourceSubtitulo = subtitles[activeLang] || '';
+    const sourceCoverCaption = coverImageUrl ? coverCaptions[activeLang] || '' : '';
 
     try {
       for (const targetLang of targetLangs) {
@@ -856,6 +857,7 @@ export default function ArticleEditor({
           body: JSON.stringify({
             title: sourceTitulo,
             subtitle: sourceSubtitulo,
+            coverImageCaption: sourceCoverCaption,
             htmlContent: sourceHtml && sourceHtml !== '<p></p>' ? sourceHtml : '',
             targetLanguage: targetLang,
           }),
@@ -879,6 +881,9 @@ export default function ArticleEditor({
         }
         if (data.subtitle) {
           setSubtitles((prev) => ({ ...prev, [targetLang]: data.subtitle }));
+        }
+        if (data.coverImageCaption && coverImageUrl) {
+          setCoverCaptions((prev) => ({ ...prev, [targetLang]: data.coverImageCaption }));
         }
         if (data.htmlContent) {
           setContents((prev) => ({ ...prev, [targetLang]: stripIndex(data.htmlContent) }));
