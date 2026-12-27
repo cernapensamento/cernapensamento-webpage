@@ -1669,11 +1669,14 @@ describe('ArticleEditor Hyperlink Authoring', () => {
 });
 
 describe('ArticleEditor Cover Image Preview, Caption & Preview Modal', () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let removeStorageImagesSpy: any;
   let mockStorage: Record<string, string> = {};
 
   beforeEach(() => {
     vi.clearAllMocks();
     mockConfirm.mockResolvedValue(true);
+    removeStorageImagesSpy = vi.spyOn(storage, 'removeStorageImages').mockResolvedValue();
     mockStorage = {};
 
     const localStorageMock = {
@@ -2409,6 +2412,411 @@ describe('ArticleEditor Cover Image Preview, Caption & Preview Modal', () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it('rolls back to the stable non-blob cover URL (or empty string) when overlapping upload B fails while upload A is pending', async () => {
+    let resolveUploadA!: (res: { publicUrl: string; path: string; width: number; height: number }) => void;
+    let rejectUploadB!: (err: Error) => void;
+    const deferredA = new Promise<{ publicUrl: string; path: string; width: number; height: number }>(
+      (resolve) => {
+        resolveUploadA = resolve;
+      }
+    );
+    const deferredB = new Promise<{ publicUrl: string; path: string; width: number; height: number }>(
+      (_resolve, reject) => {
+        rejectUploadB = reject;
+      }
+    );
+
+    let resolveUploadAEmpty!: (res: { publicUrl: string; path: string; width: number; height: number }) => void;
+    let rejectUploadBEmpty!: (err: Error) => void;
+    const deferredAEmpty = new Promise<{ publicUrl: string; path: string; width: number; height: number }>(
+      (resolve) => {
+        resolveUploadAEmpty = resolve;
+      }
+    );
+    const deferredBEmpty = new Promise<{ publicUrl: string; path: string; width: number; height: number }>(
+      (_resolve, reject) => {
+        rejectUploadBEmpty = reject;
+      }
+    );
+
+    const uploadSpy = vi
+      .spyOn(storage, 'uploadStorageImage')
+      .mockReturnValueOnce(deferredA)
+      .mockReturnValueOnce(deferredB)
+      .mockReturnValueOnce(deferredAEmpty)
+      .mockReturnValueOnce(deferredBEmpty);
+    const revokeSpy = vi.fn();
+    let blobCounter = 0;
+    global.URL.createObjectURL = vi.fn(() => `blob:cover-overlap-${++blobCounter}`);
+    global.URL.revokeObjectURL = revokeSpy;
+
+    try {
+      // Case 1: Existing stable cover URL
+      const initialCoverUrl =
+        'https://srbrnpbtfmilohkicpbb.supabase.co/storage/v1/object/public/media/publications/art-cov-overlap/initial-cover.webp';
+      const onSaveWithInitial = vi.fn().mockResolvedValue(true);
+
+      const { container, unmount } = render(
+        <ArticleEditor
+          mode="edit"
+          initialData={{
+            id: 'art-cov-overlap',
+            title: { gl: 'Título GL', es: 'Título ES' },
+            content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+            cover_image_url: initialCoverUrl,
+          }}
+          onSave={onSaveWithInitial}
+          isPublishing={false}
+        />
+      );
+
+      const [coverFileInput] = container.querySelectorAll('input[type="file"]');
+
+      // Start upload A (blob:cover-overlap-1)
+      fireEvent.change(coverFileInput, {
+        target: { files: [new File(['cover-a'], 'cover-a.png', { type: 'image/png' })] },
+      });
+      await waitFor(() => {
+        expect(uploadSpy).toHaveBeenCalledTimes(1);
+      });
+
+      // Start upload B while A is still pending (blob:cover-overlap-2)
+      fireEvent.change(coverFileInput, {
+        target: { files: [new File(['cover-b'], 'cover-b.png', { type: 'image/png' })] },
+      });
+      await waitFor(() => {
+        expect(uploadSpy).toHaveBeenCalledTimes(2);
+      });
+
+      // Upload B fails -> must roll back to initialCoverUrl, NEVER blob:cover-overlap-1
+      rejectUploadB(new Error('Upload B failed'));
+      await waitFor(() => {
+        expect(revokeSpy).toHaveBeenCalledWith('blob:cover-overlap-2');
+      });
+      await waitFor(() => {
+        expect(screen.getByAltText(/imaxe de portada/i)).toHaveAttribute('src', initialCoverUrl);
+      });
+
+      // Upload A settles late -> its blob URL is revoked and displayed cover stays initialCoverUrl
+      resolveUploadA({
+        publicUrl:
+          'https://srbrnpbtfmilohkicpbb.supabase.co/storage/v1/object/public/media/publications/art-cov-overlap/cover-a.webp',
+        path: 'publications/art-cov-overlap/cover-a.webp',
+        width: 1200,
+        height: 800,
+      });
+      await waitFor(() => {
+        expect(revokeSpy).toHaveBeenCalledWith('blob:cover-overlap-1');
+      });
+      expect(screen.getByAltText(/imaxe de portada/i)).toHaveAttribute('src', initialCoverUrl);
+
+      // Subsequent save must pass the valid non-blob initialCoverUrl and NOT delete it
+      fireEvent.click(screen.getByRole('button', { name: /borrador/i }));
+      await waitFor(() => {
+        expect(onSaveWithInitial).toHaveBeenCalledWith(
+          expect.objectContaining({
+            cover_image_url: initialCoverUrl,
+          }),
+          'draft'
+        );
+      });
+      const deletedPaths = removeStorageImagesSpy.mock.calls.flatMap(
+        (call: unknown[]) => (call[1] as string[]) ?? []
+      );
+      expect(deletedPaths).not.toContain('publications/art-cov-overlap/initial-cover.webp');
+
+      unmount();
+
+      // Case 2: No initial cover -> rollback restores '' (never A's blob URL)
+      const onSaveEmpty = vi.fn().mockResolvedValue(true);
+      const { container: container2 } = render(
+        <ArticleEditor
+          mode="edit"
+          initialData={{
+            id: 'art-cov-overlap-empty',
+            title: { gl: 'Título GL', es: 'Título ES' },
+            content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+          }}
+          onSave={onSaveEmpty}
+          isPublishing={false}
+        />
+      );
+
+      const [coverFileInput2] = container2.querySelectorAll('input[type="file"]');
+      fireEvent.change(coverFileInput2, {
+        target: { files: [new File(['cover-a2'], 'cover-a2.png', { type: 'image/png' })] },
+      });
+      await waitFor(() => {
+        expect(uploadSpy).toHaveBeenCalledTimes(3);
+      });
+
+      fireEvent.change(coverFileInput2, {
+        target: { files: [new File(['cover-b2'], 'cover-b2.png', { type: 'image/png' })] },
+      });
+      await waitFor(() => {
+        expect(uploadSpy).toHaveBeenCalledTimes(4);
+      });
+
+      rejectUploadBEmpty(new Error('Upload B2 failed'));
+      await waitFor(() => {
+        expect(revokeSpy).toHaveBeenCalledWith('blob:cover-overlap-4');
+      });
+      expect(screen.queryByAltText(/imaxe de portada/i)).not.toBeInTheDocument();
+
+      resolveUploadAEmpty({
+        publicUrl:
+          'https://srbrnpbtfmilohkicpbb.supabase.co/storage/v1/object/public/media/publications/art-cov-overlap-empty/cover-a2.webp',
+        path: 'publications/art-cov-overlap-empty/cover-a2.webp',
+        width: 1200,
+        height: 800,
+      });
+      await waitFor(() => {
+        expect(revokeSpy).toHaveBeenCalledWith('blob:cover-overlap-3');
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /borrador/i }));
+      await waitFor(() => {
+        expect(onSaveEmpty).toHaveBeenCalledWith(
+          expect.objectContaining({
+            cover_image_url: '',
+            cover_image_caption: null,
+          }),
+          'draft'
+        );
+      });
+    } finally {
+      uploadSpy.mockRestore();
+    }
+  });
+
+  it('immediately cleans up a discarded cover upload when it settles after cover removal (even after save) or clear-all', async () => {
+    let resolveRemoveUpload!: (res: { publicUrl: string; path: string; width: number; height: number }) => void;
+    let resolveClearUpload!: (res: { publicUrl: string; path: string; width: number; height: number }) => void;
+    const deferredRemove = new Promise<{ publicUrl: string; path: string; width: number; height: number }>(
+      (resolve) => {
+        resolveRemoveUpload = resolve;
+      }
+    );
+    const deferredClear = new Promise<{ publicUrl: string; path: string; width: number; height: number }>(
+      (resolve) => {
+        resolveClearUpload = resolve;
+      }
+    );
+
+    const uploadSpy = vi
+      .spyOn(storage, 'uploadStorageImage')
+      .mockReturnValueOnce(deferredRemove)
+      .mockReturnValueOnce(deferredClear);
+    const revokeSpy = vi.fn();
+    let blobCounter = 0;
+    global.URL.createObjectURL = vi.fn(() => `blob:cover-late-cleanup-${++blobCounter}`);
+    global.URL.revokeObjectURL = revokeSpy;
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      // Case 1: Cover removed during upload, save completes first, then late upload settles
+      const onSave = vi.fn().mockResolvedValue(true);
+      const { container, unmount } = render(
+        <ArticleEditor
+          mode="edit"
+          initialData={{
+            id: 'art-cov-late-remove',
+            title: { gl: 'Título GL', es: 'Título ES' },
+            content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+            cover_image_url:
+              'https://srbrnpbtfmilohkicpbb.supabase.co/storage/v1/object/public/media/publications/art-cov-late-remove/initial.webp',
+          }}
+          onSave={onSave}
+          isPublishing={false}
+        />
+      );
+
+      const [coverFileInput] = container.querySelectorAll('input[type="file"]');
+      fireEvent.change(coverFileInput, {
+        target: { files: [new File(['cover'], 'cover.png', { type: 'image/png' })] },
+      });
+      await waitFor(() => {
+        expect(uploadSpy).toHaveBeenCalledTimes(1);
+      });
+
+      // Remove cover and save BEFORE the upload settles (save clears uploadedCoverImages)
+      fireEvent.click(screen.getByRole('button', { name: /eliminar portada/i }));
+      fireEvent.click(screen.getByRole('button', { name: /borrador/i }));
+      await waitFor(() => {
+        expect(onSave).toHaveBeenCalledWith(
+          expect.objectContaining({ cover_image_url: '' }),
+          'draft'
+        );
+      });
+      await waitFor(() => {
+        expect(removeStorageImagesSpy).toHaveBeenCalledWith(
+          expect.anything(),
+          ['publications/art-cov-late-remove/initial.webp']
+        );
+      });
+
+      removeStorageImagesSpy.mockClear();
+
+      // Now the discarded upload settles — must trigger immediate storage cleanup
+      resolveRemoveUpload({
+        publicUrl:
+          'https://srbrnpbtfmilohkicpbb.supabase.co/storage/v1/object/public/media/publications/art-cov-late-remove/late-after-remove.webp',
+        path: 'publications/art-cov-late-remove/late-after-remove.webp',
+        width: 1200,
+        height: 800,
+      });
+
+      await waitFor(() => {
+        expect(removeStorageImagesSpy).toHaveBeenCalledWith(
+          expect.anything(),
+          ['publications/art-cov-late-remove/late-after-remove.webp']
+        );
+      });
+      expect(revokeSpy).toHaveBeenCalledWith('blob:cover-late-cleanup-1');
+
+      unmount();
+
+      // Case 2: Clear-all during upload triggers immediate cleanup on settle, and cleanup errors are caught
+      const { container: container2 } = render(
+        <ArticleEditor
+          mode="edit"
+          initialData={{
+            id: 'art-cov-late-clear',
+            title: { gl: 'Título GL', es: 'Título ES' },
+            content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+          }}
+          onSave={vi.fn().mockResolvedValue(true)}
+          isPublishing={false}
+        />
+      );
+
+      const [coverFileInput2] = container2.querySelectorAll('input[type="file"]');
+      fireEvent.change(coverFileInput2, {
+        target: { files: [new File(['cover-clear'], 'cover-clear.png', { type: 'image/png' })] },
+      });
+      await waitFor(() => {
+        expect(uploadSpy).toHaveBeenCalledTimes(2);
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /limpar/i }));
+      await waitFor(() => {
+        expect(screen.queryByDisplayValue('Título GL')).not.toBeInTheDocument();
+      });
+
+      removeStorageImagesSpy.mockClear();
+      removeStorageImagesSpy.mockRejectedValueOnce(new Error('Storage cleanup failed'));
+
+      resolveClearUpload({
+        publicUrl:
+          'https://srbrnpbtfmilohkicpbb.supabase.co/storage/v1/object/public/media/publications/art-cov-late-clear/late-after-clear.webp',
+        path: 'publications/art-cov-late-clear/late-after-clear.webp',
+        width: 1200,
+        height: 800,
+      });
+
+      await waitFor(() => {
+        expect(removeStorageImagesSpy).toHaveBeenCalledWith(
+          expect.anything(),
+          ['publications/art-cov-late-clear/late-after-clear.webp']
+        );
+      });
+      await waitFor(() => {
+        expect(revokeSpy).toHaveBeenCalledWith('blob:cover-late-cleanup-2');
+      });
+    } finally {
+      uploadSpy.mockRestore();
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
+  it('clears saved cover captions when restoring a legacy draft without cover_image_caption that replaces the cover URL, but preserves them when the cover URL is unchanged', async () => {
+    // Case 1: Legacy draft (no cover_image_caption) with a DIFFERENT cover URL -> clears saved captions
+    const legacyDraftDifferentCover = JSON.stringify({
+      title: { gl: 'Borrador legado', es: 'Borrador legado' },
+      content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+      cover_image_url: 'https://example.com/restored-draft-cover.webp',
+    });
+    window.localStorage.setItem('cerna_draft_art-cov-legacy-diff', legacyDraftDifferentCover);
+
+    const onSaveDiff = vi.fn().mockResolvedValue(true);
+    const { unmount } = render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-cov-legacy-diff',
+          title: { gl: 'Orixinal', es: 'Original' },
+          content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+          cover_image_url: 'https://example.com/saved-row-cover.webp',
+          cover_image_caption: { gl: 'Pé da fila gardada GL', es: 'Pie de la fila guardada ES' },
+        }}
+        onSave={onSaveDiff}
+        isPublishing={false}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByAltText(/imaxe de portada/i)).toHaveAttribute(
+        'src',
+        'https://example.com/restored-draft-cover.webp'
+      );
+    });
+
+    const glCaptionInput = screen.getByLabelText(/pé de foto da portada/i) as HTMLInputElement;
+    expect(glCaptionInput.value).toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: /^castellano$/i }));
+    const esCaptionInput = screen.getByLabelText(/pie de foto de la portada/i) as HTMLInputElement;
+    expect(esCaptionInput.value).toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: /borrador/i }));
+    await waitFor(() => {
+      expect(onSaveDiff).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cover_image_url: 'https://example.com/restored-draft-cover.webp',
+          cover_image_caption: { gl: '', es: '' },
+        }),
+        'draft'
+      );
+    });
+
+    unmount();
+
+    // Case 2: Legacy draft (no cover_image_caption) with the SAME cover URL -> preserves saved captions
+    const legacyDraftSameCover = JSON.stringify({
+      title: { gl: 'Borrador mesma portada', es: 'Borrador misma portada' },
+      content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+      cover_image_url: 'https://example.com/saved-row-cover.webp',
+    });
+    window.localStorage.setItem('cerna_draft_art-cov-legacy-same', legacyDraftSameCover);
+
+    const onSaveSame = vi.fn().mockResolvedValue(true);
+    render(
+      <ArticleEditor
+        mode="edit"
+        initialData={{
+          id: 'art-cov-legacy-same',
+          title: { gl: 'Orixinal', es: 'Original' },
+          content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+          cover_image_url: 'https://example.com/saved-row-cover.webp',
+          cover_image_caption: { gl: 'Pé conservado GL', es: 'Pie conservado ES' },
+        }}
+        onSave={onSaveSame}
+        isPublishing={false}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('Borrador mesma portada')).toBeInTheDocument();
+    });
+
+    const preservedGlCaption = screen.getByLabelText(/pé de foto da portada/i) as HTMLInputElement;
+    expect(preservedGlCaption.value).toBe('Pé conservado GL');
+
+    fireEvent.click(screen.getByRole('button', { name: /^castellano$/i }));
+    const preservedEsCaption = screen.getByLabelText(/pie de foto de la portada/i) as HTMLInputElement;
+    expect(preservedEsCaption.value).toBe('Pie conservado ES');
   });
 
   it('does not open the lightbox inside the TipTap canvas, but opens it inside ArticlePreviewModal for cover and inline images', () => {
