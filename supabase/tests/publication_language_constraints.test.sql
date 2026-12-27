@@ -154,7 +154,46 @@ SELECT lives_ok($$
   WHERE slug = 'draft-title-only-es';
 $$, 'draft row still accepts NULL original_language');
 
--- 10. Cover image caption constraints
+-- 10. Cover image caption constraints, column privileges, and orphan-caption guard
+SELECT ok(
+  (
+    SELECT convalidated
+    FROM pg_constraint
+    WHERE conrelid = 'public.publications'::regclass
+      AND conname = 'publications_cover_image_caption_check'
+  ),
+  'publications_cover_image_caption_check is validated'
+);
+
+SELECT ok(
+  has_column_privilege('authenticated', 'public.publications', 'cover_image_caption', 'SELECT'),
+  'authenticated can SELECT publications.cover_image_caption'
+);
+SELECT ok(
+  has_column_privilege('authenticated', 'public.publications', 'cover_image_caption', 'INSERT'),
+  'authenticated can INSERT publications.cover_image_caption'
+);
+SELECT ok(
+  has_column_privilege('authenticated', 'public.publications', 'cover_image_caption', 'UPDATE'),
+  'authenticated can UPDATE publications.cover_image_caption'
+);
+SELECT ok(
+  has_column_privilege('anon', 'public.publications', 'cover_image_caption', 'SELECT'),
+  'anon can SELECT publications.cover_image_caption'
+);
+SELECT ok(
+  NOT has_column_privilege('anon', 'public.publications', 'cover_image_caption', 'INSERT'),
+  'anon cannot INSERT publications.cover_image_caption'
+);
+SELECT ok(
+  NOT has_column_privilege('anon', 'public.publications', 'cover_image_caption', 'UPDATE'),
+  'anon cannot UPDATE publications.cover_image_caption'
+);
+
+UPDATE public.publications
+SET cover_image_url = 'https://example.test/cover-a.webp'
+WHERE slug = 'bilingual-published';
+
 SELECT lives_ok($$
   UPDATE public.publications
   SET cover_image_caption = NULL
@@ -196,6 +235,65 @@ SELECT throws_ok($$
   SET cover_image_caption = '["gl"]'::jsonb
   WHERE slug = 'bilingual-published';
 $$, '23514', NULL, 'cover_image_caption rejects non-object JSONB values');
+
+-- Replacing cover_image_url with another non-empty URL preserves cover_image_caption
+UPDATE public.publications
+SET cover_image_url = 'https://example.test/cover-b.webp'
+WHERE slug = 'bilingual-published';
+
+SELECT is(
+  (SELECT cover_image_caption ->> 'es' FROM public.publications WHERE slug = 'bilingual-published'),
+  'Crédito fotográfico',
+  'replacing cover_image_url with another non-empty URL preserves cover_image_caption'
+);
+
+-- Removing cover_image_url (NULL) automatically clears cover_image_caption
+UPDATE public.publications
+SET cover_image_url = NULL
+WHERE slug = 'bilingual-published';
+
+SELECT is(
+  (SELECT cover_image_caption FROM public.publications WHERE slug = 'bilingual-published'),
+  NULL::jsonb,
+  'clearing cover_image_url to NULL automatically clears cover_image_caption'
+);
+
+-- Setting cover_image_url to blank whitespace automatically clears cover_image_caption
+UPDATE public.publications
+SET cover_image_url = 'https://example.test/cover-c.webp',
+    cover_image_caption = '{"gl":"Pé de foto"}'::jsonb
+WHERE slug = 'bilingual-published';
+
+UPDATE public.publications
+SET cover_image_url = '   '
+WHERE slug = 'bilingual-published';
+
+SELECT is(
+  (SELECT cover_image_caption FROM public.publications WHERE slug = 'bilingual-published'),
+  NULL::jsonb,
+  'setting cover_image_url to whitespace automatically clears cover_image_caption'
+);
+
+-- Inserting with NULL cover_image_url clears cover_image_caption
+INSERT INTO public.publications (
+  author_id, slug, status, original_language, title, content, cover_image_url, cover_image_caption
+)
+VALUES (
+  '20000000-0000-0000-0000-000000000001',
+  'insert-orphan-caption',
+  'draft',
+  'gl',
+  '{"gl":"Borrador sen portada"}',
+  '{}',
+  NULL,
+  '{"gl":"Pé orfo"}'::jsonb
+);
+
+SELECT is(
+  (SELECT cover_image_caption FROM public.publications WHERE slug = 'insert-orphan-caption'),
+  NULL::jsonb,
+  'inserting with NULL cover_image_url clears cover_image_caption'
+);
 
 SELECT * FROM finish();
 ROLLBACK;

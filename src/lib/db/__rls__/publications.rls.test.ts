@@ -1168,5 +1168,156 @@ describe.skipIf(!isDbTestEnabled)('Publications RLS Integration Tests (Local Sup
       expect(publishDraftErr).not.toBeNull();
       expect(publishDraftErr?.code).toBe('42501');
     });
+
+    it('enforces cover_image_caption grants, pin-only mutation guards, and orphan caption clearing', async () => {
+      const pinOnlyRole = await createCustomRole('test_caption_pin_only', ['publications:pin']);
+      const { client: pinClient } = await createUserWithRoles('caption-pinner', [pinOnlyRole]);
+      const { client: memberClient, user: memberUser } = await createAuthenticatedClient(
+        'martino.rodriguez@cerna.org'
+      );
+
+      // 1. Authenticated author CAN insert a draft with cover_image_caption
+      const draftSlug = `caption-draft-${Date.now()}`;
+      const { data: insertedDraft, error: insertErr } = await memberClient
+        .from('publications')
+        .insert({
+          author_id: memberUser.id,
+          slug: draftSlug,
+          original_language: 'gl',
+          title: { gl: 'Borrador con pé de foto' },
+          content: { gl: '<p>Contido</p>' },
+          cover_image_url: 'https://example.test/cover-1.webp',
+          cover_image_caption: { gl: 'Foto inicial', es: 'Foto inicial ES' },
+          status: 'draft',
+          type: 'article',
+        })
+        .select('id, cover_image_url, cover_image_caption')
+        .single();
+
+      expect(insertErr).toBeNull();
+      expect(insertedDraft?.id).toBeDefined();
+      if (insertedDraft?.id) createdPubIds.push(insertedDraft.id);
+      expect(insertedDraft?.cover_image_caption).toEqual({
+        gl: 'Foto inicial',
+        es: 'Foto inicial ES',
+      });
+
+      // 2. Authenticated author CAN update cover_image_caption on own draft
+      const { data: updatedDraft, error: updateErr } = await memberClient
+        .from('publications')
+        .update({
+          cover_image_caption: { gl: 'Foto actualizada' },
+        })
+        .eq('id', insertedDraft!.id)
+        .select('id, cover_image_url, cover_image_caption')
+        .single();
+
+      expect(updateErr).toBeNull();
+      expect(updatedDraft?.cover_image_caption).toEqual({ gl: 'Foto actualizada' });
+
+      // 3. Replacing cover_image_url with another non-empty URL preserves cover_image_caption
+      const { data: replacedCover, error: replaceErr } = await memberClient
+        .from('publications')
+        .update({
+          cover_image_url: 'https://example.test/cover-2.webp',
+        })
+        .eq('id', insertedDraft!.id)
+        .select('id, cover_image_url, cover_image_caption')
+        .single();
+
+      expect(replaceErr).toBeNull();
+      expect(replacedCover?.cover_image_url).toBe('https://example.test/cover-2.webp');
+      expect(replacedCover?.cover_image_caption).toEqual({ gl: 'Foto actualizada' });
+
+      // 4. Removing cover_image_url (without passing cover_image_caption) clears cover_image_caption at the DB layer
+      const { data: clearedCover, error: clearErr } = await memberClient
+        .from('publications')
+        .update({
+          cover_image_url: null,
+        })
+        .eq('id', insertedDraft!.id)
+        .select('id, cover_image_url, cover_image_caption')
+        .single();
+
+      expect(clearErr).toBeNull();
+      expect(clearedCover?.cover_image_url).toBeNull();
+      expect(clearedCover?.cover_image_caption).toBeNull();
+
+      // 5. Setting cover_image_url to whitespace also clears cover_image_caption
+      const { error: restoreErr } = await memberClient
+        .from('publications')
+        .update({
+          cover_image_url: 'https://example.test/cover-3.webp',
+          cover_image_caption: { gl: 'Para limpar' },
+        })
+        .eq('id', insertedDraft!.id);
+      expect(restoreErr).toBeNull();
+
+      const { data: blankCover, error: blankErr } = await memberClient
+        .from('publications')
+        .update({
+          cover_image_url: '   ',
+        })
+        .eq('id', insertedDraft!.id)
+        .select('id, cover_image_caption')
+        .single();
+
+      expect(blankErr).toBeNull();
+      expect(blankCover?.cover_image_caption).toBeNull();
+
+      // 6. Seed published publications (with and without cover) owned by member
+      const publishedWithCover = await seedPublication(memberUser.id, 'published', {
+        cover_image_url: 'https://example.test/pub-cover.webp',
+        cover_image_caption: { gl: 'Pé publicado' },
+        is_pinned: false,
+      });
+      const publishedWithoutCover = await seedPublication(memberUser.id, 'published', {
+        cover_image_url: null,
+        cover_image_caption: null,
+        is_pinned: false,
+      });
+
+      // Author without publications:publish CANNOT mutate cover_image_caption on own published publication
+      const { data: memberPubRows } = await memberClient
+        .from('publications')
+        .update({ cover_image_caption: { gl: 'Intento de autor' } })
+        .eq('id', publishedWithCover.id)
+        .select('id');
+      expect(memberPubRows?.length ?? 0).toBe(0);
+
+      // Pin-only user CANNOT mutate cover_image_caption on published publication (with cover)
+      const { error: pinCaptionOnlyErr } = await pinClient
+        .from('publications')
+        .update({ cover_image_caption: { gl: 'Hijacked caption' } })
+        .eq('id', publishedWithCover.id);
+      expect(pinCaptionOnlyErr).not.toBeNull();
+      expect(pinCaptionOnlyErr?.code).toBe('42501');
+
+      const { error: pinWithCaptionErr } = await pinClient
+        .from('publications')
+        .update({ is_pinned: true, cover_image_caption: { gl: 'Hijacked with pin' } })
+        .eq('id', publishedWithCover.id);
+      expect(pinWithCaptionErr).not.toBeNull();
+      expect(pinWithCaptionErr?.code).toBe('42501');
+
+      // Pin-only user CANNOT mutate cover_image_caption even when cover_image_url is NULL
+      const { error: pinNullCoverCaptionErr } = await pinClient
+        .from('publications')
+        .update({ cover_image_caption: { gl: 'Hijacked on null cover' } })
+        .eq('id', publishedWithoutCover.id);
+      expect(pinNullCoverCaptionErr).not.toBeNull();
+      expect(pinNullCoverCaptionErr?.code).toBe('42501');
+
+      // Pin-only user CAN still pin the published publication without modifying caption
+      const { data: pinnedOk, error: pinOkErr } = await pinClient
+        .from('publications')
+        .update({ is_pinned: true })
+        .eq('id', publishedWithCover.id)
+        .select('id, is_pinned, cover_image_caption')
+        .single();
+      expect(pinOkErr).toBeNull();
+      expect(pinnedOk?.is_pinned).toBe(true);
+      expect(pinnedOk?.cover_image_caption).toEqual({ gl: 'Pé publicado' });
+    });
   });
 });
