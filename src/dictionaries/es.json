@@ -237,6 +237,14 @@
       "title": "Lleva este texto contigo",
       "description": "Genera una copia en PDF del artículo para leerlo sin conexión o guardarlo en tu archivo personal.",
       "cta": "Descargar PDF"
+    },
+    "lightbox": {
+      "dialogLabel": "Visor de imágenes del artículo",
+      "openImage": "Ampliar imagen",
+      "close": "Cerrar visor de imágenes",
+      "previous": "Imagen anterior",
+      "next": "Imagen siguiente",
+      "imageCounter": "{current} de {total}"
     }
   },
   "columnists": {
