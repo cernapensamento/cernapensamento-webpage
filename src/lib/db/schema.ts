@@ -63,6 +63,8 @@ export const PUBLICATION_COLS = {
   NEWSLETTER_SENT_AT: 'newsletter_sent_at',
 } as const;
 
+export const MAX_COVER_CAPTION_LENGTH = 500;
+
 export const USER_COLS = {
   ID: 'id',
   FULL_NAME: 'full_name',

@@ -26,6 +26,7 @@ import {
   hasAnyPermission,
   PERMISSIONS,
   PUBLICATION_COLS,
+  MAX_COVER_CAPTION_LENGTH,
   PUBLICATION_STATUSES,
   EDITOR_ACTIONS,
   isPublishAction,
@@ -150,8 +151,6 @@ function buildSubtitlePayload(
 
   return Object.keys(result).length > 0 ? result : null;
 }
-
-const MAX_COVER_CAPTION_LENGTH = 500;
 
 function buildCoverCaptionPayload(
   caption: LocalizedString | null | undefined,

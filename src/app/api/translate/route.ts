@@ -1,13 +1,12 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenAI } from '@google/genai';
 import { getAuthenticatedUser } from '@/lib/auth';
-import { PERMISSIONS, hasPermission } from '@/lib/db/schema';
+import { MAX_COVER_CAPTION_LENGTH, PERMISSIONS, hasPermission } from '@/lib/db/schema';
 import { i18n, isSupportedLocale, getTranslationLanguageName } from '@/i18n-config';
 import { getDictionaryClient } from '@/dictionaries/client';
 
 const MAX_TITLE_LENGTH = 500;
 const MAX_SUBTITLE_LENGTH = 1000;
-const MAX_COVER_CAPTION_LENGTH = 500;
 const MAX_HTML_LENGTH = 150000;
 
 const extractSection = (

@@ -4,7 +4,7 @@ import React from 'react';
 import { i18n, isSupportedLocale, type Locale } from '@/i18n-config';
 import type { PublicationLanguageMode } from '@/lib/i18n/publicationLanguage';
 import { getDictionaryClient } from '@/dictionaries/client';
-import { PUBLICATION_TYPES } from '@/lib/db/schema';
+import { MAX_COVER_CAPTION_LENGTH, PUBLICATION_TYPES } from '@/lib/db/schema';
 import TagManager from '@/components/escritorio/TagManager';
 
 const PUBLICATION_TYPE_OPTIONS = Object.values(PUBLICATION_TYPES);
@@ -298,7 +298,7 @@ export default function ArticleMetadataSection({
 
                 <input
                   type="text"
-                  maxLength={500}
+                  maxLength={MAX_COVER_CAPTION_LENGTH}
                   aria-label={activeEditorDict.coverCaptionLabel}
                   placeholder={activeEditorDict.coverCaptionPlaceholder}
                   value={coverImageCaption}
