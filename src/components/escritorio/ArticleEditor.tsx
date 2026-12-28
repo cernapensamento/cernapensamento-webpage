@@ -954,35 +954,7 @@ export default function ArticleEditor({
     }
   };
 
-  const handleClearAll = async () => {
-    const ok = await confirm({
-      title: dict.clearAllTitle,
-      description: dict.clearAllConfirm,
-      confirmLabel: dict.clear,
-      cancelLabel: routeDict.common.cancel,
-      variant: 'danger',
-    });
-
-    if (ok) {
-      coverUploadRevisionRef.current += 1;
-      coverCaptionRevisionRef.current += 1;
-      isUploadingCover.current = false;
-      coverImageUrlRef.current = '';
-      stableCoverImageUrlRef.current = '';
-      setTitles(createEmptyLocalizedMap());
-      setSubtitles(createEmptyLocalizedMap());
-      setCoverCaptions(createEmptyLocalizedMap());
-      setContents(createEmptyLocalizedMap());
-      setCoverImageUrl('');
-      setTematicas([]);
-      setShowIndex(false);
-      if (editor) {
-        editor.commands.setContent('');
-      }
-    }
-  };
-
-  const handleRemoveCover = () => {
+  const resetCoverState = () => {
     coverUploadRevisionRef.current += 1;
     coverCaptionRevisionRef.current += 1;
     isUploadingCover.current = false;
@@ -993,6 +965,32 @@ export default function ArticleEditor({
     if (coverInputRef.current) {
       coverInputRef.current.value = '';
     }
+  };
+
+  const handleClearAll = async () => {
+    const ok = await confirm({
+      title: dict.clearAllTitle,
+      description: dict.clearAllConfirm,
+      confirmLabel: dict.clear,
+      cancelLabel: routeDict.common.cancel,
+      variant: 'danger',
+    });
+
+    if (ok) {
+      resetCoverState();
+      setTitles(createEmptyLocalizedMap());
+      setSubtitles(createEmptyLocalizedMap());
+      setContents(createEmptyLocalizedMap());
+      setTematicas([]);
+      setShowIndex(false);
+      if (editor) {
+        editor.commands.setContent('');
+      }
+    }
+  };
+
+  const handleRemoveCover = () => {
+    resetCoverState();
   };
 
   const validateForPublishOrReview = (): boolean => {
