@@ -752,4 +752,73 @@ describe('buildArticlePdf Hyperlinks', () => {
     expect(new URL(annotations[0].uri).searchParams.get('subject')).toBe('Información adicional');
     expect(new URL(annotations[1].uri).searchParams.get('subject')).toBe('100%_éxito total');
   });
+
+  it('preserves clickable URI annotations and inline flow for bare links inside blockquotes', async () => {
+    const drawTextSpy = vi.spyOn(PDFPage.prototype, 'drawText');
+    const drawLineSpy = vi.spyOn(PDFPage.prototype, 'drawLine');
+
+    const html = `
+      <blockquote><a href="https://example.org/quote-source">Direct quote link</a></blockquote>
+      <blockquote>Segundo <a href="https://example.org/mixed-quote">a fonte citada</a>, o texto continúa na mesma liña.</blockquote>
+    `;
+
+    try {
+      const pdfBytes = await buildArticlePdf({
+        title: 'Artigo con cita directa',
+        subtitle: null,
+        typeLabel: 'Ensaio',
+        authorName: 'Autor Proba',
+        date: '28 de outubro de 2026',
+        tags: [],
+        coverImageUrl: null,
+        html,
+        siteName: 'Cerna Pensamento',
+        siteUrl: 'https://cernapensamento.org',
+      });
+
+      const doc = await PDFDocument.load(pdfBytes);
+      const annotations = extractUriAnnotations(doc);
+
+      expect(annotations.map((a) => a.uri)).toEqual([
+        'https://example.org/quote-source',
+        'https://example.org/mixed-quote',
+      ]);
+
+      for (const annot of annotations) {
+        const [x1, y1, x2, y2] = annot.rect;
+        expect(x2).toBeGreaterThan(x1);
+        expect(y2).toBeGreaterThan(y1);
+
+        const matchingUnderline = drawLineSpy.mock.calls.some(([opts]) => {
+          return (
+            Math.abs(opts.start.x - x1) < 0.5 &&
+            Math.abs(opts.end.x - x2) < 0.5 &&
+            opts.start.y === opts.end.y &&
+            opts.start.y >= y1 &&
+            opts.start.y <= y2
+          );
+        });
+        expect(matchingUnderline).toBe(true);
+      }
+
+      // Bare quote text + link should remain on the same line in italic style (not split into separate paragraphs)
+      const directCall = drawTextSpy.mock.calls.find(([text]) => text === 'Direct');
+      expect(directCall).toBeDefined();
+      expect(directCall?.[1]?.font?.name).toMatch(/Italic/i);
+
+      const segundoCall = drawTextSpy.mock.calls.find(([text]) => text === 'Segundo');
+      const fonteCall = drawTextSpy.mock.calls.find(([text]) => text === 'fonte');
+      const continuaCall = drawTextSpy.mock.calls.find(([text]) => text === 'continúa');
+      expect(segundoCall).toBeDefined();
+      expect(fonteCall).toBeDefined();
+      expect(continuaCall).toBeDefined();
+      expect(segundoCall?.[1]?.font?.name).toMatch(/Italic/i);
+      expect(fonteCall?.[1]?.font?.name).toMatch(/Italic/i);
+      expect(fonteCall?.[1]?.y).toBe(segundoCall?.[1]?.y);
+      expect(continuaCall?.[1]?.y).toBe(segundoCall?.[1]?.y);
+    } finally {
+      drawTextSpy.mockRestore();
+      drawLineSpy.mockRestore();
+    }
+  });
 });
