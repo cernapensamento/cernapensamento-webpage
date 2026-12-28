@@ -132,7 +132,7 @@ export default async function ArticuloPage({ params }: Props) {
                 <Link
                   key={tag.slug}
                   href={`/${locale}/articulos?tema=${tag.slug}`}
-                  className="border border-lines dark:border-white/15 bg-surface dark:bg-[#1a1a1a] px-3.5 py-1.5 font-mono text-xs font-bold uppercase tracking-[0.18em] text-charcoal/80 dark:text-[#c4c1ba] hover:border-gold hover:text-gold transition-all"
+                  className="border border-lines dark:border-white/15 bg-surface dark:bg-[#1a1a1a] px-3.5 py-1.5 font-sans text-xs font-bold uppercase tracking-[0.18em] text-charcoal/80 dark:text-[#c4c1ba] hover:border-gold hover:text-gold transition-all"
                 >
                   {tag.name}
                 </Link>

@@ -93,7 +93,7 @@ function NewsCard({ item, lang, variant, theme, dict }: NewsCardProps) {
         <div className="relative z-10 flex flex-col gap-3">
           <div className="flex items-center gap-3">
             <span
-              className={`font-mono text-[10px] font-bold uppercase tracking-[0.2em] px-2.5 py-1 border ${
+              className={`font-sans text-[10px] font-bold uppercase tracking-[0.2em] px-2.5 py-1 border ${
                 hasCover
                   ? 'bg-parchment/90 dark:bg-black/60 backdrop-blur-sm border-lines dark:border-white/20 text-charcoal/90 dark:text-[#e0deda]'
                   : 'bg-surface dark:bg-white/[0.04] border-lines dark:border-white/15 text-charcoal/80 dark:text-[#c4c1ba]'
@@ -145,7 +145,7 @@ function NewsCard({ item, lang, variant, theme, dict }: NewsCardProps) {
 
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-charcoal/80 dark:text-[#c4c1ba] bg-surface dark:bg-white/[0.04] border border-lines dark:border-white/15 px-2.5 py-1">
+            <span className="font-sans text-[10px] font-bold uppercase tracking-[0.18em] text-charcoal/80 dark:text-[#c4c1ba] bg-surface dark:bg-white/[0.04] border border-lines dark:border-white/15 px-2.5 py-1">
               {category}
             </span>
             <AlternateLocaleBadge label={alternateLocaleBadge} />
@@ -190,7 +190,7 @@ function NewsCard({ item, lang, variant, theme, dict }: NewsCardProps) {
 
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-charcoal/80 dark:text-[#c4c1ba] bg-surface dark:bg-white/[0.04] border border-lines dark:border-white/15 px-2 py-0.5">
+          <span className="font-sans text-[9px] font-bold uppercase tracking-[0.18em] text-charcoal/80 dark:text-[#c4c1ba] bg-surface dark:bg-white/[0.04] border border-lines dark:border-white/15 px-2 py-0.5">
             {category}
           </span>
           <FormattedDate

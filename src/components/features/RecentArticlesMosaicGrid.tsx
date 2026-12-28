@@ -133,7 +133,7 @@ function RecentArticleCard({
               {labels.map((lbl) => (
                 <span
                   key={lbl}
-                  className={`font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.18em] px-2.5 py-1 border ${
+                  className={`font-sans text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.18em] px-2.5 py-1 border ${
                     hasCover
                       ? 'bg-parchment/90 dark:bg-black/60 backdrop-blur-sm border-lines dark:border-white/20 text-charcoal/80 dark:text-[#c4c1ba]'
                       : 'bg-surface dark:bg-white/[0.04] border-lines dark:border-white/15 text-charcoal/80 dark:text-[#c4c1ba]'
@@ -207,7 +207,7 @@ function RecentArticleCard({
               {labels.map((lbl) => (
                 <span
                   key={lbl}
-                  className="font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.18em] text-charcoal/80 dark:text-[#c4c1ba] bg-surface dark:bg-white/[0.04] border border-lines dark:border-white/15 px-2.5 py-1"
+                  className="font-sans text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.18em] text-charcoal/80 dark:text-[#c4c1ba] bg-surface dark:bg-white/[0.04] border border-lines dark:border-white/15 px-2.5 py-1"
                 >
                   {lbl}
                 </span>
@@ -279,7 +279,7 @@ function RecentArticleCard({
                 {labels.map((lbl) => (
                   <span
                     key={lbl}
-                    className={`font-mono text-[8px] sm:text-[9px] font-bold uppercase tracking-[0.18em] px-2 py-0.5 border ${
+                    className={`font-sans text-[8px] sm:text-[9px] font-bold uppercase tracking-[0.18em] px-2 py-0.5 border ${
                       hasCover
                         ? 'bg-parchment/90 dark:bg-black/60 backdrop-blur-sm border-lines dark:border-white/20 text-charcoal/90 dark:text-[#e0deda]'
                         : 'bg-surface dark:bg-white/[0.04] border-lines dark:border-white/15 text-charcoal/80 dark:text-[#c4c1ba]'
@@ -337,7 +337,7 @@ function RecentArticleCard({
                 {labels.map((lbl) => (
                   <span
                     key={lbl}
-                    className="font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-charcoal/80 dark:text-[#c4c1ba] bg-surface dark:bg-white/[0.04] border border-lines dark:border-white/15 px-2 py-0.5"
+                    className="font-sans text-[9px] font-bold uppercase tracking-[0.18em] text-charcoal/80 dark:text-[#c4c1ba] bg-surface dark:bg-white/[0.04] border border-lines dark:border-white/15 px-2 py-0.5"
                   >
                     {lbl}
                   </span>

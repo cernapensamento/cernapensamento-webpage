@@ -5,7 +5,7 @@ export interface AlternateLocaleBadgeProps {
 }
 
 const BASE_CLASSES =
-  'font-mono font-bold uppercase tracking-[0.18em] text-gold border border-gold/35 bg-gold/10 shrink-0';
+  'font-sans font-bold uppercase tracking-[0.18em] text-gold border border-gold/35 bg-gold/10 shrink-0';
 
 const SIZE_CLASSES: Record<'sm' | 'md', string> = {
   sm: 'text-[10px] sm:text-[11px] px-2.5 py-1',
