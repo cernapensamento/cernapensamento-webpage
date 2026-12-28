@@ -43,6 +43,7 @@ import {
   updatePublicationSlugIfNeeded,
 } from '@/lib/utils/slug';
 import { stripIndex } from '@/lib/editor/generateIndex';
+import { sanitizeEmailHeaderValue } from '@/lib/email/headers';
 import {
   cleanupPublicationImages,
   sweepPublicationStorageFolder,
@@ -196,7 +197,8 @@ function isValidCoverImageUrl(url: string): boolean {
 }
 
 /**
- * Builds localized title payload containing only non-empty trimmed titles for active locales.
+ * Builds localized title payload containing only non-empty single-line trimmed titles for active locales.
+ * Collapses embedded line breaks so email headers, page titles, and Markdown headings stay well-formed.
  * Never injects placeholder strings such as "Sen Título" / "Sin Título".
  */
 function buildTitlePayload(
@@ -208,8 +210,11 @@ function buildTitlePayload(
 
   for (const loc of activeLocales) {
     const val = inputTitle[loc];
-    if (typeof val === 'string' && val.trim().length > 0) {
-      payload[loc] = val.trim();
+    if (typeof val === 'string') {
+      const normalized = sanitizeEmailHeaderValue(val);
+      if (normalized.length > 0) {
+        payload[loc] = normalized;
+      }
     }
   }
   return payload;

@@ -15,6 +15,7 @@ import {
 } from '@react-email/components';
 import { getDictionaryClient, type Dictionary } from '@/dictionaries/client';
 import type { Locale } from '@/i18n-config';
+import { sanitizeEmailHeaderValue } from './headers';
 
 export interface NewsletterEmailProps {
   title: string;
@@ -44,8 +45,9 @@ export function NewsletterEmail({
   const dictionary = dict || getDictionaryClient(lang);
   const emailDict = dictionary.newsletter.email;
 
-  const cleanTitle = title?.trim() || emailDict.defaultTitle;
+  const cleanTitle = sanitizeEmailHeaderValue(title) || emailDict.defaultTitle;
   const cleanSubtitle = subtitle?.trim() || null;
+  const cleanPreviewText = sanitizeEmailHeaderValue(subtitle) || cleanTitle;
   const cleanAuthor = authorName?.trim() || null;
 
   const typeKey = publicationType?.toLowerCase();
@@ -63,7 +65,7 @@ export function NewsletterEmail({
   return (
     <Html lang={lang} dir="ltr">
       <Head />
-      <Preview>{cleanSubtitle || cleanTitle}</Preview>
+      <Preview>{cleanPreviewText}</Preview>
       <Tailwind
         config={{
           theme: {

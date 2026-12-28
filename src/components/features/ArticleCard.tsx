@@ -174,7 +174,7 @@ export default function ArticleCard({
 
           {/* Headline */}
           <Link href={href} className="block">
-            <h3 className="font-serif text-2xl sm:text-3xl text-charcoal group-hover:text-gold transition-colors duration-300 leading-snug line-clamp-3 mb-4">
+            <h3 className="font-serif text-2xl sm:text-3xl text-charcoal group-hover:text-gold transition-colors duration-300 leading-snug line-clamp-3 mb-4 break-words hyphens-auto">
               {titulo}
             </h3>
           </Link>
@@ -236,7 +236,7 @@ export default function ArticleCard({
             )}
 
             <Link href={href} className="block">
-              <h3 className="font-serif text-3xl sm:text-4xl md:text-5xl lg:text-6xl text-charcoal dark:text-white group-hover:text-gold transition-colors duration-300 font-bold leading-[1.12] mb-6">
+              <h3 className="font-serif text-3xl sm:text-4xl md:text-5xl lg:text-6xl text-charcoal dark:text-white group-hover:text-gold transition-colors duration-300 font-bold leading-[1.12] mb-6 break-words hyphens-auto">
                 {titulo}
               </h3>
             </Link>
@@ -269,22 +269,22 @@ export default function ArticleCard({
     }
 
     return (
-      <article className={`group flex flex-col lg:flex-row gap-8 lg:gap-12 border border-lines bg-transparent p-6 sm:p-9 lg:p-10 h-full transition-all duration-300 hover:border-gold/60 hover:shadow-md ${className}`}>
+      <article className={`group grid grid-cols-1 lg:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] gap-8 lg:gap-10 border border-lines bg-transparent p-6 sm:p-9 lg:p-10 h-full transition-all duration-300 hover:border-gold/60 hover:shadow-md ${className}`}>
         {/* Cinematic Landscape Cover */}
-        <Link href={href} className="lg:w-3/5 aspect-[16/10] sm:aspect-[16/9] lg:aspect-auto lg:min-h-[400px] relative overflow-hidden bg-lines/40 block shrink-0">
+        <Link href={href} className="aspect-[16/10] sm:aspect-[16/9] lg:aspect-auto lg:min-h-[400px] relative overflow-hidden bg-lines/40 block">
           <Image
             src={coverUrl}
             alt={titulo}
             fill
             priority={priority}
-            sizes="(max-width: 1024px) 100vw, 60vw"
+            sizes="(max-width: 1024px) 100vw, 55vw"
             className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
           />
         </Link>
 
         {/* Text & Metadata Container */}
-        <div className="lg:w-2/5 flex flex-col justify-between py-1">
-          <div>
+        <div className="min-w-0 flex flex-col justify-between py-1">
+          <div className="min-w-0">
             {rawDate && (
               <div className="flex items-center gap-2 mb-3">
                 <span className="w-4 h-[1.5px] bg-gold" aria-hidden="true" />
@@ -298,7 +298,7 @@ export default function ArticleCard({
             )}
 
             <Link href={href} className="block">
-              <h3 className="font-serif text-2xl sm:text-3xl md:text-4xl lg:text-[40px] text-charcoal dark:text-white group-hover:text-gold transition-colors duration-300 font-bold leading-[1.18] mb-4">
+              <h3 className="font-serif text-2xl sm:text-3xl lg:text-[32px] xl:text-[34px] text-charcoal dark:text-white group-hover:text-gold transition-colors duration-300 font-bold leading-[1.18] mb-4 break-words hyphens-auto">
                 {titulo}
               </h3>
             </Link>
@@ -366,7 +366,7 @@ export default function ArticleCard({
 
           {/* Headline */}
           <Link href={href} className="block">
-            <h3 className="font-serif text-2xl sm:text-3xl text-charcoal group-hover:text-gold transition-colors duration-300 font-bold leading-snug mb-3">
+            <h3 className="font-serif text-2xl sm:text-3xl text-charcoal group-hover:text-gold transition-colors duration-300 font-bold leading-snug mb-3 break-words hyphens-auto">
               {titulo}
             </h3>
           </Link>
@@ -419,7 +419,7 @@ export default function ArticleCard({
         )}
         <div className="flex flex-col flex-1 min-w-0">
           <Link href={href}>
-            <h4 className="font-serif text-base sm:text-lg text-charcoal group-hover:text-gold transition-colors duration-200 line-clamp-2 leading-snug mb-1">
+            <h4 className="font-serif text-base sm:text-lg text-charcoal group-hover:text-gold transition-colors duration-200 line-clamp-2 leading-snug mb-1 break-words hyphens-auto">
               {titulo}
             </h4>
           </Link>
@@ -480,7 +480,7 @@ export default function ArticleCard({
 
       {/* Title */}
       <Link href={href} className="block mb-2">
-        <h3 className="font-serif text-xl sm:text-2xl text-charcoal group-hover:text-gold transition-colors duration-300 line-clamp-2 leading-snug">
+        <h3 className="font-serif text-xl sm:text-2xl text-charcoal group-hover:text-gold transition-colors duration-300 line-clamp-2 leading-snug break-words hyphens-auto">
           {titulo}
         </h3>
       </Link>

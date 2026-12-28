@@ -199,6 +199,40 @@ describe('saveArticleAction', () => {
     );
   });
 
+  it('collapses embedded line breaks in titles when saving a publication', async () => {
+    vi.mocked(authModule.getAuthenticatedUser).mockResolvedValue(
+      makeAuthSession('admin-1', USER_ROLES.ADMIN)
+    );
+
+    vi.mocked(dbModule.createPublication).mockResolvedValue({
+      data: { id: 'admin-pub-multiline' } as unknown as PublicationRow,
+      error: null,
+    });
+    vi.mocked(dbModule.syncPublicationTagsBySlugs).mockResolvedValue({
+      success: true,
+      error: null,
+    });
+
+    const result = await saveArticleAction({
+      ...baseInput,
+      title: {
+        gl: 'Verwertungsprozess.\nO\u0000Mecanismo.',
+        es: 'Verwertungsprozess.\r\nEl\u0085Mecanismo.',
+      },
+      action: EDITOR_ACTIONS.PUBLISH,
+    });
+
+    expect(result.success).toBe(true);
+    expect(dbModule.createPublication).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: {
+          gl: 'Verwertungsprozess. O Mecanismo.',
+          es: 'Verwertungsprozess. El Mecanismo.',
+        },
+      })
+    );
+  });
+
   it('updates an existing publication, preserving original published_at if already published', async () => {
     const originalPublishedAt = '2026-05-01T10:00:00Z';
     vi.mocked(authModule.getAuthenticatedUser).mockResolvedValue(

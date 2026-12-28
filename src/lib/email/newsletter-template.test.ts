@@ -76,6 +76,33 @@ describe('Newsletter Template & React Email (src/lib/email/newsletter-template.t
       expect(result.text).toContain(esDict.newsletter.email.readButton);
       expect(result.text).toContain(esDict.newsletter.email.footerNote);
     });
+
+    it('collapses newlines and control characters in title so subject is RFC-5322 / Resend safe', async () => {
+      const glDict = getDictionaryClient('gl');
+      const result = await renderNewsletterEmail({
+        ...sampleProps,
+        title: 'Verwertungsprozess.\nO Mecanismo.\r\n\tEdición\u2028Especial\u0085II',
+        subtitle: 'Subtítulo\ncon salto',
+      });
+
+      expect(result.subject).toBe(
+        `${glDict.newsletter.email.subjectPrefix}Verwertungsprozess. O Mecanismo. Edición Especial II`
+      );
+      expect(result.subject).not.toMatch(/[\r\n\t\u0085\u2028\u2029]/);
+      expect(result.html).toContain('Verwertungsprozess. O Mecanismo. Edición Especial II');
+      expect(result.text).toContain('Verwertungsprozess. O Mecanismo. Edición Especial II');
+    });
+
+    it('falls back to default title when title contains only newlines or control characters', async () => {
+      const dict = getDictionaryClient('gl');
+      const result = await renderNewsletterEmail({
+        ...sampleProps,
+        title: '\r\n\t\u0000\u2028',
+      });
+
+      expect(result.subject).toBe(`${dict.newsletter.email.subjectPrefix}${dict.newsletter.email.defaultTitle}`);
+      expect(result.subject).not.toMatch(/[\r\n]/);
+    });
   });
 
   describe('renderUnsubscribeHtml', () => {

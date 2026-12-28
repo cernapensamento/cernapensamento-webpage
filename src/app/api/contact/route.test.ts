@@ -252,4 +252,23 @@ describe('Contact API Route (POST /api/contact)', () => {
     expect(capturedPayload?.text).toContain('Nome: <script>alert("hack")</script>Rosalía');
     expect(capturedPayload?.text).toContain('Email: investigador@universidade.gal');
   });
+
+  it('sanitizes newlines and control characters from email subject while preserving message line breaks', async () => {
+    const formData = new FormData();
+    formData.append('email', 'lector@cerna.org');
+    formData.append('fullName', 'Anxo\r\nPérez');
+    formData.append('subject', 'Consulta\nsobre envío');
+    formData.append('message', 'Primeira liña\nSegunda liña');
+
+    const request = new Request('http://localhost:3000/api/contact', {
+      method: 'POST',
+      body: formData,
+    });
+
+    const res = await POST(request);
+    expect(res.status).toBe(200);
+    expect(capturedPayload?.subject).toBe('[Contacto] Consulta sobre envío - Anxo Pérez');
+    expect(capturedPayload?.subject).not.toMatch(/[\r\n]/);
+    expect(capturedPayload?.text).toMatch(/Primeira liña\r?\nSegunda liña/);
+  });
 });

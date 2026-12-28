@@ -3269,4 +3269,53 @@ describe('ArticleEditor Cover Image Preview, Caption & Preview Modal', () => {
       replaceStateSpy.mockRestore();
     }
   });
+
+  it('prevents line breaks in the title textarea when pressing Enter or pasting multiline text', () => {
+    render(
+      <ArticleEditor
+        mode="create"
+        onSave={vi.fn().mockResolvedValue(true)}
+        isPublishing={false}
+      />
+    );
+
+    const titleInput = screen.getByPlaceholderText(/o título da túa investigación/i) as HTMLTextAreaElement;
+    const enterEvent = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    titleInput.dispatchEvent(enterEvent);
+    expect(enterEvent.defaultPrevented).toBe(true);
+
+    const composingEnterEvent = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    titleInput.dispatchEvent(composingEnterEvent);
+    expect(composingEnterEvent.defaultPrevented).toBe(false);
+
+    const webkitImeEnterEvent = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
+    });
+    titleInput.dispatchEvent(webkitImeEnterEvent);
+    expect(webkitImeEnterEvent.defaultPrevented).toBe(false);
+
+    let valueAtResizeMeasurement = '';
+    Object.defineProperty(titleInput, 'scrollHeight', {
+      configurable: true,
+      get() {
+        valueAtResizeMeasurement = titleInput.value;
+        return titleInput.value.includes('\n') ? 144 : 48;
+      },
+    });
+
+    fireEvent.change(titleInput, {
+      target: { value: 'Verwertungsprozess.\nO Mecanismo.\nExtra' },
+    });
+    expect(titleInput.value).toBe('Verwertungsprozess. O Mecanismo. Extra');
+    expect(valueAtResizeMeasurement).toBe('Verwertungsprozess. O Mecanismo. Extra');
+    expect(titleInput.style.height).toBe('48px');
+  });
 });
