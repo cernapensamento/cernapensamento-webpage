@@ -2859,4 +2859,24 @@ describe('ArticleEditor Cover Image Preview, Caption & Preview Modal', () => {
     expect(screen.queryByRole('dialog', { name: 'Visor de imaxes do artigo' })).not.toBeInTheDocument();
     expect(screen.getByText('Crédito portada GL')).toBeInTheDocument();
   });
+
+  it('prevents line breaks in the title textarea when pressing Enter or pasting multiline text', () => {
+    render(
+      <ArticleEditor
+        mode="create"
+        onSave={vi.fn().mockResolvedValue(true)}
+        isPublishing={false}
+      />
+    );
+
+    const titleInput = screen.getByPlaceholderText(/o título da túa investigación/i) as HTMLTextAreaElement;
+    const enterEvent = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    titleInput.dispatchEvent(enterEvent);
+    expect(enterEvent.defaultPrevented).toBe(true);
+
+    fireEvent.change(titleInput, {
+      target: { value: 'Verwertungsprozess.\nO Mecanismo.' },
+    });
+    expect(titleInput.value).toBe('Verwertungsprozess. O Mecanismo.');
+  });
 });

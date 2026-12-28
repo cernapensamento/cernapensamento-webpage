@@ -234,9 +234,14 @@ export default function ArticleMetadataSection({
 
         <textarea
           className="w-full border-none bg-transparent font-serif text-4xl text-charcoal focus:ring-0 placeholder:text-charcoal/30 resize-none overflow-hidden outline-none"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+            }
+          }}
           onChange={(e) => {
             autoResizeTextarea(e.currentTarget);
-            onChangeTitle(e.currentTarget.value);
+            onChangeTitle(e.currentTarget.value.replace(/[\r\n\u2028\u2029]+/g, ' '));
           }}
           placeholder={activeEditorDict.titlePlaceholder}
           value={title}

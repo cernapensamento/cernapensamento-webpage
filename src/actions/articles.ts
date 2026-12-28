@@ -116,7 +116,8 @@ function getLocaleDisplayName(loc: Locale, edDict: { galician: string; spanish: 
 }
 
 /**
- * Builds localized title payload containing only non-empty trimmed titles for active locales.
+ * Builds localized title payload containing only non-empty single-line trimmed titles for active locales.
+ * Collapses embedded line breaks so email headers, page titles, and Markdown headings stay well-formed.
  * Never injects placeholder strings such as "Sen Título" / "Sin Título".
  */
 function buildTitlePayload(
@@ -128,8 +129,11 @@ function buildTitlePayload(
 
   for (const loc of activeLocales) {
     const val = inputTitle[loc];
-    if (typeof val === 'string' && val.trim().length > 0) {
-      payload[loc] = val.trim();
+    if (typeof val === 'string') {
+      const normalized = val.replace(/[\r\n\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (normalized.length > 0) {
+        payload[loc] = normalized;
+      }
     }
   }
   return payload;
