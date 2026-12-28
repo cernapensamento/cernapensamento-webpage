@@ -7,6 +7,7 @@
 import React from 'react';
 import { render } from '@react-email/components';
 import { getDictionaryClient } from '@/dictionaries/client';
+import { sanitizeEmailHeaderValue } from './headers';
 import { NewsletterEmail, type NewsletterEmailProps } from './NewsletterEmail';
 import { UnsubscribePage, type UnsubscribePageProps } from './UnsubscribePage';
 
@@ -36,11 +37,11 @@ export async function renderNewsletterEmail(
   const dictionary = dict || getDictionaryClient(lang);
   const emailDict = dictionary.newsletter.email;
 
-  const cleanTitle = title?.trim() || emailDict.defaultTitle;
+  const cleanTitle = sanitizeEmailHeaderValue(title) || emailDict.defaultTitle;
   const cleanSubtitle = subtitle?.trim() || null;
   const cleanAuthor = authorName?.trim() || null;
 
-  const subject = `${emailDict.subjectPrefix}${cleanTitle}`;
+  const subject = sanitizeEmailHeaderValue(`${emailDict.subjectPrefix}${cleanTitle}`);
 
   const typeKey = publicationType?.toLowerCase();
   const typeMap = emailDict.types as Record<string, string> | undefined;
