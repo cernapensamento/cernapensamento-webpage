@@ -121,8 +121,9 @@ describe('PDF Export API Route (GET /api/articulo/[slug]/pdf)', () => {
       status: PUBLICATION_STATUSES.PUBLISHED,
       title: { gl: 'Artigo Publicado', es: 'Artículo Publicado' },
       subtitle: { gl: 'Subtítulo', es: 'Subtítulo' },
-      content: { gl: '<p>Texto completo</p>' },
-      cover_image_url: null,
+      content: { gl: '<p>Texto completo</p>', es: '<p>Texto completo ES</p>' },
+      cover_image_url: 'https://example.com/cover.webp',
+      cover_image_caption: { gl: 'Pé de portada GL', es: 'Pie de portada ES' },
       type: PUBLICATION_TYPES.ESSAY,
       original_language: 'gl',
       is_pinned: false,
@@ -149,6 +150,12 @@ describe('PDF Export API Route (GET /api/articulo/[slug]/pdf)', () => {
     expect(response.headers.get('Content-Type')).toBe('application/pdf');
     expect(response.headers.get('Content-Disposition')).toContain('cerna-artigo-publicado.pdf');
     expect(buildArticlePdf).toHaveBeenCalledTimes(1);
+    expect(buildArticlePdf).toHaveBeenCalledWith(
+      expect.objectContaining({
+        coverImageUrl: 'https://example.com/cover.webp',
+        coverImageCaption: 'Pé de portada GL',
+      })
+    );
   });
 
   it('returns 500 with descriptive error text when generation fails', async () => {
@@ -201,7 +208,8 @@ describe('PDF Export API Route (GET /api/articulo/[slug]/pdf)', () => {
       title: { es: 'Título Solo Español' },
       subtitle: { es: 'Subtítulo Solo Español' },
       content: { es: '<p>Cuerpo solo en español</p>' },
-      cover_image_url: null,
+      cover_image_url: 'https://example.com/cover-es.webp',
+      cover_image_caption: { es: 'Pie de foto solo en español' },
       type: PUBLICATION_TYPES.ESSAY,
       original_language: 'es',
       is_pinned: false,
@@ -228,6 +236,7 @@ describe('PDF Export API Route (GET /api/articulo/[slug]/pdf)', () => {
       expect.objectContaining({
         title: 'Título Solo Español',
         subtitle: 'Subtítulo Solo Español',
+        coverImageCaption: 'Pie de foto solo en español',
         html: '<p>Cuerpo solo en español</p>',
       })
     );
@@ -269,6 +278,7 @@ describe('PDF Export API Route (GET /api/articulo/[slug]/pdf)', () => {
       expect.objectContaining({
         title: 'Título Só Galego',
         subtitle: 'Subtítulo Só Galego',
+        coverImageCaption: null,
         html: '<p>Corpo só en galego</p>',
       })
     );

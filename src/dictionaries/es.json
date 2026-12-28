@@ -237,6 +237,14 @@
       "title": "Lleva este texto contigo",
       "description": "Genera una copia en PDF del artículo para leerlo sin conexión o guardarlo en tu archivo personal.",
       "cta": "Descargar PDF"
+    },
+    "lightbox": {
+      "dialogLabel": "Visor de imágenes del artículo",
+      "openImage": "Ampliar imagen",
+      "close": "Cerrar visor de imágenes",
+      "previous": "Imagen anterior",
+      "next": "Imagen siguiente",
+      "imageCounter": "{current} de {total}"
     }
   },
   "columnists": {
@@ -477,6 +485,13 @@
     "subtitlePlaceholder": "Un subtítulo o breve resumen...",
     "subtitlePlaceholderGl": "Un subtítulo ou breve resumo...",
     "subtitlePlaceholderEs": "Un subtítulo o breve resumen...",
+    "coverCaptionLabel": "Pie de foto de la portada",
+    "coverCaptionPlaceholder": "Añade un pie de foto o crédito para la imagen de portada...",
+    "coverPreviewAlt": "Imagen de portada",
+    "replaceCover": "Sustituir portada",
+    "removeCover": "Eliminar portada",
+    "coverCaptionTooLong": "El pie de foto de la portada no puede superar los 500 caracteres.",
+    "invalidCoverUrl": "La URL de la imagen de portada no es válida o procede de un dominio no permitido.",
     "noTitle": "Sin Título",
     "preview": "Vista Previa",
     "defaultEditorContent": "<p>La naturaleza del pensamiento contemporáneo exige una pausa deliberada...</p>",
@@ -486,6 +501,8 @@
     "tools": {
       "bold": "Negrita",
       "italic": "Cursiva",
+      "link": "Enlace",
+      "linkTitle": "Insertar o editar enlace (Ctrl+K)",
       "fontSize": "Tamaño de texto",
       "h1": "Título 1",
       "h2": "Título 2",
@@ -505,6 +522,16 @@
       "clear": "Limpiar todo",
       "changeCover": "Cambiar Imagen de Portada",
       "coverShort": "Portada"
+    },
+    "linkDialog": {
+      "title": "Insertar enlace",
+      "editTitle": "Editar enlace",
+      "urlLabel": "Dirección URL",
+      "urlPlaceholder": "https://ejemplo.org, /es/... o #sección",
+      "apply": "Aplicar",
+      "remove": "Eliminar enlace",
+      "invalidUrl": "Introduce una URL válida (https://, http://, mailto:, /ruta o #sección).",
+      "emptyUrl": "Introduce una dirección URL."
     },
     "originalGl": "Original Galego",
     "originalEs": "Original Castellano",

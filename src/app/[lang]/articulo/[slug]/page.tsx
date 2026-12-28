@@ -13,6 +13,7 @@ import { DEFAULT_AVATAR_URL, SITE_NAME, SITE_URL } from '@/lib/constants';
 import FormattedDate from '@/components/ui/FormattedDate';
 import CommentsSection from '@/components/features/CommentsSection';
 import ArticleDownload from '@/components/features/ArticleDownload';
+import ArticleMediaLightbox from '@/components/features/ArticleMediaLightbox';
 import ArticleScrollManager from '@/components/features/ArticleScrollManager';
 import ArticleTableOfContents from '@/components/features/ArticleTableOfContents';
 import { getDictionary } from '@/dictionaries';
@@ -74,6 +75,9 @@ export default async function ArticuloPage({ params }: Props) {
   const { actualLocale, isMonolingual, isFallback } = resolvePublicationLocale(publication, locale);
   const titulo = resolveLocalizedText(publication.title, locale, actualLocale);
   const subtitulo = publication.subtitle ? resolveLocalizedText(publication.subtitle, locale, actualLocale) : null;
+  const coverImageCaption = publication.cover_image_caption
+    ? resolveLocalizedText(publication.cover_image_caption, locale, actualLocale)
+    : null;
   const contenido = resolveLocalizedText(publication.content, locale, actualLocale);
   const bodyHtml = stripIndex(contenido);
   const tocItems = publication.show_index ? getHeadingsFromHtml(bodyHtml) : [];
@@ -137,84 +141,98 @@ export default async function ArticuloPage({ params }: Props) {
           )}
         </header>
 
-        {publication.cover_image_url && (
-          <div className="w-full max-w-4xl px-5 md:px-0 mb-12 sm:mb-16 mx-auto flex justify-center">
-            <Image
-              src={publication.cover_image_url}
-              alt={titulo}
-              width={1400}
-              height={900}
-              priority
-              className="w-auto h-auto max-w-full max-h-[85vh] object-contain mx-auto"
-              sizes="(max-width: 1024px) 100vw, 1024px"
-            />
-          </div>
-        )}
-
         <ArticleScrollManager className="w-full">
-          <article className="w-full max-w-2xl px-5 md:px-0 mx-auto min-w-0">
-            {publication.show_index && tocItems.length > 0 && (
-              <ArticleTableOfContents
-                items={tocItems}
-                label={dict.article.indexLabel}
-                ariaLabel={dict.article.indexAriaLabel}
-              />
-            )}
-            <div 
-              lang={actualLocale}
-              className={`article-content ${isEnsaio ? 'article-content-essay' : ''}`}
-              dangerouslySetInnerHTML={{ 
-                __html: sanitizeArticleHtml(renderHeadingAnchors(renderMathInHtml(bodyHtml)))
-              }}
-            />
-
-            <div className="mt-20 pt-8 border-t border-lines flex flex-col md:flex-row items-start gap-6">
-              <Link 
-                href={`/${locale}/autor/${publication.author.slug || publication.author.id}`} 
-                className="w-16 h-16 rounded-full overflow-hidden border border-lines relative block shrink-0"
-                aria-hidden="true"
-                tabIndex={-1}
+          <ArticleMediaLightbox lang={locale} className="w-full">
+            {publication.cover_image_url && (
+              <figure
+                data-lightbox-cover="true"
+                className="w-full max-w-4xl px-5 md:px-0 mb-12 sm:mb-16 mx-auto flex flex-col items-center"
               >
-                <Image
-                  className="object-cover transition-all duration-700"
-                  alt=""
-                  src={publication.author.avatar_url || DEFAULT_AVATAR_URL}
-                  fill
-                  sizes="64px"
-                />
-              </Link>
-              <div>
-                <h3 id="author-heading" className="text-xs font-semibold text-charcoal uppercase tracking-widest mb-2">
-                  {dict.article.aboutAuthor}
-                </h3>
-                <p className="font-sans text-lg text-charcoal/80">
-                  <Link 
-                    href={`/${locale}/autor/${publication.author.slug || publication.author.id}`} 
-                    className="hover:text-gold transition-colors font-serif font-bold text-charcoal"
-                    aria-describedby="author-heading"
-                  >
-                    {authorName}
-                  </Link> {dict.article.contributorOf} {SITE_NAME}.
-                </p>
-                {authorBioFinal && (
-                  <p className="font-sans text-base text-charcoal/70 mt-3 leading-relaxed max-w-2xl">
-                    {authorBioFinal}
-                  </p>
+                <div className="relative inline-flex justify-center max-w-full" data-lightbox-frame="true">
+                  <Image
+                    src={publication.cover_image_url}
+                    alt={titulo}
+                    width={1400}
+                    height={900}
+                    priority
+                    className="w-auto h-auto max-w-full max-h-[85vh] object-contain mx-auto"
+                    sizes="(max-width: 1024px) 100vw, 1024px"
+                  />
+                </div>
+                {coverImageCaption?.trim() && (
+                  <figcaption className="mt-3 text-base text-charcoal/65 italic text-center font-serif max-w-2xl mx-auto">
+                    {coverImageCaption.trim()}
+                  </figcaption>
                 )}
-              </div>
-            </div>
+              </figure>
+            )}
 
-            <CommentsSection publicationId={publication.id} />
-
-            <ArticleDownload
-              href={`/api/articulo/${publication.slug}/pdf?lang=${locale}`}
-              eyebrow={dict.article.download.eyebrow}
-              title={dict.article.download.title}
-              description={dict.article.download.description}
-              cta={dict.article.download.cta}
-            />
-          </article>
+            <article className="w-full max-w-2xl px-5 md:px-0 mx-auto min-w-0">
+              {publication.show_index && tocItems.length > 0 && (
+                <ArticleTableOfContents
+                  items={tocItems}
+                  label={dict.article.indexLabel}
+                  ariaLabel={dict.article.indexAriaLabel}
+                />
+              )}
+              <div 
+                lang={actualLocale}
+                className={`article-content ${isEnsaio ? 'article-content-essay' : ''}`}
+                dangerouslySetInnerHTML={{ 
+                  __html: sanitizeArticleHtml(renderHeadingAnchors(renderMathInHtml(bodyHtml)))
+                }}
+              />
+            </article>
+          </ArticleMediaLightbox>
         </ArticleScrollManager>
+
+        <div className="w-full max-w-2xl px-5 md:px-0 mx-auto min-w-0">
+          <div className="mt-20 pt-8 border-t border-lines flex flex-col md:flex-row items-start gap-6">
+            <Link 
+              href={`/${locale}/autor/${publication.author.slug || publication.author.id}`} 
+              className="w-16 h-16 rounded-full overflow-hidden border border-lines relative block shrink-0"
+              aria-hidden="true"
+              tabIndex={-1}
+            >
+              <Image
+                className="object-cover transition-all duration-700"
+                alt=""
+                src={publication.author.avatar_url || DEFAULT_AVATAR_URL}
+                fill
+                sizes="64px"
+              />
+            </Link>
+            <div>
+              <h3 id="author-heading" className="text-xs font-semibold text-charcoal uppercase tracking-widest mb-2">
+                {dict.article.aboutAuthor}
+              </h3>
+              <p className="font-sans text-lg text-charcoal/80">
+                <Link 
+                  href={`/${locale}/autor/${publication.author.slug || publication.author.id}`} 
+                  className="hover:text-gold transition-colors font-serif font-bold text-charcoal"
+                  aria-describedby="author-heading"
+                >
+                  {authorName}
+                </Link> {dict.article.contributorOf} {SITE_NAME}.
+              </p>
+              {authorBioFinal && (
+                <p className="font-sans text-base text-charcoal/70 mt-3 leading-relaxed max-w-2xl">
+                  {authorBioFinal}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <CommentsSection publicationId={publication.id} />
+
+          <ArticleDownload
+            href={`/api/articulo/${publication.slug}/pdf?lang=${locale}`}
+            eyebrow={dict.article.download.eyebrow}
+            title={dict.article.download.title}
+            description={dict.article.download.description}
+            cta={dict.article.download.cta}
+          />
+        </div>
         {publication.status === PUBLICATION_STATUSES.IN_REVIEW && (
           <ReviewActionBar articuloId={publication.id} status={publication.status} />
         )}

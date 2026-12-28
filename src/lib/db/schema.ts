@@ -47,6 +47,7 @@ export const PUBLICATION_COLS = {
   ID: 'id',
   SLUG: 'slug',
   COVER_IMAGE_URL: 'cover_image_url',
+  COVER_IMAGE_CAPTION: 'cover_image_caption',
   STATUS: 'status',
   TYPE: 'type',
   ORIGINAL_LANGUAGE: 'original_language',
@@ -61,6 +62,8 @@ export const PUBLICATION_COLS = {
   PUBLISHED_AT: 'published_at',
   NEWSLETTER_SENT_AT: 'newsletter_sent_at',
 } as const;
+
+export const MAX_COVER_CAPTION_LENGTH = 500;
 
 export const USER_COLS = {
   ID: 'id',

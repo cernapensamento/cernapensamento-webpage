@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import ArticuloPage, { generateMetadata } from './page';
 import { SITE_URL } from '@/lib/constants';
 import type { PublicationDetail } from '@/lib/db/types';
@@ -207,5 +207,103 @@ describe('ArticuloPage & generateMetadata — monolingual and bilingual display 
 
     const articleBody = container.querySelector('.article-content');
     expect(articleBody).toHaveAttribute('lang', 'es');
+  });
+
+  it('renders localized cover image caption inside figure/figcaption for bilingual publications and falls back to actualLocale for monolingual publications', async () => {
+    const bilingualPub = makePublication({
+      slug: 'artigo-portada-bilingue',
+      title: { gl: 'Título GL', es: 'Título ES' },
+      content: { gl: '<p>GL</p>', es: '<p>ES</p>' },
+      cover_image_url: 'https://example.com/cover.webp',
+      cover_image_caption: { gl: 'Crédito en galego', es: 'Crédito en castellano' },
+      original_language: 'gl',
+    });
+    mockGetPublicationBySlug.mockResolvedValue(bilingualPub);
+
+    const esUi = await ArticuloPage({
+      params: Promise.resolve({ lang: 'es', slug: 'artigo-portada-bilingue' }),
+    });
+    const { container, unmount } = render(esUi);
+    const figcaption = container.querySelector('figure figcaption');
+    expect(figcaption).toBeInTheDocument();
+    expect(figcaption).toHaveTextContent('Crédito en castellano');
+    unmount();
+
+    const monoPub = makePublication({
+      slug: 'artigo-portada-mono',
+      title: { gl: 'Só en galego' },
+      content: { gl: '<p>Contido galego</p>' },
+      cover_image_url: 'https://example.com/cover.webp',
+      cover_image_caption: { gl: 'Arquivo galego' },
+      original_language: 'gl',
+    });
+    mockGetPublicationBySlug.mockResolvedValue(monoPub);
+
+    const monoOnEsUi = await ArticuloPage({
+      params: Promise.resolve({ lang: 'es', slug: 'artigo-portada-mono' }),
+    });
+    const monoRender = render(monoOnEsUi);
+    expect(monoRender.container.querySelector('figure figcaption')).toHaveTextContent(
+      'Arquivo galego'
+    );
+    monoRender.unmount();
+
+    const noCaptionPub = makePublication({
+      slug: 'artigo-sen-pe',
+      cover_image_url: 'https://example.com/cover.webp',
+      cover_image_caption: null,
+    });
+    mockGetPublicationBySlug.mockResolvedValue(noCaptionPub);
+
+    const noCaptionUi = await ArticuloPage({
+      params: Promise.resolve({ lang: 'gl', slug: 'artigo-sen-pe' }),
+    });
+    const noCaptionRender = render(noCaptionUi);
+    expect(noCaptionRender.container.querySelector('figure figcaption')).not.toBeInTheDocument();
+  });
+
+  it('opens the shared image lightbox for cover and inline figures with captions while ignoring the author avatar', async () => {
+    const pub = makePublication({
+      slug: 'artigo-con-imaxes',
+      title: { gl: 'Artigo con imaxes' },
+      content: {
+        gl: '<p>Introdución.</p><figure><img src="https://example.com/inline.webp" alt="Figura interior" /><figcaption>Pé da figura interior</figcaption></figure>',
+      },
+      cover_image_url: 'https://example.com/cover.webp',
+      cover_image_caption: { gl: 'Pé da portada' },
+      original_language: 'gl',
+    });
+    mockGetPublicationBySlug.mockResolvedValue(pub);
+
+    const ui = await ArticuloPage({
+      params: Promise.resolve({ lang: 'gl', slug: 'artigo-con-imaxes' }),
+    });
+    const { container } = render(ui);
+
+    // Lightbox scope wraps cover + article prose only; author bio, comments, and download stay outside
+    const lightboxScope = container.querySelector('.article-lightbox-scope');
+    expect(lightboxScope).toBeInTheDocument();
+    expect(lightboxScope?.contains(container.querySelector('figure[data-lightbox-cover="true"]'))).toBe(true);
+    expect(lightboxScope?.contains(container.querySelector('.article-content'))).toBe(true);
+    expect(lightboxScope?.contains(document.getElementById('author-heading'))).toBe(false);
+    expect(lightboxScope?.contains(screen.getByTestId('comments-section'))).toBe(false);
+    expect(lightboxScope?.contains(screen.getByTestId('article-download'))).toBe(false);
+
+    // Click cover image -> opens lightbox at image 1 of 2
+    fireEvent.click(screen.getByAltText('Artigo con imaxes'));
+    const dialog = screen.getByRole('dialog', { name: 'Visor de imaxes do artigo' });
+    expect(dialog.querySelector('img')).toHaveAttribute('src', 'https://example.com/cover.webp');
+    expect(dialog).toHaveTextContent('Pé da portada');
+    expect(dialog).toHaveTextContent('1 de 2');
+
+    // Navigate to inline image -> image 2 of 2
+    fireEvent.click(screen.getByRole('button', { name: 'Imaxe seguinte' }));
+    expect(dialog.querySelector('img')).toHaveAttribute('src', 'https://example.com/inline.webp');
+    expect(dialog).toHaveTextContent('Pé da figura interior');
+    expect(dialog).toHaveTextContent('2 de 2');
+
+    // Close via Escape
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

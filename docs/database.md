@@ -52,6 +52,7 @@ erDiagram
         jsonb subtitle "gl / es"
         jsonb content "gl / es HTML"
         text cover_image_url
+        jsonb cover_image_caption "gl / es"
         publication_status status "draft | in_review | published"
         publication_type type "article | essay | reportage | column | interview | poetry | news"
         text original_language "gl | es"
@@ -106,6 +107,7 @@ erDiagram
 - Publications support both **Bilingual Publications** (`gl` + `es`) and **Monolingual Publications** (`gl`-only or `es`-only), derived from stored JSONB keys with no separate `language_mode` column (see `docs/adr/0001-monolingual-publications.md`).
 - **`publications_language_content_check`:** For `published` and `in_review` rows, requires `original_language` to have both non-empty trimmed `title` and `content`, and requires any other populated supported locale to have both non-empty `title` and `content`. For `draft` rows, allows saving as long as at least one supported locale has non-empty `title` or `content`.
 - **`publications_subtitle_jsonb_object_check`:** Allows `NULL`, `{}`, or any JSONB object subset of locales without forcing both `gl` and `es` keys.
+- **`publications_cover_image_caption_check`:** Allows `NULL` or a JSONB object restricted to supported locale keys (`gl`, `es`) with string values up to 500 characters (`MAX_COVER_CAPTION_LENGTH` in `src/lib/db/schema.ts`).
 - Verified via pgTAP in `supabase/tests/publication_language_constraints.test.sql` and RLS integration tests in `src/lib/db/__rls__/publications.rls.test.ts`.
 
 ### Core PostgreSQL Functions & Triggers

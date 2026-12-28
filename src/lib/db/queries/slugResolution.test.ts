@@ -100,4 +100,49 @@ describe('getPublicationBySlug - Suffix Fallback Resolution', () => {
     const result = await getPublicationBySlug('articulo-inexistente-999999', { client: mockClient });
     expect(result).toBeNull();
   });
+
+  it('returns localized cover_image_caption when present and null when absent', async () => {
+    const withCaption = {
+      ...canonicalPublication,
+      cover_image_caption: { gl: 'Arquivo Histórico', es: 'Archivo Histórico' },
+    };
+    const mockClientWithCaption = {
+      from: vi.fn(() => ({
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            maybeSingle: vi.fn().mockResolvedValue({
+              data: withCaption,
+              error: null,
+            }),
+          })),
+        })),
+      })),
+    } as unknown as SupabaseClient;
+
+    const resultWithCaption = await getPublicationBySlug('los-enemigos-de-la-maquina-6m0u1y', {
+      client: mockClientWithCaption,
+    });
+    expect(resultWithCaption?.cover_image_caption).toEqual({
+      gl: 'Arquivo Histórico',
+      es: 'Archivo Histórico',
+    });
+
+    const mockClientWithoutCaption = {
+      from: vi.fn(() => ({
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            maybeSingle: vi.fn().mockResolvedValue({
+              data: canonicalPublication,
+              error: null,
+            }),
+          })),
+        })),
+      })),
+    } as unknown as SupabaseClient;
+
+    const resultWithoutCaption = await getPublicationBySlug('los-enemigos-de-la-maquina-6m0u1y', {
+      client: mockClientWithoutCaption,
+    });
+    expect(resultWithoutCaption?.cover_image_caption).toBeNull();
+  });
 });

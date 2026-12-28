@@ -96,7 +96,7 @@ describe('saveArticleAction', () => {
     title: { gl: 'Título en Galego', es: 'Título en Español' },
     subtitle: { gl: 'Subtítulo gl', es: 'Subtítulo es' },
     content: { gl: '<p>Texto gl</p>', es: '<p>Texto es</p>' },
-    cover_image_url: 'https://example.com/cover.webp',
+    cover_image_url: 'https://example.supabase.co/storage/v1/object/public/media/publications/pub-1/cover.webp',
     tags: ['filosofia', 'politica'],
     type: 'article',
     original_language: 'gl',
@@ -1264,5 +1264,222 @@ describe('deleteArticleAction', () => {
     expect(res).toEqual({ success: true });
     expect(dbModule.deletePublication).toHaveBeenCalledWith('pub-other-pub', mockSsrClient);
     expect(storageModule.sweepPublicationStorageFolder).toHaveBeenCalledWith(expect.anything(), 'pub-other-pub');
+  });
+});
+
+describe('saveArticleAction — cover_image_caption persistence', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(authModule.getAuthenticatedUser).mockResolvedValue(
+      makeAuthSession('founder-1', USER_ROLES.FOUNDER)
+    );
+    vi.mocked(dbModule.createPublication).mockResolvedValue({
+      data: { id: 'new-pub-caption', slug: 'titulo-en-galego-abc123' } as PublicationRow,
+      error: null,
+    });
+    vi.mocked(dbModule.updatePublication).mockResolvedValue({ data: null, error: null });
+    vi.mocked(dbModule.syncPublicationTagsBySlugs).mockResolvedValue({ success: true, error: null });
+  });
+
+  const baseInput = {
+    title: { gl: 'Título en Galego', es: 'Título en Español' },
+    subtitle: { gl: 'Subtítulo gl', es: 'Subtítulo es' },
+    content: { gl: '<p>Texto gl</p>', es: '<p>Texto es</p>' },
+    cover_image_url: 'https://example.supabase.co/storage/v1/object/public/media/publications/pub-1/cover.webp',
+    tags: [],
+    type: 'article',
+    original_language: 'gl',
+    action: EDITOR_ACTIONS.DRAFT,
+    lang: 'gl',
+  };
+
+  it('persists trimmed localized cover_image_caption in bilingual mode when cover_image_url is present', async () => {
+    const result = await saveArticleAction({
+      ...baseInput,
+      cover_image_caption: { gl: '  Foto de arquivo  ', es: '  Foto de archivo  ' },
+    });
+
+    expect(result.success).toBe(true);
+    expect(dbModule.createPublication).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cover_image_caption: { gl: 'Foto de arquivo', es: 'Foto de archivo' },
+      })
+    );
+  });
+
+  it('filters cover_image_caption to the active locale in monolingual mode', async () => {
+    const result = await saveArticleAction({
+      ...baseInput,
+      language_mode: 'monolingual',
+      original_language: 'es',
+      cover_image_caption: { gl: 'Non debe gardarse', es: '  Solo en castellano  ' },
+    });
+
+    expect(result.success).toBe(true);
+    expect(dbModule.createPublication).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cover_image_caption: { es: 'Solo en castellano' },
+      })
+    );
+  });
+
+  it('persists cover_image_caption as null when cover_image_url is absent or removed', async () => {
+    const createResult = await saveArticleAction({
+      ...baseInput,
+      cover_image_url: '',
+      cover_image_caption: { gl: 'Pé orfo', es: 'Pie huérfano' },
+    });
+
+    expect(createResult.success).toBe(true);
+    expect(dbModule.createPublication).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cover_image_url: null,
+        cover_image_caption: null,
+      })
+    );
+
+    vi.mocked(dbModule.getPublicationById).mockResolvedValue({
+      id: 'pub-existing',
+      slug: 'artigo-existente-123456',
+      status: PUBLICATION_STATUSES.DRAFT,
+      author: { id: 'founder-1' },
+    } as unknown as PublicationDetail);
+
+    const updateResult = await saveArticleAction({
+      ...baseInput,
+      id: 'pub-existing',
+      cover_image_url: null,
+      cover_image_caption: { gl: 'Pé orfo', es: 'Pie huérfano' },
+    });
+
+    expect(updateResult.success).toBe(true);
+    expect(dbModule.updatePublication).toHaveBeenCalledWith(
+      'pub-existing',
+      expect.objectContaining({
+        cover_image_url: null,
+        cover_image_caption: null,
+      })
+    );
+  });
+
+  it('rejects cover_image_caption exceeding 500 characters in an active locale', async () => {
+    const tooLong = 'a'.repeat(501);
+    const result = await saveArticleAction({
+      ...baseInput,
+      cover_image_caption: { gl: tooLong, es: 'Válido' },
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('500');
+    expect(dbModule.createPublication).not.toHaveBeenCalled();
+  });
+});
+
+describe('saveArticleAction — cover_image_url validation and normalization', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(authModule.getAuthenticatedUser).mockResolvedValue(
+      makeAuthSession('founder-1', USER_ROLES.FOUNDER)
+    );
+    vi.mocked(dbModule.createPublication).mockResolvedValue({
+      data: { id: 'new-pub-cover-val', slug: 'titulo-en-galego-abc123' } as PublicationRow,
+      error: null,
+    });
+    vi.mocked(dbModule.updatePublication).mockResolvedValue({ data: null, error: null });
+    vi.mocked(dbModule.syncPublicationTagsBySlugs).mockResolvedValue({ success: true, error: null });
+  });
+
+  const baseInput = {
+    title: { gl: 'Título en Galego', es: 'Título en Español' },
+    subtitle: { gl: 'Subtítulo gl', es: 'Subtítulo es' },
+    content: { gl: '<p>Texto gl</p>', es: '<p>Texto es</p>' },
+    tags: [],
+    type: 'article',
+    original_language: 'gl',
+    action: EDITOR_ACTIONS.DRAFT,
+    lang: 'gl',
+  };
+
+  it.each([
+    'blob:https://cernapensamento.org/550e8400-e29b-41d4-a716-446655440000',
+    '  blob:http://localhost:3000/transient-preview  ',
+    'data:image/png;base64,AAAA',
+    'javascript:alert(1)',
+    'not-a-valid-url',
+    'https://example.com/cover.webp',
+    'https://evil.example/cover.webp',
+    'https://supabase.co/storage/v1/object/public/media/cover.webp',
+    'https://a.b.supabase.co/storage/v1/object/public/media/cover.webp',
+    'https://user:pass@example.supabase.co/storage/v1/object/public/media/cover.webp',
+    'http://127.0.0.1:54321/storage/v1/object/public/media/cover.webp?foo=bar',
+    'http://127.0.0.1:54321/other/path/cover.webp',
+  ])('rejects disallowed or unsafe cover_image_url: %s', async (badUrl) => {
+    const result = await saveArticleAction({
+      ...baseInput,
+      cover_image_url: badUrl,
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBeTruthy();
+    expect(dbModule.createPublication).not.toHaveBeenCalled();
+    expect(dbModule.updatePublication).not.toHaveBeenCalled();
+  });
+
+  it('trims valid cover_image_url values on create and update, and normalizes whitespace-only values to null', async () => {
+    const validSupabaseUrl =
+      'https://srbrnpbtfmilohkicpbb.supabase.co/storage/v1/object/public/media/publications/pub-1/cover.webp';
+
+    const createRes = await saveArticleAction({
+      ...baseInput,
+      cover_image_url: `  ${validSupabaseUrl}  `,
+      cover_image_caption: { gl: 'Pé válido', es: '' },
+    });
+    expect(createRes.success).toBe(true);
+    expect(dbModule.createPublication).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cover_image_url: validSupabaseUrl,
+        cover_image_caption: { gl: 'Pé válido' },
+      })
+    );
+
+    vi.mocked(dbModule.getPublicationById).mockResolvedValue({
+      id: 'pub-existing',
+      slug: 'artigo-existente-123456',
+      status: PUBLICATION_STATUSES.DRAFT,
+      author: { id: 'founder-1' },
+    } as unknown as PublicationDetail);
+
+    const updateRes = await saveArticleAction({
+      ...baseInput,
+      id: 'pub-existing',
+      cover_image_url: '   ',
+      cover_image_caption: { gl: 'Non debe persistir', es: '' },
+    });
+    expect(updateRes.success).toBe(true);
+    expect(dbModule.updatePublication).toHaveBeenCalledWith(
+      'pub-existing',
+      expect.objectContaining({
+        cover_image_url: null,
+        cover_image_caption: null,
+      })
+    );
+  });
+
+  it('accepts allowlisted Google and local Supabase cover URLs in non-production environments', async () => {
+    for (const allowedUrl of [
+      'https://lh3.googleusercontent.com/a/avatar-cover',
+      'http://127.0.0.1:54321/storage/v1/object/public/media/publications/pub-1/cover.webp',
+      'http://localhost:54321/storage/v1/object/public/media/publications/pub-1/cover.webp',
+    ]) {
+      vi.mocked(dbModule.createPublication).mockClear();
+      const res = await saveArticleAction({
+        ...baseInput,
+        cover_image_url: allowedUrl,
+      });
+      expect(res.success).toBe(true);
+      expect(dbModule.createPublication).toHaveBeenCalledWith(
+        expect.objectContaining({ cover_image_url: allowedUrl })
+      );
+    }
   });
 });

@@ -222,6 +222,7 @@ export interface DraftPayload {
   subtitle: LocalizedFieldMap;
   content: LocalizedFieldMap;
   cover_image_url: string;
+  cover_image_caption?: LocalizedFieldMap;
   tags: string[];
   type: string;
   original_language: Locale;
@@ -234,6 +235,7 @@ export interface ParsedDraftPatch {
   subtitles: Partial<LocalizedFieldMap>;
   contents: Partial<LocalizedFieldMap>;
   coverImageUrl?: string;
+  coverImageCaptions: Partial<LocalizedFieldMap>;
   tags?: string[];
   type?: string;
   originalLanguage?: Locale;
@@ -247,8 +249,8 @@ function getLegacyDraftKey(prefix: 'titulo' | 'subtitulo' | 'contenido', loc: Lo
 
 function extractLocalizedDraftPatch(
   raw: Record<string, unknown>,
-  canonicalKey: 'title' | 'subtitle' | 'content',
-  legacyPrefix: 'titulo' | 'subtitulo' | 'contenido',
+  canonicalKey: 'title' | 'subtitle' | 'content' | 'cover_image_caption',
+  legacyPrefix?: 'titulo' | 'subtitulo' | 'contenido',
   transform?: (val: string) => string
 ): Partial<LocalizedFieldMap> {
   const result: Partial<LocalizedFieldMap> = {};
@@ -259,7 +261,7 @@ function extractLocalizedDraftPatch(
 
   for (const loc of i18n.locales) {
     const canonicalVal = canonicalObj?.[loc];
-    const legacyVal = raw[getLegacyDraftKey(legacyPrefix, loc)];
+    const legacyVal = legacyPrefix ? raw[getLegacyDraftKey(legacyPrefix, loc)] : undefined;
     if (typeof canonicalVal === 'string') {
       result[loc] = transform ? transform(canonicalVal) : canonicalVal;
     } else if (typeof legacyVal === 'string' && legacyVal.length > 0) {
@@ -289,13 +291,17 @@ export function parseDraft(rawJson: string): ParsedDraftPatch | null {
     const rawOrigLang = raw.original_language ?? raw.idioma_original;
     const rawCover = raw.cover_image_url ?? raw.imagen_url;
     const rawTags = raw.tags ?? raw.tematicas;
+    const isBlobCover =
+      typeof rawCover === 'string' && rawCover.trim().startsWith('blob:');
 
     return {
       titles: extractLocalizedDraftPatch(raw, 'title', 'titulo'),
       subtitles: extractLocalizedDraftPatch(raw, 'subtitle', 'subtitulo'),
       contents: extractLocalizedDraftPatch(raw, 'content', 'contenido', stripIndex),
-      coverImageUrl:
-        typeof rawCover === 'string' && rawCover.length > 0 ? rawCover : undefined,
+      coverImageUrl: typeof rawCover === 'string' && !isBlobCover ? rawCover : undefined,
+      coverImageCaptions: isBlobCover
+        ? {}
+        : extractLocalizedDraftPatch(raw, 'cover_image_caption'),
       tags: Array.isArray(rawTags)
         ? rawTags.filter((t): t is string => typeof t === 'string')
         : undefined,

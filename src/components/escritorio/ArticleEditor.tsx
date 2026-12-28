@@ -17,8 +17,10 @@ import {
   CustomTableHeader,
 } from '@/lib/editor/TableExtensions';
 import { stripIndex, slugifyHeading } from '@/lib/editor/generateIndex';
+import { isAllowedArticleUrl, normalizeArticleUrl } from '@/lib/editor/articleLinks';
 import TableControls from '@/components/escritorio/TableControls';
 import EditorToolbar from '@/components/escritorio/EditorToolbar';
+import EditorLinkDialog from '@/components/escritorio/EditorLinkDialog';
 import ArticleMetadataSection from '@/components/escritorio/ArticleMetadataSection';
 import PublishConfirmModal from '@/components/escritorio/PublishConfirmModal';
 import ArticlePreviewModal from '@/components/escritorio/ArticlePreviewModal';
@@ -70,6 +72,7 @@ export interface ArticleData {
   subtitle?: LocalizedString | null;
   content?: LocalizedString;
   cover_image_url?: string | null;
+  cover_image_caption?: LocalizedString | null;
   tags?: string[];
   status?: string;
   type?: string;
@@ -140,6 +143,11 @@ export default function ArticleEditor({
     [initialData?.subtitle, initialData?.subtitulo_gl, initialData?.subtitulo_es]
   );
 
+  const initialCoverCaptions = useMemo(
+    () => buildLocalizedMap(initialData?.cover_image_caption),
+    [initialData?.cover_image_caption]
+  );
+
   const initialRawContents = useMemo(
     () =>
       buildLocalizedMap(initialData?.content, {
@@ -205,6 +213,7 @@ export default function ArticleEditor({
   const [activeLang, setActiveLang] = useState<Locale>(initialActiveLang);
   const [titles, setTitles] = useState<LocalizedFieldMap>(initialTitles);
   const [subtitles, setSubtitles] = useState<LocalizedFieldMap>(initialSubtitles);
+  const [coverCaptions, setCoverCaptions] = useState<LocalizedFieldMap>(initialCoverCaptions);
   const [contents, setContents] = useState<LocalizedFieldMap>(initialCleanContents);
   const [showIndex, setShowIndex] = useState<boolean>(
     initialData?.show_index ?? initialHasLegacyIndex
@@ -226,6 +235,12 @@ export default function ArticleEditor({
   const [coverImageUrl, setCoverImageUrl] = useState(
     initialData?.cover_image_url || initialData?.imagen_url || ''
   );
+  const coverImageUrlRef = useRef(coverImageUrl);
+  const stableCoverImageUrlRef = useRef(
+    coverImageUrl && !coverImageUrl.startsWith('blob:') ? coverImageUrl : ''
+  );
+  const coverUploadRevisionRef = useRef(0);
+  const coverCaptionRevisionRef = useRef(0);
   const [tematicas, setTematicas] = useState<string[]>(
     initialData?.tags || initialData?.tematicas || []
   );
@@ -259,6 +274,13 @@ export default function ArticleEditor({
     }
   }, [initialData?.cover_image_url, initialData?.imagen_url]);
 
+  useEffect(() => {
+    return () => {
+      coverUploadRevisionRef.current += 1;
+      isUploadingCover.current = false;
+    };
+  }, []);
+
   const supabase = useMemo(() => createClient(), []);
 
   const draftKey = publicationId
@@ -288,6 +310,16 @@ export default function ArticleEditor({
   }, [draftKey, publicationId]);
 
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [linkDialogState, setLinkDialogState] = useState<{
+    isOpen: boolean;
+    initialUrl: string;
+    isEditing: boolean;
+  }>({
+    isOpen: false,
+    initialUrl: '',
+    isEditing: false,
+  });
+  const openLinkDialogRef = useRef<() => void>(() => {});
   const isInitialized = useRef(false);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initialCleanContentsRef = useRef(initialCleanContents);
@@ -326,6 +358,18 @@ export default function ArticleEditor({
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
+        link: {
+          openOnClick: false,
+          linkOnPaste: true,
+          autolink: false,
+          defaultProtocol: 'https',
+          HTMLAttributes: {
+            target: null,
+            rel: null,
+          },
+          isAllowedUri: (url) => isAllowedArticleUrl(url),
+          shouldAutoLink: (url) => normalizeArticleUrl(url) !== null,
+        },
       }),
       TextAlign.configure({
         types: ['heading', 'paragraph'],
@@ -362,6 +406,14 @@ export default function ArticleEditor({
         class:
           'w-full border-none bg-transparent font-sans text-xl text-charcoal focus:outline-none min-h-[400px] outline-none article-content',
       },
+      handleKeyDown: (_view, event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+          event.preventDefault();
+          openLinkDialogRef.current();
+          return true;
+        }
+        return false;
+      },
     },
     onUpdate: ({ editor: tiptapEditor }) => {
       const html = tiptapEditor.getHTML();
@@ -370,16 +422,68 @@ export default function ArticleEditor({
     },
   });
 
+  useEffect(() => {
+    openLinkDialogRef.current = () => {
+      if (!editor) return;
+      const isEditing = editor.isActive('link');
+      const currentHref = isEditing ? String(editor.getAttributes('link').href || '') : '';
+      setLinkDialogState({
+        isOpen: true,
+        initialUrl: currentHref,
+        isEditing,
+      });
+    };
+  }, [editor]);
+
+  const openLinkDialog = () => {
+    openLinkDialogRef.current();
+  };
+
+  const handleApplyLink = (href: string) => {
+    if (!editor) return;
+    if (editor.state.selection.empty && !editor.isActive('link')) {
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: 'text',
+          text: href,
+          marks: [{ type: 'link', attrs: { href } }],
+        })
+        .run();
+    } else {
+      editor.chain().focus().extendMarkRange('link').setLink({ href }).run();
+    }
+    setLinkDialogState((prev) => ({ ...prev, isOpen: false }));
+  };
+
+  const handleRemoveLink = () => {
+    editor?.chain().focus().extendMarkRange('link').unsetLink().run();
+    setLinkDialogState((prev) => ({ ...prev, isOpen: false }));
+  };
+
+  const handleCloseLinkDialog = () => {
+    setLinkDialogState((prev) => ({ ...prev, isOpen: false }));
+    editor?.commands.focus();
+  };
+
   // Debounced auto-save to localStorage on any editor state change
   useEffect(() => {
     if (!editor || !isInitialized.current) return;
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     saveTimeoutRef.current = setTimeout(() => {
+      const persistedCoverUrl = coverImageUrl.startsWith('blob:')
+        ? stableCoverImageUrlRef.current
+        : coverImageUrl;
+      const persistedCoverCaptions = persistedCoverUrl
+        ? coverCaptions
+        : createEmptyLocalizedMap();
       const serialized = serializeDraft({
         title: titles,
         subtitle: subtitles,
         content: contents,
-        cover_image_url: coverImageUrl,
+        cover_image_url: persistedCoverUrl,
+        cover_image_caption: persistedCoverCaptions,
         tags: tematicas,
         type: tipo,
         original_language: idiomaOriginal,
@@ -395,6 +499,7 @@ export default function ArticleEditor({
   }, [
     titles,
     subtitles,
+    coverCaptions,
     contents,
     coverImageUrl,
     tematicas,
@@ -433,7 +538,36 @@ export default function ArticleEditor({
               activeLangRef.current = monolingualLocale;
               setActiveLang(monolingualLocale);
             }
-            if (patch.coverImageUrl) setCoverImageUrl(patch.coverImageUrl);
+            const validDraftCoverUrl =
+              typeof patch.coverImageUrl === 'string' &&
+              !patch.coverImageUrl.trim().startsWith('blob:')
+                ? patch.coverImageUrl
+                : undefined;
+            const effectiveCoverUrl =
+              validDraftCoverUrl !== undefined ? validDraftCoverUrl : coverImageUrlRef.current;
+            const hasDraftCoverCaptions =
+              Boolean(effectiveCoverUrl) && Object.keys(patch.coverImageCaptions).length > 0;
+            const draftReplacesCover =
+              validDraftCoverUrl !== undefined &&
+              validDraftCoverUrl !== coverImageUrlRef.current;
+
+            if (validDraftCoverUrl !== undefined) {
+              coverUploadRevisionRef.current += 1;
+              coverCaptionRevisionRef.current += 1;
+              isUploadingCover.current = false;
+              coverImageUrlRef.current = validDraftCoverUrl;
+              stableCoverImageUrlRef.current = validDraftCoverUrl;
+              setCoverImageUrl(validDraftCoverUrl);
+            }
+            if (hasDraftCoverCaptions) {
+              coverCaptionRevisionRef.current += 1;
+              setCoverCaptions((prev) => ({
+                ...(draftReplacesCover ? createEmptyLocalizedMap() : prev),
+                ...patch.coverImageCaptions,
+              }));
+            } else if (draftReplacesCover) {
+              setCoverCaptions(createEmptyLocalizedMap());
+            }
             if (patch.tags) setTematicas(patch.tags);
             if (typeof patch.showIndex === 'boolean') setShowIndex(patch.showIndex);
             if (Object.keys(patch.contents).length > 0) {
@@ -509,14 +643,19 @@ export default function ArticleEditor({
         const safeCoverUrl =
           candidateCover && !candidateCover.startsWith('blob:') ? candidateCover : null;
 
+        const hasCoverCaption =
+          Boolean(safeCoverUrl) && Object.values(coverCaptions).some((v) => Boolean(v?.trim()));
+
         const result = await saveArticleAction({
           title: { ...titles },
           subtitle: hasSubtitle ? { ...subtitles } : null,
           content: draftContents,
           cover_image_url: safeCoverUrl,
+          cover_image_caption: hasCoverCaption ? { ...coverCaptions } : null,
           tags: tematicas,
           type: tipo,
           original_language: idiomaOriginal,
+          language_mode: languageMode,
           show_index: showIndex,
           action: EDITOR_ACTIONS.DRAFT,
           lang: routeLang,
@@ -557,36 +696,58 @@ export default function ArticleEditor({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const previousCoverUrl = coverImageUrl;
+    const previousCoverUrl = stableCoverImageUrlRef.current;
+    const uploadRevision = ++coverUploadRevisionRef.current;
+    coverCaptionRevisionRef.current += 1;
     isUploadingCover.current = true;
     const localPreview = URL.createObjectURL(file);
+    coverImageUrlRef.current = localPreview;
     setCoverImageUrl(localPreview);
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      toast.error(storageDict.sessionRequired);
+    const isCurrentUpload = () => coverUploadRevisionRef.current === uploadRevision;
+    const rollbackCover = () => {
+      if (!isCurrentUpload()) return;
+      coverUploadRevisionRef.current += 1;
+      coverCaptionRevisionRef.current += 1;
+      coverImageUrlRef.current = previousCoverUrl;
+      stableCoverImageUrlRef.current = previousCoverUrl;
       setCoverImageUrl(previousCoverUrl);
+      if (!previousCoverUrl) {
+        setCoverCaptions(createEmptyLocalizedMap());
+      }
       isUploadingCover.current = false;
-      URL.revokeObjectURL(localPreview);
       if (coverInputRef.current) coverInputRef.current.value = '';
-      return;
-    }
-
-    const targetPublicationId = await ensurePublicationId({
-      coverUrl: previousCoverUrl || null,
-    });
-    if (!targetPublicationId) {
-      setCoverImageUrl(previousCoverUrl);
-      isUploadingCover.current = false;
-      URL.revokeObjectURL(localPreview);
-      if (coverInputRef.current) coverInputRef.current.value = '';
-      return;
-    }
+    };
 
     try {
-      const { publicUrl } = await uploadStorageImage({
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        if (isCurrentUpload()) {
+          toast.error(storageDict.sessionRequired);
+          rollbackCover();
+        }
+        return;
+      }
+
+      if (!isCurrentUpload()) {
+        return;
+      }
+
+      const targetPublicationId = await ensurePublicationId({
+        coverUrl: previousCoverUrl || null,
+      });
+      if (!targetPublicationId) {
+        rollbackCover();
+        return;
+      }
+
+      if (!isCurrentUpload()) {
+        return;
+      }
+
+      const { publicUrl, path } = await uploadStorageImage({
         supabase,
         file,
         category: STORAGE_CATEGORIES.PUBLICATION_COVER,
@@ -594,17 +755,31 @@ export default function ArticleEditor({
         publicationId: targetPublicationId,
       });
 
-      uploadedCoverImages.current.push(publicUrl);
-      setCoverImageUrl(publicUrl);
+      if (isCurrentUpload()) {
+        uploadedCoverImages.current.push(publicUrl);
+        coverCaptionRevisionRef.current += 1;
+        coverImageUrlRef.current = publicUrl;
+        stableCoverImageUrlRef.current = publicUrl;
+        setCoverImageUrl(publicUrl);
+      } else {
+        const cleanupTarget = path || publicUrl;
+        if (cleanupTarget) {
+          void removeStorageImages(supabase, [cleanupTarget]).catch(console.error);
+        }
+      }
     } catch (err: unknown) {
-      toast.error(
-        getStorageUploadErrorMessage(err, storageDict, routeDict.dashboard.genericUploadError)
-      );
-      setCoverImageUrl(previousCoverUrl);
+      if (isCurrentUpload()) {
+        toast.error(
+          getStorageUploadErrorMessage(err, storageDict, routeDict.dashboard.genericUploadError)
+        );
+        rollbackCover();
+      }
     } finally {
       URL.revokeObjectURL(localPreview);
-      isUploadingCover.current = false;
-      if (coverInputRef.current) coverInputRef.current.value = '';
+      if (isCurrentUpload()) {
+        isUploadingCover.current = false;
+        if (coverInputRef.current) coverInputRef.current.value = '';
+      }
     }
   };
 
@@ -755,6 +930,8 @@ export default function ArticleEditor({
     const sourceHtml = editor.getHTML();
     const sourceTitulo = titles[activeLang] || '';
     const sourceSubtitulo = subtitles[activeLang] || '';
+    const translationCoverRevision = coverCaptionRevisionRef.current;
+    const sourceCoverCaption = coverImageUrlRef.current ? coverCaptions[activeLang] || '' : '';
 
     try {
       for (const targetLang of targetLangs) {
@@ -764,6 +941,7 @@ export default function ArticleEditor({
           body: JSON.stringify({
             title: sourceTitulo,
             subtitle: sourceSubtitulo,
+            coverImageCaption: sourceCoverCaption,
             htmlContent: sourceHtml && sourceHtml !== '<p></p>' ? sourceHtml : '',
             targetLanguage: targetLang,
           }),
@@ -788,6 +966,13 @@ export default function ArticleEditor({
         if (data.subtitle) {
           setSubtitles((prev) => ({ ...prev, [targetLang]: data.subtitle }));
         }
+        if (
+          data.coverImageCaption &&
+          coverCaptionRevisionRef.current === translationCoverRevision &&
+          Boolean(coverImageUrlRef.current)
+        ) {
+          setCoverCaptions((prev) => ({ ...prev, [targetLang]: data.coverImageCaption }));
+        }
         if (data.htmlContent) {
           setContents((prev) => ({ ...prev, [targetLang]: stripIndex(data.htmlContent) }));
         }
@@ -801,6 +986,19 @@ export default function ArticleEditor({
     }
   };
 
+  const resetCoverState = () => {
+    coverUploadRevisionRef.current += 1;
+    coverCaptionRevisionRef.current += 1;
+    isUploadingCover.current = false;
+    coverImageUrlRef.current = '';
+    stableCoverImageUrlRef.current = '';
+    setCoverImageUrl('');
+    setCoverCaptions(createEmptyLocalizedMap());
+    if (coverInputRef.current) {
+      coverInputRef.current.value = '';
+    }
+  };
+
   const handleClearAll = async () => {
     const ok = await confirm({
       title: dict.clearAllTitle,
@@ -811,16 +1009,20 @@ export default function ArticleEditor({
     });
 
     if (ok) {
+      resetCoverState();
       setTitles(createEmptyLocalizedMap());
       setSubtitles(createEmptyLocalizedMap());
       setContents(createEmptyLocalizedMap());
-      setCoverImageUrl('');
       setTematicas([]);
       setShowIndex(false);
       if (editor) {
         editor.commands.setContent('');
       }
     }
+  };
+
+  const handleRemoveCover = () => {
+    resetCoverState();
   };
 
   const validateForPublishOrReview = (): boolean => {
@@ -957,13 +1159,21 @@ export default function ArticleEditor({
       languageMode === 'monolingual'
         ? { [activeLang]: sanitizedContents[activeLang] ?? '' }
         : { ...sanitizedContents };
+    const safeCoverUrl = coverImageUrl.startsWith('blob:')
+      ? stableCoverImageUrlRef.current
+      : coverImageUrl;
+    const payloadCoverCaption: LocalizedString | null = !safeCoverUrl
+      ? null
+      : languageMode === 'monolingual'
+        ? { [activeLang]: coverCaptions[activeLang] ?? '' }
+        : { ...coverCaptions };
 
     const pathsToDelete = collectSupersededStoragePaths({
       initialContents: initialRawContents,
       finalContents: sanitizedContents,
       uploadedInlineUrls: uploadedInlineImages.current,
       savedCoverUrl: savedCoverUrlRef.current,
-      currentCoverUrl: coverImageUrl,
+      currentCoverUrl: safeCoverUrl,
       uploadedCoverUrls: uploadedCoverImages.current,
     });
 
@@ -974,7 +1184,8 @@ export default function ArticleEditor({
           title: payloadTitle,
           subtitle: payloadSubtitle,
           content: payloadContent,
-          cover_image_url: coverImageUrl,
+          cover_image_url: safeCoverUrl,
+          cover_image_caption: payloadCoverCaption,
           tags: tematicas,
           type: tipo,
           original_language: effectiveOriginalLanguage,
@@ -987,7 +1198,7 @@ export default function ArticleEditor({
           subtitulo_es: payloadSubtitle.es ?? '',
           contenido_gl: payloadContent.gl ?? '',
           contenido_es: payloadContent.es ?? '',
-          imagen_url: coverImageUrl,
+          imagen_url: safeCoverUrl,
           tematicas,
           tipo,
           idioma_original: effectiveOriginalLanguage,
@@ -1012,7 +1223,7 @@ export default function ArticleEditor({
         removeStorageImages(supabase, pathsToDelete).catch(console.error);
       }
 
-      savedCoverUrlRef.current = coverImageUrl;
+      savedCoverUrlRef.current = safeCoverUrl;
       uploadedCoverImages.current = [];
       uploadedInlineImages.current = [];
 
@@ -1065,6 +1276,17 @@ export default function ArticleEditor({
         />
       )}
 
+      {linkDialogState.isOpen && (
+        <EditorLinkDialog
+          routeLang={routeLang}
+          initialUrl={linkDialogState.initialUrl}
+          isEditingExistingLink={linkDialogState.isEditing}
+          onApply={handleApplyLink}
+          onRemove={handleRemoveLink}
+          onClose={handleCloseLinkDialog}
+        />
+      )}
+
       <div className="flex flex-grow relative">
         <div className="flex-grow w-full">
           <EditorToolbar
@@ -1075,6 +1297,7 @@ export default function ArticleEditor({
             publicationStatus={initialData?.status || initialData?.estado}
             isPublishing={isPublishing}
             showIndex={showIndex}
+            onOpenLink={openLinkDialog}
             onInsertImage={() => inlineImageRef.current?.click()}
             onInsertYoutube={insertYoutube}
             onInsertMath={insertMath}
@@ -1111,6 +1334,14 @@ export default function ArticleEditor({
               onChangeSubtitle={(val) =>
                 setSubtitles((prev) => ({ ...prev, [activeLang]: val }))
               }
+              coverImageUrl={coverImageUrl}
+              coverImageCaption={coverCaptions[activeLang] || ''}
+              onChangeCoverImageCaption={(val) => {
+                coverCaptionRevisionRef.current += 1;
+                setCoverCaptions((prev) => ({ ...prev, [activeLang]: val }));
+              }}
+              onReplaceCover={() => coverInputRef.current?.click()}
+              onRemoveCover={handleRemoveCover}
             />
 
             <div className="space-y-12 mt-12">
@@ -1155,6 +1386,7 @@ export default function ArticleEditor({
           subtitle={subtitles[activeLang] || ''}
           htmlContent={contents[activeLang] || ''}
           coverImageUrl={coverImageUrl}
+          coverImageCaption={coverImageUrl ? coverCaptions[activeLang] || '' : ''}
           tags={tematicas}
           publicationType={tipo}
           showIndex={showIndex}

@@ -26,6 +26,7 @@ import {
   hasAnyPermission,
   PERMISSIONS,
   PUBLICATION_COLS,
+  MAX_COVER_CAPTION_LENGTH,
   PUBLICATION_STATUSES,
   EDITOR_ACTIONS,
   isPublishAction,
@@ -53,6 +54,7 @@ export interface SaveArticleInput {
   subtitle?: LocalizedString | null;
   content: LocalizedString;
   cover_image_url?: string | null;
+  cover_image_caption?: LocalizedString | null;
   tags?: string[];
   type?: PublicationTypeValue | string;
   original_language?: Locale | string;
@@ -113,6 +115,86 @@ function getLocaleDisplayName(loc: Locale, edDict: { galician: string; spanish: 
   return loc === 'gl' ? edDict.galician : edDict.spanish;
 }
 
+const SUPABASE_HOST_RE = /^[a-z0-9-]+\.supabase\.co$/i;
+const COVER_URL_INVALID_CHARS_RE = /[\u0000-\u001F\u007F\s]/;
+const LOCAL_SUPABASE_STORAGE_PREFIX = '/storage/v1/object/public/media/';
+
+function isAllowedConfiguredSupabaseCoverUrl(parsed: URL): boolean {
+  const configuredRaw = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!configuredRaw) return false;
+
+  try {
+    const configured = new URL(configuredRaw);
+    if (configured.protocol === 'http:' && process.env.NODE_ENV === 'production') {
+      return false;
+    }
+    if (configured.protocol !== 'https:' && configured.protocol !== 'http:') {
+      return false;
+    }
+    if (parsed.origin !== configured.origin) {
+      return false;
+    }
+    if (!parsed.pathname.startsWith(LOCAL_SUPABASE_STORAGE_PREFIX)) {
+      return false;
+    }
+    if (configured.protocol === 'http:' && parsed.search !== '') {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Validates that a non-empty `cover_image_url` uses an allowed protocol and host
+ * matching `next.config.ts` `images.remotePatterns` (or configured Supabase storage)
+ * so transient `blob:` URLs, unsafe schemes, or disallowed origins cannot be persisted
+ * and crash `next/image` on article pages.
+ */
+function isValidCoverImageUrl(url: string): boolean {
+  if (!url || COVER_URL_INVALID_CHARS_RE.test(url)) {
+    return false;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+
+  if (parsed.username || parsed.password) {
+    return false;
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+
+  if (parsed.protocol === 'https:') {
+    if (
+      parsed.port === '' &&
+      (SUPABASE_HOST_RE.test(hostname) || hostname === 'lh3.googleusercontent.com')
+    ) {
+      return true;
+    }
+    return isAllowedConfiguredSupabaseCoverUrl(parsed);
+  }
+
+  if (parsed.protocol === 'http:' && process.env.NODE_ENV !== 'production') {
+    if (
+      (hostname === '127.0.0.1' || hostname === 'localhost') &&
+      parsed.port === '54321' &&
+      parsed.pathname.startsWith(LOCAL_SUPABASE_STORAGE_PREFIX) &&
+      parsed.search === ''
+    ) {
+      return true;
+    }
+    return isAllowedConfiguredSupabaseCoverUrl(parsed);
+  }
+
+  return false;
+}
+
 /**
  * Builds localized title payload containing only non-empty trimmed titles for active locales.
  * Never injects placeholder strings such as "Sen Título" / "Sin Título".
@@ -148,6 +230,35 @@ function buildSubtitlePayload(
   }
 
   return Object.keys(result).length > 0 ? result : null;
+}
+
+function buildCoverCaptionPayload(
+  caption: LocalizedString | null | undefined,
+  activeLocales: readonly Locale[],
+  coverImageUrl: string | null | undefined
+): { payload: LocalizedString | null; tooLong: boolean } {
+  if (!coverImageUrl?.trim() || !caption) {
+    return { payload: null, tooLong: false };
+  }
+
+  const result: Record<string, string> = {};
+  for (const loc of activeLocales) {
+    const val = caption[loc];
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (trimmed.length > MAX_COVER_CAPTION_LENGTH) {
+        return { payload: null, tooLong: true };
+      }
+      if (trimmed.length > 0) {
+        result[loc] = trimmed;
+      }
+    }
+  }
+
+  return {
+    payload: Object.keys(result).length > 0 ? result : null,
+    tooLong: false,
+  };
 }
 
 function buildContentPayload(
@@ -262,9 +373,26 @@ export async function saveArticleAction(
       languageMode === 'monolingual' ? [origLang] : i18n.locales;
     const pubType = normalizePublicationType(input.type);
 
+    const normalizedCoverUrl =
+      typeof input.cover_image_url === 'string'
+        ? input.cover_image_url.trim() || null
+        : null;
+    if (normalizedCoverUrl && !isValidCoverImageUrl(normalizedCoverUrl)) {
+      return { success: false, error: edDict.invalidCoverUrl };
+    }
+
     const titlePayload = buildTitlePayload(input.title, activeLocales);
     const subtitlePayload = buildSubtitlePayload(input.subtitle, activeLocales);
     const contentPayload = buildContentPayload(input.content, activeLocales);
+    const coverCaptionResult = buildCoverCaptionPayload(
+      input.cover_image_caption,
+      activeLocales,
+      normalizedCoverUrl
+    );
+
+    if (coverCaptionResult.tooLong) {
+      return { success: false, error: edDict.coverCaptionTooLong };
+    }
 
     if (targetStatus === PUBLICATION_STATUSES.DRAFT) {
       const hasAnyDraftData = activeLocales.some(
@@ -323,7 +451,8 @@ export async function saveArticleAction(
         [PUBLICATION_COLS.SUBTITLE]: subtitlePayload,
         [PUBLICATION_COLS.SLUG]: finalSlug,
         [PUBLICATION_COLS.CONTENT]: contentPayload,
-        [PUBLICATION_COLS.COVER_IMAGE_URL]: input.cover_image_url || null,
+        [PUBLICATION_COLS.COVER_IMAGE_URL]: normalizedCoverUrl,
+        [PUBLICATION_COLS.COVER_IMAGE_CAPTION]: coverCaptionResult.payload,
         [PUBLICATION_COLS.STATUS]: targetStatus,
         [PUBLICATION_COLS.PUBLISHED_AT]: targetPublishedAt,
         [PUBLICATION_COLS.UPDATED_AT]: new Date().toISOString(),
@@ -349,7 +478,8 @@ export async function saveArticleAction(
         [PUBLICATION_COLS.SLUG]: finalSlug,
         [PUBLICATION_COLS.CONTENT]: contentPayload,
         [PUBLICATION_COLS.AUTHOR_ID]: user.id,
-        [PUBLICATION_COLS.COVER_IMAGE_URL]: input.cover_image_url || null,
+        [PUBLICATION_COLS.COVER_IMAGE_URL]: normalizedCoverUrl,
+        [PUBLICATION_COLS.COVER_IMAGE_CAPTION]: coverCaptionResult.payload,
         [PUBLICATION_COLS.STATUS]: targetStatus,
         [PUBLICATION_COLS.PUBLISHED_AT]: publishedAt,
         [PUBLICATION_COLS.TYPE]: pubType,

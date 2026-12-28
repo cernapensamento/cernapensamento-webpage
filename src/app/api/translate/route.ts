@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenAI } from '@google/genai';
 import { getAuthenticatedUser } from '@/lib/auth';
-import { PERMISSIONS, hasPermission } from '@/lib/db/schema';
+import { MAX_COVER_CAPTION_LENGTH, PERMISSIONS, hasPermission } from '@/lib/db/schema';
 import { i18n, isSupportedLocale, getTranslationLanguageName } from '@/i18n-config';
 import { getDictionaryClient } from '@/dictionaries/client';
 
@@ -9,12 +9,27 @@ const MAX_TITLE_LENGTH = 500;
 const MAX_SUBTITLE_LENGTH = 1000;
 const MAX_HTML_LENGTH = 150000;
 
-const extractSection = (text: string, sectionMarker: string, nextMarker?: string) => {
+const extractSection = (
+  text: string,
+  sectionMarker: string,
+  nextMarkers?: string | string[]
+) => {
   const startIndex = text.indexOf(sectionMarker);
   if (startIndex === -1) return '';
   const start = startIndex + sectionMarker.length;
-  const end = nextMarker ? text.indexOf(nextMarker, start) : text.length;
-  return text.substring(start, end !== -1 ? end : text.length).trim();
+  const markers = !nextMarkers
+    ? []
+    : Array.isArray(nextMarkers)
+      ? nextMarkers
+      : [nextMarkers];
+  let end = text.length;
+  for (const marker of markers) {
+    const idx = text.indexOf(marker, start);
+    if (idx !== -1 && idx < end) {
+      end = idx;
+    }
+  }
+  return text.substring(start, end).trim();
 };
 
 export async function POST(req: Request) {
@@ -30,12 +45,33 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: authMessages.forbidden }, { status: 403 });
     }
 
-    const { title, subtitle, htmlContent, targetLanguage } = await req.json();
-    messages = getDictionaryClient(
-      isSupportedLocale(targetLanguage) ? targetLanguage : i18n.defaultLocale
-    ).translateApi;
+    const body: unknown = await req.json();
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: messages.missingContent }, { status: 400 });
+    }
 
-    if (!title && !subtitle && !htmlContent) {
+    const { title, subtitle, coverImageCaption, htmlContent, targetLanguage } =
+      body as Record<string, unknown>;
+    const targetDict = getDictionaryClient(
+      isSupportedLocale(targetLanguage) ? targetLanguage : i18n.defaultLocale
+    );
+    messages = targetDict.translateApi;
+
+    const hasInvalidFieldType = [title, subtitle, coverImageCaption, htmlContent].some(
+      (value) => value !== undefined && value !== null && typeof value !== 'string'
+    );
+    if (hasInvalidFieldType) {
+      return NextResponse.json({ error: messages.missingContent }, { status: 400 });
+    }
+
+    const normalizedTitle = typeof title === 'string' ? title : '';
+    const normalizedSubtitle = typeof subtitle === 'string' ? subtitle : '';
+    const normalizedCoverCaption =
+      typeof coverImageCaption === 'string' ? coverImageCaption : '';
+    const normalizedHtmlContent = typeof htmlContent === 'string' ? htmlContent : '';
+    const hasCoverCaption = normalizedCoverCaption.trim().length > 0;
+
+    if (!normalizedTitle && !normalizedSubtitle && !hasCoverCaption && !normalizedHtmlContent) {
       return NextResponse.json({ error: messages.missingContent }, { status: 400 });
     }
 
@@ -44,9 +80,10 @@ export async function POST(req: Request) {
     }
 
     if (
-      (title && typeof title === 'string' && title.length > MAX_TITLE_LENGTH) ||
-      (subtitle && typeof subtitle === 'string' && subtitle.length > MAX_SUBTITLE_LENGTH) ||
-      (htmlContent && typeof htmlContent === 'string' && htmlContent.length > MAX_HTML_LENGTH)
+      normalizedTitle.length > MAX_TITLE_LENGTH ||
+      normalizedSubtitle.length > MAX_SUBTITLE_LENGTH ||
+      normalizedCoverCaption.length > MAX_COVER_CAPTION_LENGTH ||
+      normalizedHtmlContent.length > MAX_HTML_LENGTH
     ) {
       return NextResponse.json({ error: messages.payloadTooLarge }, { status: 413 });
     }
@@ -59,18 +96,24 @@ export async function POST(req: Request) {
 
     const ai = new GoogleGenAI({ apiKey });
     const langName = getTranslationLanguageName(targetLanguage);
-    
+    const coverCaptionPromptSection = hasCoverCaption
+      ? '\n---COVER_CAPTION---\n[translated cover image caption here]'
+      : '';
+
     const systemPrompt = `You are an expert translator specialized in literary and journalistic articles. Translate the user's text to ${langName}. The user will provide their content with separators.
 CRITICAL: You MUST preserve ALL HTML tags, inline styles (such as style="text-align: justify;"), classes, ids, and attributes EXACTLY as they appear. Do not remove or alter any HTML formatting or style attributes.
 You MUST return the translated content using the EXACT SAME separators:
 ---TITLE---
 [translated title here]
 ---SUBTITLE---
-[translated subtitle here]
+[translated subtitle here]${coverCaptionPromptSection}
 ---HTMLCONTENT---
 [translated html content here, keep all HTML tags and style attributes exactly as they are]`;
 
-    const payload = `---TITLE---\n${title || ''}\n---SUBTITLE---\n${subtitle || ''}\n---HTMLCONTENT---\n${htmlContent || ''}`;
+    const coverCaptionPayloadSection = hasCoverCaption
+      ? `\n---COVER_CAPTION---\n${normalizedCoverCaption}`
+      : '';
+    const payload = `---TITLE---\n${normalizedTitle}\n---SUBTITLE---\n${normalizedSubtitle}${coverCaptionPayloadSection}\n---HTMLCONTENT---\n${normalizedHtmlContent}`;
 
     const response = await ai.models.generateContent({
       model: 'gemini-3.5-flash-lite',
@@ -82,11 +125,37 @@ You MUST return the translated content using the EXACT SAME separators:
     });
 
     const translatedText = response.text || '';
+    const translatedCoverCaption = hasCoverCaption
+      ? extractSection(translatedText, '---COVER_CAPTION---', '---HTMLCONTENT---')
+      : '';
+
+    if (hasCoverCaption) {
+      if (!translatedCoverCaption) {
+        return NextResponse.json({ error: messages.translateFailed }, { status: 502 });
+      }
+      if (translatedCoverCaption.length > MAX_COVER_CAPTION_LENGTH) {
+        return NextResponse.json(
+          { error: targetDict.articleEditor.coverCaptionTooLong },
+          { status: 422 }
+        );
+      }
+    }
 
     // Parse the separator-based format
     return NextResponse.json({
-      title: extractSection(translatedText, '---TITLE---', '---SUBTITLE---'),
-      subtitle: extractSection(translatedText, '---SUBTITLE---', '---HTMLCONTENT---'),
+      title: extractSection(
+        translatedText,
+        '---TITLE---',
+        hasCoverCaption
+          ? ['---SUBTITLE---', '---COVER_CAPTION---', '---HTMLCONTENT---']
+          : ['---SUBTITLE---', '---HTMLCONTENT---']
+      ),
+      subtitle: extractSection(
+        translatedText,
+        '---SUBTITLE---',
+        hasCoverCaption ? ['---COVER_CAPTION---', '---HTMLCONTENT---'] : '---HTMLCONTENT---'
+      ),
+      coverImageCaption: translatedCoverCaption,
       htmlContent: extractSection(translatedText, '---HTMLCONTENT---'),
     });
   } catch (error: unknown) {
