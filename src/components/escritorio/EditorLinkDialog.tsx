@@ -103,7 +103,7 @@ export default function EditorLinkDialog({
             onClick={onClose}
             className="w-8 h-8 flex items-center justify-center text-charcoal/60 hover:text-charcoal hover:bg-lines/30 transition-colors cursor-pointer"
           >
-            <span className="material-symbols-outlined text-[20px]">close</span>
+            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
           </button>
         </div>
 
