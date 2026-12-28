@@ -425,4 +425,91 @@ describe('POST /api/translate', () => {
       expect(json.coverImageCaption).toBe('');
     }
   });
+
+  it('extracts title, coverImageCaption, and htmlContent cleanly when Gemini omits ---SUBTITLE---', async () => {
+    vi.spyOn(auth, 'getAuthenticatedUser').mockResolvedValue({
+      user: { id: 'writer-1' } as unknown as User,
+      profile: null,
+      roles: [USER_ROLES.MEMBER],
+      permissions: resolvePermissionsForRoles([USER_ROLES.MEMBER]),
+    });
+
+    mockGenerateContent.mockResolvedValueOnce({
+      text: '---TITLE---\nTítulo sen subtítulo\n---COVER_CAPTION---\nPé de foto traducido\n---HTMLCONTENT---\n<p>Contido traducido</p>',
+    });
+
+    const withCaptionReq = new Request('http://localhost:3000/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Título sin subtítulo',
+        coverImageCaption: 'Pie de foto original',
+        htmlContent: '<p>Contenido original</p>',
+        targetLanguage: 'gl',
+      }),
+    });
+
+    const withCaptionRes = await POST(withCaptionReq);
+    expect(withCaptionRes.status).toBe(200);
+    expect(await withCaptionRes.json()).toEqual({
+      title: 'Título sen subtítulo',
+      subtitle: '',
+      coverImageCaption: 'Pé de foto traducido',
+      htmlContent: '<p>Contido traducido</p>',
+    });
+
+    mockGenerateContent.mockResolvedValueOnce({
+      text: '---TITLE---\nTítulo sen subtítulo nin portada\n---HTMLCONTENT---\n<p>Contido traducido</p>',
+    });
+
+    const withoutCaptionReq = new Request('http://localhost:3000/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Título sin subtítulo ni portada',
+        htmlContent: '<p>Contenido original</p>',
+        targetLanguage: 'gl',
+      }),
+    });
+
+    const withoutCaptionRes = await POST(withoutCaptionReq);
+    expect(withoutCaptionRes.status).toBe(200);
+    expect(await withoutCaptionRes.json()).toEqual({
+      title: 'Título sen subtítulo nin portada',
+      subtitle: '',
+      coverImageCaption: '',
+      htmlContent: '<p>Contido traducido</p>',
+    });
+  });
+
+  it('rejects non-string title, subtitle, coverImageCaption, and htmlContent inputs without calling Gemini', async () => {
+    vi.spyOn(auth, 'getAuthenticatedUser').mockResolvedValue({
+      user: { id: 'writer-1' } as unknown as User,
+      profile: null,
+      roles: [USER_ROLES.MEMBER],
+      permissions: resolvePermissionsForRoles([USER_ROLES.MEMBER]),
+    });
+
+    const invalidPayloads = [
+      { title: { malicious: 'object' }, targetLanguage: 'gl' },
+      { title: ['a'.repeat(1000)], targetLanguage: 'gl' },
+      { title: 'Valid Title', subtitle: { nested: true }, targetLanguage: 'gl' },
+      { title: 'Valid Title', subtitle: 12345, targetLanguage: 'gl' },
+      { title: 'Valid Title', coverImageCaption: ['caption'], targetLanguage: 'gl' },
+      { title: 'Valid Title', htmlContent: ['<p>' + 'x'.repeat(200000) + '</p>'], targetLanguage: 'gl' },
+      { title: 'Valid Title', htmlContent: { html: '<p>obj</p>' }, targetLanguage: 'gl' },
+    ];
+
+    for (const payload of invalidPayloads) {
+      const req = new Request('http://localhost:3000/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(400);
+      expect(mockGenerateContent).not.toHaveBeenCalled();
+    }
+  });
 });

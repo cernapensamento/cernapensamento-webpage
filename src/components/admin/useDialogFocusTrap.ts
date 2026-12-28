@@ -1,21 +1,7 @@
 'use client';
 
 import { useEffect, type RefObject } from 'react';
-
-const FOCUSABLE_SELECTOR = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled]):not([type="hidden"])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(', ');
-
-function getFocusableElements(container: HTMLElement): HTMLElement[] {
-  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (el) => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true'
-  );
-}
+import { getFocusableElements, trapDialogTabKey } from '@/lib/utils/focusTrap';
 
 /**
  * Manages accessible dialog focus: moves initial focus into `containerRef` on open,
@@ -43,30 +29,7 @@ export function useDialogFocusTrap(
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab') return;
-      const currentContainer = containerRef.current;
-      if (!currentContainer) return;
-
-      const focusables = getFocusableElements(currentContainer);
-      if (focusables.length === 0) {
-        event.preventDefault();
-        currentContainer.focus();
-        return;
-      }
-
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const active = document.activeElement as HTMLElement | null;
-
-      if (event.shiftKey) {
-        if (!active || active === first || !currentContainer.contains(active)) {
-          event.preventDefault();
-          last.focus();
-        }
-      } else if (!active || active === last || !currentContainer.contains(active)) {
-        event.preventDefault();
-        first.focus();
-      }
+      trapDialogTabKey(event, containerRef.current);
     };
 
     document.addEventListener('keydown', handleKeyDown);

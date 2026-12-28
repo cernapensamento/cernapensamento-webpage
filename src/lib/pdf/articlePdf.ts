@@ -502,14 +502,43 @@ function inlineRuns(nodes: ChildNode[], style: InlineStyle = {}): Run[] {
   return runs;
 }
 
+const QUOTE_BLOCK_CONTAINERS = new Set([
+  'blockquote',
+  'div',
+  'section',
+  'article',
+  'main',
+  'header',
+  'footer',
+  'aside',
+  'figure',
+  'figcaption',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'pre',
+  'li',
+]);
+
 /**
  * Appends nonempty quote paragraphs and list items to `out` in document order.
  */
 function collectQuoteParagraphs(nodes: ChildNode[], out: Run[][]): void {
+  let inlineBuffer: ChildNode[] = [];
+
+  const flushInline = () => {
+    if (inlineBuffer.length === 0) return;
+    const runs = mergeRuns(inlineRuns(inlineBuffer, { italic: true }));
+    if (runs.length > 0) out.push(runs);
+    inlineBuffer = [];
+  };
+
   for (const node of nodes) {
     if (node.type === 'text') {
-      const runs = mergeRuns([{ text: cleanInline(node.data), style: { italic: true } }]);
-      if (runs.length > 0) out.push(runs);
+      inlineBuffer.push(node);
       continue;
     }
 
@@ -518,12 +547,14 @@ function collectQuoteParagraphs(nodes: ChildNode[], out: Run[][]): void {
     const name = node.name.toLowerCase();
 
     if (name === 'p') {
+      flushInline();
       const runs = mergeRuns(inlineRuns(node.children));
       if (runs.length > 0) out.push(runs);
       continue;
     }
 
     if (name === 'ul' || name === 'ol') {
+      flushInline();
       for (const child of node.children) {
         if (child.type === 'tag' && child.name.toLowerCase() === 'li') {
           const runs = mergeRuns(inlineRuns(child.children));
@@ -539,6 +570,7 @@ function collectQuoteParagraphs(nodes: ChildNode[], out: Run[][]): void {
           (node.attribs.class || '').includes('katex-display'))) ||
       node.attribs['data-type'] === 'block-math'
     ) {
+      flushInline();
       const latex = node.attribs['data-latex'] || findTexAnnotation(node) || textOf(node).trim();
       const formatted = formatMathText(latex);
       if (formatted) {
@@ -547,10 +579,16 @@ function collectQuoteParagraphs(nodes: ChildNode[], out: Run[][]): void {
       continue;
     }
 
-    if (name === 'br') continue;
+    if (QUOTE_BLOCK_CONTAINERS.has(name)) {
+      flushInline();
+      collectQuoteParagraphs(node.children, out);
+      continue;
+    }
 
-    collectQuoteParagraphs(node.children, out);
+    inlineBuffer.push(node);
   }
+
+  flushInline();
 }
 
 function tableRows(table: Element): string[][] {

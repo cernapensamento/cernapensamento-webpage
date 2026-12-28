@@ -491,6 +491,7 @@
     "replaceCover": "Substituír portada",
     "removeCover": "Eliminar portada",
     "coverCaptionTooLong": "O pé de foto da portada non pode superar os 500 caracteres.",
+    "invalidCoverUrl": "A URL da imaxe de portada non é válida ou procede dun dominio non permitido.",
     "noTitle": "Sen Título",
     "preview": "Vista Previa",
     "defaultEditorContent": "<p>A natureza do pensamento contemporáneo esixe unha pausa deliberada...</p>",
