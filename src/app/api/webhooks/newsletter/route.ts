@@ -21,6 +21,55 @@ import {
   getSiteBaseUrl,
 } from '@/lib/email/newsletter';
 
+const EMAIL_PII_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const MAX_SENTRY_ERROR_MESSAGE_LENGTH = 300;
+const SENTRY_FLUSH_TIMEOUT_MS = 2000;
+
+interface ChunkDispatchResult {
+  chunkIndex: number;
+  success?: boolean;
+  count?: number;
+  data?: unknown;
+  error?: unknown;
+}
+
+function redactEmailPii(text: string): string {
+  return text
+    .replace(EMAIL_PII_PATTERN, '[redacted-email]')
+    .slice(0, MAX_SENTRY_ERROR_MESSAGE_LENGTH);
+}
+
+function buildSafeSentryChunkErrors(results: ChunkDispatchResult[]) {
+  return results
+    .filter((entry) => entry.error !== undefined)
+    .map((entry) => {
+      const err = entry.error;
+      if (err && typeof err === 'object') {
+        const record = err as Record<string, unknown>;
+        return {
+          chunkIndex: entry.chunkIndex,
+          name: typeof record.name === 'string' ? record.name : undefined,
+          statusCode: typeof record.statusCode === 'number' ? record.statusCode : undefined,
+          message:
+            typeof record.message === 'string' ? redactEmailPii(record.message) : undefined,
+        };
+      }
+      return {
+        chunkIndex: entry.chunkIndex,
+        message: redactEmailPii(String(err)),
+      };
+    });
+}
+
+async function captureAndFlushSentry(capture: () => void): Promise<void> {
+  try {
+    capture();
+    await Sentry.flush(SENTRY_FLUSH_TIMEOUT_MS);
+  } catch {
+    // Never let observability failures disrupt webhook error responses
+  }
+}
+
 /**
  * Authorizes a publication webhook with a Bearer secret, claims an unsent record
  * for a published event, and sends subscriber emails in batches of at most 100.
@@ -183,7 +232,7 @@ export async function POST(request: NextRequest) {
 
     // 9. Send in Chunks of 100 (Resend batch limit is 100 items per request)
     const CHUNK_SIZE = 100;
-    const results = [];
+    const results: ChunkDispatchResult[] = [];
     let successfulDispatches = 0;
 
     for (let i = 0; i < emailBatch.length; i += CHUNK_SIZE) {
@@ -205,20 +254,19 @@ export async function POST(request: NextRequest) {
 
     if (successfulDispatches === 0) {
       console.error('[Newsletter Webhook] Ningún correo foi enviado correctamente. Liberando claim.');
-      try {
+      const failedPublicationId = claimedPublicationId;
+      await releasePublicationNewsletterClaim(failedPublicationId);
+      claimedPublicationId = null;
+      await captureAndFlushSentry(() => {
         Sentry.captureMessage('Newsletter webhook failed to dispatch any emails', {
           level: 'error',
           extra: {
-            publicationId: claimedPublicationId,
+            publicationId: failedPublicationId,
             totalSubscribers: emailBatch.length,
-            results,
+            chunkErrors: buildSafeSentryChunkErrors(results),
           },
         });
-      } catch {
-        // Never let observability failures disrupt claim release
-      }
-      await releasePublicationNewsletterClaim(claimedPublicationId);
-      claimedPublicationId = null;
+      });
       return NextResponse.json(
         {
           error: webhookMessages.allDispatchesFailed,
@@ -243,16 +291,19 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     console.error('[Newsletter Webhook] Erro crítico non controlado:', error);
-    try {
+    const failedPublicationId = claimedPublicationId;
+    if (failedPublicationId) {
+      try {
+        await releasePublicationNewsletterClaim(failedPublicationId);
+      } catch (releaseError) {
+        console.error('[Newsletter Webhook] Failed to release claim during error handling:', releaseError);
+      }
+    }
+    await captureAndFlushSentry(() => {
       Sentry.captureException(error, {
-        extra: { publicationId: claimedPublicationId },
+        extra: { publicationId: failedPublicationId },
       });
-    } catch {
-      // Never let observability failures disrupt claim release
-    }
-    if (claimedPublicationId) {
-      await releasePublicationNewsletterClaim(claimedPublicationId);
-    }
+    });
     return NextResponse.json({ error: webhookMessages.internalError }, { status: 500 });
   }
 }
