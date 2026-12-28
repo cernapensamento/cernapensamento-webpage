@@ -17,9 +17,16 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('next/image', () => ({
   default: (props: Record<string, unknown>) => {
-    const { alt, src } = props;
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img alt={String(alt ?? '')} src={String(src ?? '')} />;
+    const { alt, src, sizes, unoptimized } = props;
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        alt={String(alt ?? '')}
+        src={String(src ?? '')}
+        sizes={typeof sizes === 'string' ? sizes : undefined}
+        data-unoptimized={unoptimized ? 'true' : undefined}
+      />
+    );
   },
 }));
 
@@ -305,5 +312,24 @@ describe('ArticuloPage & generateMetadata — monolingual and bilingual display 
     // Close via Escape
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('renders the w-auto cover image unoptimized so Next.js srcset width descriptors do not shrink natural dimensions on high-DPR or cached lightbox loads', async () => {
+    const pub = makePublication({
+      slug: 'verwertungsprozess-o-mecanismo',
+      title: { gl: 'Verwertungsprozess. O Mecanismo.' },
+      cover_image_url: 'https://example.com/cover-600x970.webp',
+    });
+    mockGetPublicationBySlug.mockResolvedValue(pub);
+
+    const ui = await ArticuloPage({
+      params: Promise.resolve({ lang: 'gl', slug: 'verwertungsprozess-o-mecanismo' }),
+    });
+    const { container } = render(ui);
+
+    const coverImg = container.querySelector('figure[data-lightbox-cover="true"] img');
+    expect(coverImg).toBeInTheDocument();
+    expect(coverImg).toHaveAttribute('data-unoptimized', 'true');
+    expect(coverImg).not.toHaveAttribute('sizes');
   });
 });
