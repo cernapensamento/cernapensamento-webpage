@@ -3,6 +3,16 @@ import { NextRequest } from 'next/server';
 import { PUBLICATION_STATUSES, PUBLICATION_TYPES } from '@/lib/db/schema';
 import { POST } from './route';
 
+const mockSentryCaptureMessage = vi.fn();
+const mockSentryCaptureException = vi.fn();
+const mockSentryFlush = vi.fn().mockResolvedValue(true);
+
+vi.mock('@sentry/nextjs', () => ({
+  captureMessage: (...args: unknown[]) => mockSentryCaptureMessage(...args),
+  captureException: (...args: unknown[]) => mockSentryCaptureException(...args),
+  flush: (...args: unknown[]) => mockSentryFlush(...args),
+}));
+
 const mockResendBatchSend = vi.fn();
 vi.mock('resend', () => {
   return {
@@ -375,5 +385,69 @@ describe('Newsletter Webhook API Route (/api/webhooks/newsletter)', () => {
     const [batch] = mockResendBatchSend.mock.calls[0];
     expect(batch[0].subject).not.toMatch(/[\r\n]/);
     expect(batch[0].subject).toContain('Verwertungsprozess. O Mecanismo.');
+  });
+
+  it('redacts subscriber email PII from Sentry chunkErrors and flushes after releasing claim on total dispatch failure', async () => {
+    mockResendBatchSend.mockResolvedValueOnce({
+      data: null,
+      error: {
+        name: 'validation_error',
+        statusCode: 422,
+        message: 'Invalid recipient lector1@cerna.org in batch payload',
+      },
+    });
+
+    const req = createRequest(
+      { record: { id: 'pub-uuid-1', status: PUBLICATION_STATUSES.PUBLISHED } },
+      `Bearer ${WEBHOOK_SECRET}`
+    );
+
+    const res = await POST(req);
+    expect(res.status).toBe(500);
+
+    // Claim acquired (1) + claim released (2)
+    expect(mockPublicationsUpdate).toHaveBeenCalledTimes(2);
+    expect(mockPublicationsUpdate).toHaveBeenLastCalledWith({ newsletter_sent_at: null });
+
+    expect(mockSentryCaptureMessage).toHaveBeenCalledTimes(1);
+    const [message, context] = mockSentryCaptureMessage.mock.calls[0];
+    expect(message).toBe('Newsletter webhook failed to dispatch any emails');
+    expect(context).toEqual({
+      level: 'error',
+      extra: {
+        publicationId: 'pub-uuid-1',
+        totalSubscribers: 2,
+        chunkErrors: [
+          {
+            chunkIndex: 0,
+            name: 'validation_error',
+            statusCode: 422,
+            message: 'Invalid recipient [redacted-email] in batch payload',
+          },
+        ],
+      },
+    });
+    expect(JSON.stringify(context)).not.toContain('lector1@cerna.org');
+    expect(mockSentryFlush).toHaveBeenCalledWith(2000);
+  });
+
+  it('releases claim and captures/flushes Sentry on unhandled exceptions even if Sentry flush throws', async () => {
+    mockRpc.mockRejectedValueOnce(new Error('Unexpected RPC crash'));
+    mockSentryFlush.mockRejectedValueOnce(new Error('Sentry transport offline'));
+
+    const req = createRequest(
+      { record: { id: 'pub-uuid-1', status: PUBLICATION_STATUSES.PUBLISHED } },
+      `Bearer ${WEBHOOK_SECRET}`
+    );
+
+    const res = await POST(req);
+    expect(res.status).toBe(500);
+    expect(mockPublicationsUpdate).toHaveBeenCalledTimes(2);
+    expect(mockPublicationsUpdate).toHaveBeenLastCalledWith({ newsletter_sent_at: null });
+    expect(mockSentryCaptureException).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Unexpected RPC crash' }),
+      { extra: { publicationId: 'pub-uuid-1' } }
+    );
+    expect(mockSentryFlush).toHaveBeenCalledWith(2000);
   });
 });

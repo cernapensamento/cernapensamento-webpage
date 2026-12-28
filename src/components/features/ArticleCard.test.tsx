@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { PUBLICATION_TYPES } from '@/lib/db/schema';
 import ArticleCard, { type ArticleCardData } from './ArticleCard';
 
 vi.mock('next/link', () => ({
@@ -37,7 +38,7 @@ vi.mock('next/image', () => ({
 const longTitleArticle: ArticleCardData = {
   id: 'long-title-1',
   slug: 'verwertungsprozess-o-mecanismo',
-  type: 'article',
+  type: PUBLICATION_TYPES.ARTICLE,
   original_language: 'gl',
   title: { gl: 'Verwertungsprozess. O Mecanismo.' },
   subtitle: { gl: 'A nova novela breve de Alberte Momán' },

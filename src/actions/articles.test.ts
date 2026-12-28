@@ -216,8 +216,8 @@ describe('saveArticleAction', () => {
     const result = await saveArticleAction({
       ...baseInput,
       title: {
-        gl: 'Verwertungsprozess.\nO Mecanismo.',
-        es: 'Verwertungsprozess.\r\nEl Mecanismo.',
+        gl: 'Verwertungsprozess.\nO\u0000Mecanismo.',
+        es: 'Verwertungsprozess.\r\nEl\u0085Mecanismo.',
       },
       action: EDITOR_ACTIONS.PUBLISH,
     });

@@ -43,6 +43,7 @@ import {
   updatePublicationSlugIfNeeded,
 } from '@/lib/utils/slug';
 import { stripIndex } from '@/lib/editor/generateIndex';
+import { sanitizeEmailHeaderValue } from '@/lib/email/headers';
 import {
   cleanupPublicationImages,
   sweepPublicationStorageFolder,
@@ -210,7 +211,7 @@ function buildTitlePayload(
   for (const loc of activeLocales) {
     const val = inputTitle[loc];
     if (typeof val === 'string') {
-      const normalized = val.replace(/[\r\n\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const normalized = sanitizeEmailHeaderValue(val);
       if (normalized.length > 0) {
         payload[loc] = normalized;
       }
