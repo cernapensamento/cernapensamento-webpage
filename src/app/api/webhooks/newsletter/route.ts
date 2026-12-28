@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import * as Sentry from '@sentry/nextjs';
 import { Resend } from 'resend';
 import { getDictionary } from '@/dictionaries';
 import { getDictionaryClient } from '@/dictionaries/client';
@@ -204,6 +205,18 @@ export async function POST(request: NextRequest) {
 
     if (successfulDispatches === 0) {
       console.error('[Newsletter Webhook] Ningún correo foi enviado correctamente. Liberando claim.');
+      try {
+        Sentry.captureMessage('Newsletter webhook failed to dispatch any emails', {
+          level: 'error',
+          extra: {
+            publicationId: claimedPublicationId,
+            totalSubscribers: emailBatch.length,
+            results,
+          },
+        });
+      } catch {
+        // Never let observability failures disrupt claim release
+      }
       await releasePublicationNewsletterClaim(claimedPublicationId);
       claimedPublicationId = null;
       return NextResponse.json(
@@ -230,6 +243,13 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     console.error('[Newsletter Webhook] Erro crítico non controlado:', error);
+    try {
+      Sentry.captureException(error, {
+        extra: { publicationId: claimedPublicationId },
+      });
+    } catch {
+      // Never let observability failures disrupt claim release
+    }
     if (claimedPublicationId) {
       await releasePublicationNewsletterClaim(claimedPublicationId);
     }

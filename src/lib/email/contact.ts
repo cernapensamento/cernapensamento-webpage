@@ -1,5 +1,6 @@
 import { getDictionaryClient } from '@/dictionaries/client';
 import { resolveLocale } from '@/i18n-config';
+import { sanitizeEmailHeaderValue } from './headers';
 
 /**
  * Escapes ampersands, angle brackets, and quotes in contact fields for email HTML.
@@ -72,8 +73,14 @@ ${emailDict.messageLabel}:
 ${cleanMessage}
 `;
 
+  const headerSubject = sanitizeEmailHeaderValue(cleanSubject) || emailDict.defaultSubject;
+  const headerFullName = sanitizeEmailHeaderValue(cleanFullName);
+  const subjectHeader = headerFullName
+    ? sanitizeEmailHeaderValue(`${emailDict.subjectPrefix} ${headerSubject} - ${headerFullName}`)
+    : sanitizeEmailHeaderValue(`${emailDict.subjectPrefix} ${headerSubject}`);
+
   return {
-    subject: `${emailDict.subjectPrefix} ${cleanSubject} - ${cleanFullName}`,
+    subject: subjectHeader,
     html,
     text,
     defaultAttachmentName: emailDict.defaultAttachmentName,

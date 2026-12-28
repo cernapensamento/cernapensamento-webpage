@@ -327,4 +327,53 @@ describe('Newsletter Webhook API Route (/api/webhooks/newsletter)', () => {
     expect(batch[0].html).toContain('/es/articulo/ensayo-solo-espanol');
     expect(batch[0].text).toContain('Subtítulo español');
   });
+
+  it('sanitizes multiline publication titles so Resend does not reject the subject with 422', async () => {
+    mockPublicationsMaybeSingle.mockResolvedValueOnce({
+      data: {
+        id: 'ad5283c7-b3e1-4688-961c-63be8a8db14e',
+        title: { gl: 'Verwertungsprozess.\nO Mecanismo.' },
+        subtitle: { gl: 'A nova novela breve de Alberte Momán' },
+        slug: 'verwertungsprozess-o-mecanismo-cr8qmi',
+        original_language: 'gl',
+        type: PUBLICATION_TYPES.ARTICLE,
+        author_id: 'author-uuid-1',
+      },
+      error: null,
+    });
+
+    mockResendBatchSend.mockImplementationOnce(async (batch: Array<{ subject: string }>) => {
+      if (batch.some((item) => /[\r\n]/.test(item.subject))) {
+        return {
+          data: null,
+          error: {
+            message: 'The `\\n` is not allowed in the `subject` field.',
+            name: 'validation_error',
+            statusCode: 422,
+          },
+        };
+      }
+      return {
+        data: batch.map((_, idx) => ({ id: `email-${idx + 1}` })),
+        error: null,
+      };
+    });
+
+    const req = createRequest(
+      { record: { id: 'ad5283c7-b3e1-4688-961c-63be8a8db14e', status: PUBLICATION_STATUSES.PUBLISHED } },
+      `Bearer ${WEBHOOK_SECRET}`
+    );
+
+    const res = await POST(req);
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.success).toBe(true);
+    expect(json.successfulDispatches).toBe(2);
+    expect(mockPublicationsUpdate).toHaveBeenCalledTimes(1);
+
+    const [batch] = mockResendBatchSend.mock.calls[0];
+    expect(batch[0].subject).not.toMatch(/[\r\n]/);
+    expect(batch[0].subject).toContain('Verwertungsprozess. O Mecanismo.');
+  });
 });
