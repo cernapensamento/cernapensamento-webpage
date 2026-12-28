@@ -18,7 +18,7 @@ Configured inside `src/components/escritorio/ArticleEditor.tsx` and persisted lo
 | **`ArticleIndexExtension.ts`** | Legacy inline `<nav data-type="article-index">` TipTap node preserved for editor/document backward compatibility; new publications control TOC visibility cleanly through the boolean `publications.show_index` flag. |
 
 ### Companion Editorial Controls (`src/components/escritorio/`, `src/components/forms/`)
-- **`EditarArticuloForm.tsx`:** Manages dual-language fields (`title`, `subtitle`, `cover_image_caption`, `content` across `gl` and `es`), original language selector, `type` (`article`, `essay`, `poetry`, `narrative`, `news`), `show_index` toggle, cover image WebP uploader (`max 1600x1200`), and invokes `/api/translate` (`gemini-3.5-flash-lite`) to translate between Galician and Spanish.
+- **`EditarArticuloForm.tsx`:** Manages bilingual fields (`title`, `subtitle`, `cover_image_caption`, `content` across `gl` and `es`), original language selector, `type` (`article`, `essay`, `poetry`, `narrative`, `news`), `show_index` toggle, cover image WebP uploader (`max 1600x1200`), and invokes `/api/translate` (`gemini-3.5-flash-lite`) to translate between Galician and Spanish.
 - **`EditorLinkDialog.tsx`:** Accessible modal dialog (toolbar button and `Ctrl`/`Cmd+K`) for inserting, editing, and removing hyperlinks across body text and inline figure captions using `normalizeArticleUrl()`.
 - **`TagManager.tsx`:** Attaches and creates bilingual taxonomy tags (`tags`, `tag_translations`, `publication_tags`).
 - **`ReviewActionBar.tsx`:** Renders on the client inside `/articulo/[slug]` for `founder` and `admin` roles to approve, reject, or inspect editorial submissions without breaking ISR on the page route.

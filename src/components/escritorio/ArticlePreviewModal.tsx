@@ -67,9 +67,10 @@ export default function ArticlePreviewModal({
       className="fixed inset-0 z-[150] overflow-y-auto bg-parchment animate-in fade-in duration-200"
       onClick={(e) => {
         const target = (e.target as HTMLElement).closest('a');
-        if (target?.hash?.startsWith('#')) {
+        const rawHref = target?.getAttribute('href');
+        if (rawHref?.startsWith('#')) {
           e.preventDefault();
-          scrollToPreviewHeading(previewContainerRef.current, target.hash);
+          scrollToPreviewHeading(previewContainerRef.current, rawHref);
         }
       }}
     >

@@ -278,7 +278,16 @@ describe('ArticuloPage & generateMetadata — monolingual and bilingual display 
     const ui = await ArticuloPage({
       params: Promise.resolve({ lang: 'gl', slug: 'artigo-con-imaxes' }),
     });
-    render(ui);
+    const { container } = render(ui);
+
+    // Lightbox scope wraps cover + article prose only; author bio, comments, and download stay outside
+    const lightboxScope = container.querySelector('.article-lightbox-scope');
+    expect(lightboxScope).toBeInTheDocument();
+    expect(lightboxScope?.contains(container.querySelector('figure[data-lightbox-cover="true"]'))).toBe(true);
+    expect(lightboxScope?.contains(container.querySelector('.article-content'))).toBe(true);
+    expect(lightboxScope?.contains(document.getElementById('author-heading'))).toBe(false);
+    expect(lightboxScope?.contains(screen.getByTestId('comments-section'))).toBe(false);
+    expect(lightboxScope?.contains(screen.getByTestId('article-download'))).toBe(false);
 
     // Click cover image -> opens lightbox at image 1 of 2
     fireEvent.click(screen.getByAltText('Artigo con imaxes'));
