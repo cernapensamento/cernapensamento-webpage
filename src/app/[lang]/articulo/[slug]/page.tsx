@@ -155,8 +155,8 @@ export default async function ArticuloPage({ params }: Props) {
                     width={1400}
                     height={900}
                     priority
+                    unoptimized
                     className="w-auto h-auto max-w-full max-h-[85vh] object-contain mx-auto"
-                    sizes="(max-width: 1024px) 100vw, 1024px"
                   />
                 </div>
                 {coverImageCaption?.trim() && (
