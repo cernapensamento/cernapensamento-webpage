@@ -81,16 +81,16 @@ describe('Newsletter Template & React Email (src/lib/email/newsletter-template.t
       const glDict = getDictionaryClient('gl');
       const result = await renderNewsletterEmail({
         ...sampleProps,
-        title: 'Verwertungsprozess.\nO Mecanismo.\r\n\tEdición\u2028Especial',
+        title: 'Verwertungsprozess.\nO Mecanismo.\r\n\tEdición\u2028Especial\u0085II',
         subtitle: 'Subtítulo\ncon salto',
       });
 
       expect(result.subject).toBe(
-        `${glDict.newsletter.email.subjectPrefix}Verwertungsprozess. O Mecanismo. Edición Especial`
+        `${glDict.newsletter.email.subjectPrefix}Verwertungsprozess. O Mecanismo. Edición Especial II`
       );
-      expect(result.subject).not.toMatch(/[\r\n\t\u2028\u2029]/);
-      expect(result.html).toContain('Verwertungsprozess. O Mecanismo. Edición Especial');
-      expect(result.text).toContain('Verwertungsprozess. O Mecanismo. Edición Especial');
+      expect(result.subject).not.toMatch(/[\r\n\t\u0085\u2028\u2029]/);
+      expect(result.html).toContain('Verwertungsprozess. O Mecanismo. Edición Especial II');
+      expect(result.text).toContain('Verwertungsprozess. O Mecanismo. Edición Especial II');
     });
 
     it('falls back to default title when title contains only newlines or control characters', async () => {
