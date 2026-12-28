@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Locale } from '@/i18n-config';
 import { getDictionaryClient } from '@/dictionaries/client';
@@ -18,6 +18,8 @@ interface ArticleMediaLightboxProps {
   children: React.ReactNode;
   className?: string;
 }
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 const ZOOMABLE_IMAGE_SELECTOR = '[data-lightbox-cover="true"] img, .article-content img';
 
@@ -235,7 +237,7 @@ export default function ArticleMediaLightbox({
     };
   }, [isOpen]);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!isOpen || hasMultiple) return;
 
     if (dialogRef.current && !dialogRef.current.contains(document.activeElement)) {

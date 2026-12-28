@@ -475,11 +475,10 @@ describe('ArticleMediaLightbox', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Imaxe seguinte' })).not.toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBe(dialog);
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement).toBe(closeButton);
     });
-
-    expect(screen.getByRole('dialog')).toBe(dialog);
-    expect(dialog.contains(document.activeElement)).toBe(true);
-    expect(document.activeElement).toBe(closeButton);
   });
 
   it('scopes CSS zoom affordances and zoom-in cursor strictly to lightbox-enabled cover frames and figures', () => {
