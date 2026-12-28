@@ -17,7 +17,7 @@ import {
   CustomTableHeader,
 } from '@/lib/editor/TableExtensions';
 import { stripIndex, slugifyHeading } from '@/lib/editor/generateIndex';
-import { isAllowedArticleUrl } from '@/lib/editor/articleLinks';
+import { isAllowedArticleUrl, normalizeArticleUrl } from '@/lib/editor/articleLinks';
 import TableControls from '@/components/escritorio/TableControls';
 import EditorToolbar from '@/components/escritorio/EditorToolbar';
 import EditorLinkDialog from '@/components/escritorio/EditorLinkDialog';
@@ -274,6 +274,13 @@ export default function ArticleEditor({
     }
   }, [initialData?.cover_image_url, initialData?.imagen_url]);
 
+  useEffect(() => {
+    return () => {
+      coverUploadRevisionRef.current += 1;
+      isUploadingCover.current = false;
+    };
+  }, []);
+
   const supabase = useMemo(() => createClient(), []);
 
   const draftKey = publicationId
@@ -361,6 +368,7 @@ export default function ArticleEditor({
             rel: null,
           },
           isAllowedUri: (url) => isAllowedArticleUrl(url),
+          shouldAutoLink: (url) => normalizeArticleUrl(url) !== null,
         },
       }),
       TextAlign.configure({
@@ -464,12 +472,18 @@ export default function ArticleEditor({
     if (!editor || !isInitialized.current) return;
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     saveTimeoutRef.current = setTimeout(() => {
+      const persistedCoverUrl = coverImageUrl.startsWith('blob:')
+        ? stableCoverImageUrlRef.current
+        : coverImageUrl;
+      const persistedCoverCaptions = persistedCoverUrl
+        ? coverCaptions
+        : createEmptyLocalizedMap();
       const serialized = serializeDraft({
         title: titles,
         subtitle: subtitles,
         content: contents,
-        cover_image_url: coverImageUrl,
-        cover_image_caption: coverCaptions,
+        cover_image_url: persistedCoverUrl,
+        cover_image_caption: persistedCoverCaptions,
         tags: tematicas,
         type: tipo,
         original_language: idiomaOriginal,
@@ -524,20 +538,26 @@ export default function ArticleEditor({
               activeLangRef.current = monolingualLocale;
               setActiveLang(monolingualLocale);
             }
-            const hasDraftCoverCaptions = Object.keys(patch.coverImageCaptions).length > 0;
-            const draftReplacesCover =
+            const validDraftCoverUrl =
               typeof patch.coverImageUrl === 'string' &&
-              patch.coverImageUrl !== coverImageUrlRef.current;
+              !patch.coverImageUrl.trim().startsWith('blob:')
+                ? patch.coverImageUrl
+                : undefined;
+            const effectiveCoverUrl =
+              validDraftCoverUrl !== undefined ? validDraftCoverUrl : coverImageUrlRef.current;
+            const hasDraftCoverCaptions =
+              Boolean(effectiveCoverUrl) && Object.keys(patch.coverImageCaptions).length > 0;
+            const draftReplacesCover =
+              validDraftCoverUrl !== undefined &&
+              validDraftCoverUrl !== coverImageUrlRef.current;
 
-            if (typeof patch.coverImageUrl === 'string') {
+            if (validDraftCoverUrl !== undefined) {
               coverUploadRevisionRef.current += 1;
               coverCaptionRevisionRef.current += 1;
               isUploadingCover.current = false;
-              coverImageUrlRef.current = patch.coverImageUrl;
-              if (!patch.coverImageUrl.startsWith('blob:')) {
-                stableCoverImageUrlRef.current = patch.coverImageUrl;
-              }
-              setCoverImageUrl(patch.coverImageUrl);
+              coverImageUrlRef.current = validDraftCoverUrl;
+              stableCoverImageUrlRef.current = validDraftCoverUrl;
+              setCoverImageUrl(validDraftCoverUrl);
             }
             if (hasDraftCoverCaptions) {
               coverCaptionRevisionRef.current += 1;
@@ -635,6 +655,7 @@ export default function ArticleEditor({
           tags: tematicas,
           type: tipo,
           original_language: idiomaOriginal,
+          language_mode: languageMode,
           show_index: showIndex,
           action: EDITOR_ACTIONS.DRAFT,
           lang: routeLang,
@@ -691,6 +712,9 @@ export default function ArticleEditor({
       coverImageUrlRef.current = previousCoverUrl;
       stableCoverImageUrlRef.current = previousCoverUrl;
       setCoverImageUrl(previousCoverUrl);
+      if (!previousCoverUrl) {
+        setCoverCaptions(createEmptyLocalizedMap());
+      }
       isUploadingCover.current = false;
       if (coverInputRef.current) coverInputRef.current.value = '';
     };
@@ -707,11 +731,19 @@ export default function ArticleEditor({
         return;
       }
 
+      if (!isCurrentUpload()) {
+        return;
+      }
+
       const targetPublicationId = await ensurePublicationId({
         coverUrl: previousCoverUrl || null,
       });
       if (!targetPublicationId) {
         rollbackCover();
+        return;
+      }
+
+      if (!isCurrentUpload()) {
         return;
       }
 
@@ -1127,7 +1159,10 @@ export default function ArticleEditor({
       languageMode === 'monolingual'
         ? { [activeLang]: sanitizedContents[activeLang] ?? '' }
         : { ...sanitizedContents };
-    const payloadCoverCaption: LocalizedString | null = !coverImageUrl
+    const safeCoverUrl = coverImageUrl.startsWith('blob:')
+      ? stableCoverImageUrlRef.current
+      : coverImageUrl;
+    const payloadCoverCaption: LocalizedString | null = !safeCoverUrl
       ? null
       : languageMode === 'monolingual'
         ? { [activeLang]: coverCaptions[activeLang] ?? '' }
@@ -1138,7 +1173,7 @@ export default function ArticleEditor({
       finalContents: sanitizedContents,
       uploadedInlineUrls: uploadedInlineImages.current,
       savedCoverUrl: savedCoverUrlRef.current,
-      currentCoverUrl: coverImageUrl,
+      currentCoverUrl: safeCoverUrl,
       uploadedCoverUrls: uploadedCoverImages.current,
     });
 
@@ -1149,7 +1184,7 @@ export default function ArticleEditor({
           title: payloadTitle,
           subtitle: payloadSubtitle,
           content: payloadContent,
-          cover_image_url: coverImageUrl,
+          cover_image_url: safeCoverUrl,
           cover_image_caption: payloadCoverCaption,
           tags: tematicas,
           type: tipo,
@@ -1163,7 +1198,7 @@ export default function ArticleEditor({
           subtitulo_es: payloadSubtitle.es ?? '',
           contenido_gl: payloadContent.gl ?? '',
           contenido_es: payloadContent.es ?? '',
-          imagen_url: coverImageUrl,
+          imagen_url: safeCoverUrl,
           tematicas,
           tipo,
           idioma_original: effectiveOriginalLanguage,
@@ -1188,7 +1223,7 @@ export default function ArticleEditor({
         removeStorageImages(supabase, pathsToDelete).catch(console.error);
       }
 
-      savedCoverUrlRef.current = coverImageUrl;
+      savedCoverUrlRef.current = safeCoverUrl;
       uploadedCoverImages.current = [];
       uploadedInlineImages.current = [];
 

@@ -291,13 +291,17 @@ export function parseDraft(rawJson: string): ParsedDraftPatch | null {
     const rawOrigLang = raw.original_language ?? raw.idioma_original;
     const rawCover = raw.cover_image_url ?? raw.imagen_url;
     const rawTags = raw.tags ?? raw.tematicas;
+    const isBlobCover =
+      typeof rawCover === 'string' && rawCover.trim().startsWith('blob:');
 
     return {
       titles: extractLocalizedDraftPatch(raw, 'title', 'titulo'),
       subtitles: extractLocalizedDraftPatch(raw, 'subtitle', 'subtitulo'),
       contents: extractLocalizedDraftPatch(raw, 'content', 'contenido', stripIndex),
-      coverImageUrl: typeof rawCover === 'string' ? rawCover : undefined,
-      coverImageCaptions: extractLocalizedDraftPatch(raw, 'cover_image_caption'),
+      coverImageUrl: typeof rawCover === 'string' && !isBlobCover ? rawCover : undefined,
+      coverImageCaptions: isBlobCover
+        ? {}
+        : extractLocalizedDraftPatch(raw, 'cover_image_caption'),
       tags: Array.isArray(rawTags)
         ? rawTags.filter((t): t is string => typeof t === 'string')
         : undefined,
