@@ -4,6 +4,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import type { Locale } from '@/i18n-config';
 import { getDictionaryClient } from '@/dictionaries/client';
 import { normalizeArticleUrl } from '@/lib/editor/articleLinks';
+import { trapDialogTabKey } from '@/lib/utils/focusTrap';
 
 interface EditorLinkDialogProps {
   routeLang: Locale;
@@ -50,30 +51,8 @@ export default function EditorLinkDialog({
       return;
     }
 
-    if (e.key === 'Tab' && dialogRef.current) {
-      const focusables = Array.from(
-        dialogRef.current.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        )
-      );
-      if (focusables.length === 0) {
-        e.preventDefault();
-        return;
-      }
-
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const active = document.activeElement as HTMLElement | null;
-
-      if (e.shiftKey) {
-        if (!active || !dialogRef.current.contains(active) || active === first) {
-          e.preventDefault();
-          last.focus();
-        }
-      } else if (!active || !dialogRef.current.contains(active) || active === last) {
-        e.preventDefault();
-        first.focus();
-      }
+    if (e.key === 'Tab') {
+      trapDialogTabKey(e, dialogRef.current);
     }
   };
 

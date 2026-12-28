@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Locale } from '@/i18n-config';
 import { getDictionaryClient } from '@/dictionaries/client';
+import { trapDialogTabKey } from '@/lib/utils/focusTrap';
 
 interface LightboxImageItem {
   element: HTMLImageElement;
@@ -259,22 +260,8 @@ export default function ArticleMediaLightbox({
         e.preventDefault();
         e.stopPropagation();
         showNext();
-      } else if (e.key === 'Tab' && dialogRef.current) {
-        const focusables = Array.from(
-          dialogRef.current.querySelectorAll<HTMLElement>(
-            'button:not([disabled]), [tabindex]:not([tabindex="-1"])'
-          )
-        );
-        if (focusables.length === 0) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
+      } else if (e.key === 'Tab') {
+        trapDialogTabKey(e, dialogRef.current);
       }
     };
 

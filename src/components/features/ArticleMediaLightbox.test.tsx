@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { getDictionaryClient } from '@/dictionaries/client';
 import ArticleMediaLightbox from './ArticleMediaLightbox';
 
 function extractLightboxRuleSelectors(
@@ -584,5 +585,44 @@ describe('ArticleMediaLightbox', () => {
     expect(zoomCursorTargets).toHaveLength(2);
     expect(zoomCursorTargets).not.toContain(screen.getByAltText('Portada ligada'));
     expect(zoomCursorTargets).not.toContain(screen.getByAltText('Figura ligada'));
+  });
+
+  it('keeps Tab and Shift+Tab trapped inside the dialog after focus leaves dialog controls', () => {
+    const lightboxDict = getDictionaryClient('gl').article.lightbox;
+    render(
+      <ArticleMediaLightbox lang="gl">
+        <figure data-lightbox-cover="true">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="https://example.com/cover.webp" alt="Portada" />
+          <figcaption>Pé da portada</figcaption>
+        </figure>
+        <div className="article-content">
+          <figure>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="https://example.com/inline.webp" alt="Figura interior" />
+          </figure>
+        </div>
+      </ArticleMediaLightbox>
+    );
+
+    fireEvent.click(screen.getByAltText('Portada'));
+    const dialog = screen.getByRole('dialog');
+    const closeButton = within(dialog).getByRole('button', { name: lightboxDict.close });
+    const nextButton = within(dialog).getByRole('button', { name: lightboxDict.next });
+
+    // Simulate clicking non-focusable modal content (enlarged image or caption),
+    // which moves document.activeElement outside the dialog to document.body.
+    fireEvent.click(within(dialog).getByAltText('Portada'));
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    expect(dialog.contains(document.activeElement)).toBe(false);
+
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(closeButton);
+
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    expect(dialog.contains(document.activeElement)).toBe(false);
+
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(nextButton);
   });
 });
