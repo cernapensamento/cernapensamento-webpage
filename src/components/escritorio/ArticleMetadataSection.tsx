@@ -14,6 +14,10 @@ function autoResizeTextarea(target: HTMLTextAreaElement): void {
   target.style.height = `${target.scrollHeight}px`;
 }
 
+function collapseTitleLineBreaks(value: string): string {
+  return value.replace(/[\r\n\u0085\u2028\u2029]+/g, ' ');
+}
+
 interface ArticleMetadataSectionProps {
   routeLang: Locale;
   activeLang: Locale;
@@ -235,13 +239,28 @@ export default function ArticleMetadataSection({
         <textarea
           className="w-full border-none bg-transparent font-serif text-4xl text-charcoal focus:ring-0 placeholder:text-charcoal/30 resize-none overflow-hidden outline-none"
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            if (
+              e.key === 'Enter' &&
+              !e.nativeEvent.isComposing &&
+              e.nativeEvent.keyCode !== 229
+            ) {
               e.preventDefault();
             }
           }}
           onChange={(e) => {
+            const raw = e.currentTarget.value;
+            const normalized = collapseTitleLineBreaks(raw);
+            if (normalized !== raw) {
+              const selectionStart = e.currentTarget.selectionStart;
+              const collapsedCaret =
+                selectionStart === null
+                  ? normalized.length
+                  : collapseTitleLineBreaks(raw.slice(0, selectionStart)).length;
+              e.currentTarget.value = normalized;
+              e.currentTarget.setSelectionRange(collapsedCaret, collapsedCaret);
+            }
             autoResizeTextarea(e.currentTarget);
-            onChangeTitle(e.currentTarget.value.replace(/[\r\n\u2028\u2029]+/g, ' '));
+            onChangeTitle(normalized);
           }}
           placeholder={activeEditorDict.titlePlaceholder}
           value={title}
