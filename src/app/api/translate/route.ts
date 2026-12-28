@@ -45,17 +45,33 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: authMessages.forbidden }, { status: 403 });
     }
 
-    const { title, subtitle, coverImageCaption, htmlContent, targetLanguage } = await req.json();
+    const body: unknown = await req.json();
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: messages.missingContent }, { status: 400 });
+    }
+
+    const { title, subtitle, coverImageCaption, htmlContent, targetLanguage } =
+      body as Record<string, unknown>;
     const targetDict = getDictionaryClient(
       isSupportedLocale(targetLanguage) ? targetLanguage : i18n.defaultLocale
     );
     messages = targetDict.translateApi;
 
+    const hasInvalidFieldType = [title, subtitle, coverImageCaption, htmlContent].some(
+      (value) => value !== undefined && value !== null && typeof value !== 'string'
+    );
+    if (hasInvalidFieldType) {
+      return NextResponse.json({ error: messages.missingContent }, { status: 400 });
+    }
+
+    const normalizedTitle = typeof title === 'string' ? title : '';
+    const normalizedSubtitle = typeof subtitle === 'string' ? subtitle : '';
     const normalizedCoverCaption =
       typeof coverImageCaption === 'string' ? coverImageCaption : '';
+    const normalizedHtmlContent = typeof htmlContent === 'string' ? htmlContent : '';
     const hasCoverCaption = normalizedCoverCaption.trim().length > 0;
 
-    if (!title && !subtitle && !hasCoverCaption && !htmlContent) {
+    if (!normalizedTitle && !normalizedSubtitle && !hasCoverCaption && !normalizedHtmlContent) {
       return NextResponse.json({ error: messages.missingContent }, { status: 400 });
     }
 
@@ -64,10 +80,10 @@ export async function POST(req: Request) {
     }
 
     if (
-      (title && typeof title === 'string' && title.length > MAX_TITLE_LENGTH) ||
-      (subtitle && typeof subtitle === 'string' && subtitle.length > MAX_SUBTITLE_LENGTH) ||
+      normalizedTitle.length > MAX_TITLE_LENGTH ||
+      normalizedSubtitle.length > MAX_SUBTITLE_LENGTH ||
       normalizedCoverCaption.length > MAX_COVER_CAPTION_LENGTH ||
-      (htmlContent && typeof htmlContent === 'string' && htmlContent.length > MAX_HTML_LENGTH)
+      normalizedHtmlContent.length > MAX_HTML_LENGTH
     ) {
       return NextResponse.json({ error: messages.payloadTooLarge }, { status: 413 });
     }
@@ -97,7 +113,7 @@ You MUST return the translated content using the EXACT SAME separators:
     const coverCaptionPayloadSection = hasCoverCaption
       ? `\n---COVER_CAPTION---\n${normalizedCoverCaption}`
       : '';
-    const payload = `---TITLE---\n${title || ''}\n---SUBTITLE---\n${subtitle || ''}${coverCaptionPayloadSection}\n---HTMLCONTENT---\n${htmlContent || ''}`;
+    const payload = `---TITLE---\n${normalizedTitle}\n---SUBTITLE---\n${normalizedSubtitle}${coverCaptionPayloadSection}\n---HTMLCONTENT---\n${normalizedHtmlContent}`;
 
     const response = await ai.models.generateContent({
       model: 'gemini-3.5-flash-lite',
@@ -127,7 +143,13 @@ You MUST return the translated content using the EXACT SAME separators:
 
     // Parse the separator-based format
     return NextResponse.json({
-      title: extractSection(translatedText, '---TITLE---', '---SUBTITLE---'),
+      title: extractSection(
+        translatedText,
+        '---TITLE---',
+        hasCoverCaption
+          ? ['---SUBTITLE---', '---COVER_CAPTION---', '---HTMLCONTENT---']
+          : ['---SUBTITLE---', '---HTMLCONTENT---']
+      ),
       subtitle: extractSection(
         translatedText,
         '---SUBTITLE---',
