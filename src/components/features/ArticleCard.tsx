@@ -88,7 +88,7 @@ function CardTagBadges({
       {labels.map((lbl) => (
         <span
           key={lbl}
-          className={`font-mono font-bold uppercase tracking-[0.18em] text-charcoal/80 dark:text-[#c4c1ba] bg-surface dark:bg-white/[0.04] border border-lines dark:border-white/15 ${sizeClass} ${hoverClass}`.trim()}
+          className={`font-sans font-bold uppercase tracking-[0.18em] text-charcoal/80 dark:text-[#c4c1ba] bg-surface dark:bg-white/[0.04] border border-lines dark:border-white/15 ${sizeClass} ${hoverClass}`.trim()}
         >
           {lbl}
         </span>
