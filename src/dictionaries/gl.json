@@ -659,6 +659,9 @@
     "requiredName": "O nome é obrigatorio",
     "requiredEmail": "O correo é obrigatorio",
     "requiredSubject": "Selecciona un asunto",
+    "requiredReferralSource": "Indica como nos coñeciches",
+    "requiredReferralSourceOther": "Especifica como nos coñeciches",
+    "invalidReferralSource": "Selecciona unha opción válida",
     "requiredMessage": "A mensaxe é obrigatoria",
     "requiredGuidelines": "Debes aceptar as condicións",
     "genericError": "Erro ao enviar a mensaxe",
@@ -670,6 +673,18 @@
     "sendAnother": "Enviar outra mensaxe",
     "removeFile": "Eliminar ficheiro",
     "honeypotLabel": "Non cubras este campo",
+    "referralSource": "Como nos coñeciches?",
+    "referralSourceOther": "Especifica como nos coñeciches",
+    "referralSourceOtherPlaceholder": "Ex.: un podcast, un libro, unha recomendación...",
+    "referralSources": {
+      "placeholder": "Selecciona unha opción",
+      "social_media": "Redes sociais",
+      "friend": "Por un amigo ou coñecido",
+      "search_engine": "Buscador (Google, etc.)",
+      "event": "Evento, charla ou universidade",
+      "press": "Ligazón noutro medio ou web",
+      "other": "Outro (especificar)"
+    },
     "subjects": {
       "placeholder": "Seleccione un asunto",
       "article": "Envío de Artigo",
@@ -1022,6 +1037,8 @@
     "nameLabel": "Nome",
     "emailLabel": "Email",
     "subjectLabel": "Asunto",
+    "referralSourceLabel": "Como nos coñeciches",
+    "referralSourceOtherPrefix": "Outro",
     "messageLabel": "Mensaxe",
     "defaultAttachmentName": "documento.pdf"
   },
