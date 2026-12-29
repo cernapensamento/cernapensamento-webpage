@@ -4,6 +4,10 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useLocale } from '@/hooks/useLocale';
 import { getDictionaryClient, type Dictionary } from '@/dictionaries/client';
+import {
+  MAX_REFERRAL_SOURCE_OTHER_LENGTH,
+  REFERRAL_SOURCE_VALUES,
+} from '@/lib/contact/referralSource';
 
 export type ContactFormDict = Dictionary['contactForm'];
 
@@ -31,6 +35,8 @@ function validateContactFormData(
   const fullNameVal = formData.get('fullName')?.toString().trim();
   const emailVal = formData.get('email')?.toString().trim();
   const subjectVal = formData.get('subject')?.toString().trim();
+  const referralSourceVal = formData.get('referralSource')?.toString().trim();
+  const referralSourceOtherVal = formData.get('referralSourceOther')?.toString().trim();
   const messageVal = formData.get('message')?.toString().trim();
   const guidelinesVal = formData.get('guidelines');
 
@@ -44,6 +50,15 @@ function validateContactFormData(
   }
   if (!subjectVal) {
     formErrors.subject = dict.requiredSubject;
+  }
+  if (!referralSourceVal) {
+    formErrors.referralSource = dict.requiredReferralSource;
+  } else if (referralSourceVal === 'other') {
+    if (!referralSourceOtherVal) {
+      formErrors.referralSourceOther = dict.requiredReferralSourceOther;
+    } else if (referralSourceOtherVal.length > MAX_REFERRAL_SOURCE_OTHER_LENGTH) {
+      formErrors.referralSourceOther = dict.tooLong;
+    }
   }
   if (!messageVal) {
     formErrors.message = dict.requiredMessage;
@@ -66,6 +81,7 @@ function resolveContactApiError(
 
   const errorByCode: Record<string, string> = {
     invalid_email: dict.invalidEmail || dict.requiredEmail,
+    invalid_referral_source: dict.invalidReferralSource || dict.requiredReferralSource,
     too_long: dict.tooLong || dict.genericError,
     invalid_file: dict.errorType,
     file_too_large: dict.errorSize,
@@ -142,8 +158,13 @@ export default function ContactForm({ dict: propDict, lang: propLang }: ContactF
       ...fallbackDict.subjects,
       ...propDict?.subjects,
     },
+    referralSources: {
+      ...fallbackDict.referralSources,
+      ...propDict?.referralSources,
+    },
   };
 
+  const [referralSource, setReferralSource] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState('');
@@ -202,6 +223,10 @@ export default function ContactForm({ dict: propDict, lang: propLang }: ContactF
     if (file) {
       formData.set('file', file, file.name);
     }
+    if (referralSource !== 'other') {
+      formData.delete('referralSourceOther');
+    }
+    formData.set('lang', routeLang);
 
     setStatus('loading');
     setErrorMessage('');
@@ -230,6 +255,7 @@ export default function ContactForm({ dict: propDict, lang: propLang }: ContactF
         dict={dict}
         onReset={() => {
           setStatus('idle');
+          setReferralSource('');
           setFile(null);
           setErrors({});
         }}
@@ -310,39 +336,100 @@ export default function ContactForm({ dict: propDict, lang: propLang }: ContactF
         </div>
       </div>
 
-      {/* Row 2: Subject Dropdown */}
-      <div>
-        <RequiredLabel htmlFor="subject" text={dict.subject} />
-        <div className="relative">
-          <select
-            id="subject"
-            name="subject"
-            required
-            aria-required="true"
-            aria-invalid={!!errors.subject}
-            aria-describedby={errors.subject ? 'subject-error' : undefined}
-            onChange={() => clearFieldError('subject')}
-            className={`${INPUT_CLASS} pr-10 appearance-none cursor-pointer`}
-            defaultValue=""
-          >
-            <option value="" disabled>
-              {dict.subjects.placeholder}
-            </option>
-            {subjectOptions.map((optionLabel) => (
-              <option key={optionLabel} value={optionLabel}>
-                {optionLabel}
+      {/* Row 2: Subject & Referral Source Dropdowns */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+        <div>
+          <RequiredLabel htmlFor="subject" text={dict.subject} />
+          <div className="relative">
+            <select
+              id="subject"
+              name="subject"
+              required
+              aria-required="true"
+              aria-invalid={!!errors.subject}
+              aria-describedby={errors.subject ? 'subject-error' : undefined}
+              onChange={() => clearFieldError('subject')}
+              className={`${INPUT_CLASS} pr-10 appearance-none cursor-pointer`}
+              defaultValue=""
+            >
+              <option value="" disabled>
+                {dict.subjects.placeholder}
               </option>
-            ))}
-          </select>
-          <span
-            className="material-symbols-outlined absolute right-3 top-3 text-charcoal/50 pointer-events-none text-xl"
-            aria-hidden="true"
-          >
-            expand_more
-          </span>
+              {subjectOptions.map((optionLabel) => (
+                <option key={optionLabel} value={optionLabel}>
+                  {optionLabel}
+                </option>
+              ))}
+            </select>
+            <span
+              className="material-symbols-outlined absolute right-3 top-3 text-charcoal/50 pointer-events-none text-xl"
+              aria-hidden="true"
+            >
+              expand_more
+            </span>
+          </div>
+          <FieldError id="subject-error" message={errors.subject} />
         </div>
-        <FieldError id="subject-error" message={errors.subject} />
+
+        <div>
+          <RequiredLabel htmlFor="referralSource" text={dict.referralSource} />
+          <div className="relative">
+            <select
+              id="referralSource"
+              name="referralSource"
+              required
+              aria-required="true"
+              aria-invalid={!!errors.referralSource}
+              aria-describedby={errors.referralSource ? 'referralSource-error' : undefined}
+              value={referralSource}
+              onChange={(e) => {
+                setReferralSource(e.target.value);
+                clearFieldError('referralSource');
+                if (e.target.value !== 'other') {
+                  clearFieldError('referralSourceOther');
+                }
+              }}
+              className={`${INPUT_CLASS} pr-10 appearance-none cursor-pointer`}
+            >
+              <option value="" disabled>
+                {dict.referralSources.placeholder}
+              </option>
+              {REFERRAL_SOURCE_VALUES.map((sourceKey) => (
+                <option key={sourceKey} value={sourceKey}>
+                  {dict.referralSources[sourceKey]}
+                </option>
+              ))}
+            </select>
+            <span
+              className="material-symbols-outlined absolute right-3 top-3 text-charcoal/50 pointer-events-none text-xl"
+              aria-hidden="true"
+            >
+              expand_more
+            </span>
+          </div>
+          <FieldError id="referralSource-error" message={errors.referralSource} />
+        </div>
       </div>
+
+      {referralSource === 'other' && (
+        <div>
+          <RequiredLabel htmlFor="referralSourceOther" text={dict.referralSourceOther} />
+          <input
+            id="referralSourceOther"
+            name="referralSourceOther"
+            type="text"
+            required
+            maxLength={MAX_REFERRAL_SOURCE_OTHER_LENGTH}
+            placeholder={dict.referralSourceOtherPlaceholder}
+            aria-required="true"
+            aria-invalid={!!errors.referralSourceOther}
+            aria-describedby={errors.referralSourceOther ? 'referralSourceOther-error' : undefined}
+            onChange={() => clearFieldError('referralSourceOther')}
+            className={INPUT_CLASS}
+          />
+          <FieldError id="referralSourceOther-error" message={errors.referralSourceOther} />
+        </div>
+      )}
 
       {/* Row 3: Message Textarea */}
       <div>

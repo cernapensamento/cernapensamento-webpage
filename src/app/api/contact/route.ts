@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import { resolveLocale } from '@/i18n-config';
+import {
+  isValidReferralSource,
+  MAX_REFERRAL_SOURCE_OTHER_LENGTH,
+} from '@/lib/contact/referralSource';
 import { renderContactEmail } from '@/lib/email/contact';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -44,15 +48,35 @@ export async function POST(request: Request) {
     const rawEmail = formData.get('email')?.toString() || '';
     const rawFullName = formData.get('fullName')?.toString() || '';
     const rawSubject = formData.get('subject')?.toString() || '';
+    const rawReferralSourceEntry = formData.get('referralSource');
+    const rawReferralSourceOtherEntry = formData.get('referralSourceOther');
+    if (
+      (rawReferralSourceEntry !== null && typeof rawReferralSourceEntry !== 'string') ||
+      (rawReferralSourceOtherEntry !== null && typeof rawReferralSourceOtherEntry !== 'string')
+    ) {
+      return NextResponse.json({ error: 'invalid_referral_source' }, { status: 400 });
+    }
+    const rawReferralSource = rawReferralSourceEntry ?? '';
+    const rawReferralSourceOther = rawReferralSourceOtherEntry ?? '';
     const rawMessage = formData.get('message')?.toString() || '';
 
     const email = rawEmail.trim();
     const fullName = rawFullName.trim();
     const subject = rawSubject.trim();
+    const referralSource = rawReferralSource.trim();
+    const referralSourceOther = rawReferralSourceOther.trim();
     const message = rawMessage.trim();
 
     // 3. Validation
-    if (!email || !fullName || !message) {
+    if (!email || !fullName || !message || !referralSource) {
+      return NextResponse.json({ error: 'missing_fields' }, { status: 400 });
+    }
+
+    if (!isValidReferralSource(referralSource)) {
+      return NextResponse.json({ error: 'invalid_referral_source' }, { status: 400 });
+    }
+
+    if (referralSource === 'other' && !referralSourceOther) {
       return NextResponse.json({ error: 'missing_fields' }, { status: 400 });
     }
 
@@ -63,6 +87,8 @@ export async function POST(request: Request) {
     if (
       fullName.length > MAX_NAME_LENGTH ||
       subject.length > MAX_SUBJECT_LENGTH ||
+      (referralSource === 'other' &&
+        referralSourceOther.length > MAX_REFERRAL_SOURCE_OTHER_LENGTH) ||
       message.length > MAX_MESSAGE_LENGTH
     ) {
       return NextResponse.json({ error: 'too_long' }, { status: 400 });
@@ -105,6 +131,8 @@ export async function POST(request: Request) {
       fullName,
       email,
       subject,
+      referralSource,
+      referralSourceOther: referralSource === 'other' ? referralSourceOther : undefined,
       message,
       lang,
     });

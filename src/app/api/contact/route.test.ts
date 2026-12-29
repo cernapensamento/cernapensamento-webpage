@@ -64,6 +64,7 @@ describe('Contact API Route (POST /api/contact)', () => {
     const formData = new FormData();
     formData.append('email', 'not-an-email');
     formData.append('fullName', 'Xurxo');
+    formData.append('referralSource', 'social_media');
     formData.append('message', 'Ola a todos');
 
     const request = new Request('http://localhost:3000/api/contact', {
@@ -82,6 +83,7 @@ describe('Contact API Route (POST /api/contact)', () => {
     const formData = new FormData();
     formData.append('email', 'reader@example.com');
     formData.append('fullName', 'A'.repeat(201)); // max 200
+    formData.append('referralSource', 'social_media');
     formData.append('message', 'Ola');
 
     const request = new Request('http://localhost:3000/api/contact', {
@@ -93,6 +95,103 @@ describe('Contact API Route (POST /api/contact)', () => {
     expect(res.status).toBe(400);
     const data = await res.json();
     expect(data.error).toBe('too_long');
+    expect(capturedPayload).toBeNull();
+  });
+
+  it('returns 400 when referralSource is missing', async () => {
+    const formData = new FormData();
+    formData.append('email', 'reader@example.com');
+    formData.append('fullName', 'Xurxo');
+    formData.append('message', 'Ola');
+
+    const request = new Request('http://localhost:3000/api/contact', {
+      method: 'POST',
+      body: formData,
+    });
+
+    const res = await POST(request);
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toBe('missing_fields');
+    expect(capturedPayload).toBeNull();
+  });
+
+  it('returns 400 when referralSource is not in the allowlist', async () => {
+    const formData = new FormData();
+    formData.append('email', 'reader@example.com');
+    formData.append('fullName', 'Xurxo');
+    formData.append('referralSource', 'carrier_pigeon');
+    formData.append('message', 'Ola');
+
+    const request = new Request('http://localhost:3000/api/contact', {
+      method: 'POST',
+      body: formData,
+    });
+
+    const res = await POST(request);
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toBe('invalid_referral_source');
+    expect(capturedPayload).toBeNull();
+  });
+
+  it('returns 400 when referralSource is "other" without referralSourceOther', async () => {
+    const formData = new FormData();
+    formData.append('email', 'reader@example.com');
+    formData.append('fullName', 'Xurxo');
+    formData.append('referralSource', 'other');
+    formData.append('referralSourceOther', '   ');
+    formData.append('message', 'Ola');
+
+    const request = new Request('http://localhost:3000/api/contact', {
+      method: 'POST',
+      body: formData,
+    });
+
+    const res = await POST(request);
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toBe('missing_fields');
+    expect(capturedPayload).toBeNull();
+  });
+
+  it('returns 400 when referralSourceOther exceeds 200 characters', async () => {
+    const formData = new FormData();
+    formData.append('email', 'reader@example.com');
+    formData.append('fullName', 'Xurxo');
+    formData.append('referralSource', 'other');
+    formData.append('referralSourceOther', 'X'.repeat(201));
+    formData.append('message', 'Ola');
+
+    const request = new Request('http://localhost:3000/api/contact', {
+      method: 'POST',
+      body: formData,
+    });
+
+    const res = await POST(request);
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toBe('too_long');
+    expect(capturedPayload).toBeNull();
+  });
+
+  it('returns 400 when referralSourceOther is a File instead of a string', async () => {
+    const formData = new FormData();
+    formData.append('email', 'reader@example.com');
+    formData.append('fullName', 'Xurxo');
+    formData.append('referralSource', 'other');
+    formData.append('referralSourceOther', new File(['hello'], 'source.txt', { type: 'text/plain' }));
+    formData.append('message', 'Ola');
+
+    const request = new Request('http://localhost:3000/api/contact', {
+      method: 'POST',
+      body: formData,
+    });
+
+    const res = await POST(request);
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toBe('invalid_referral_source');
     expect(capturedPayload).toBeNull();
   });
 
@@ -120,6 +219,7 @@ describe('Contact API Route (POST /api/contact)', () => {
     const formData = new FormData();
     formData.append('email', 'reader@example.com');
     formData.append('fullName', 'Xurxo');
+    formData.append('referralSource', 'friend');
     formData.append('message', 'Ola');
 
     const fakeTextFile = new File(['Hello text'], 'note.txt', { type: 'text/plain' });
@@ -141,6 +241,7 @@ describe('Contact API Route (POST /api/contact)', () => {
     const formData = new FormData();
     formData.append('email', 'reader@example.com');
     formData.append('fullName', 'Xurxo');
+    formData.append('referralSource', 'friend');
     formData.append('message', 'Ola');
 
     const spoofedFile = new File(['NOT_A_REAL_PDF_HEADER'], 'fake.pdf', { type: 'application/pdf' });
@@ -192,6 +293,7 @@ describe('Contact API Route (POST /api/contact)', () => {
     formData.append('email', 'reader@example.com');
     formData.append('fullName', 'Xurxo');
     formData.append('subject', 'Proposta');
+    formData.append('referralSource', 'event');
     formData.append('message', 'Ola consello');
 
     const request = new Request('http://localhost:3000/api/contact', {
@@ -211,6 +313,8 @@ describe('Contact API Route (POST /api/contact)', () => {
     formData.append('email', 'investigador@universidade.gal');
     formData.append('fullName', '<script>alert("hack")</script>Rosalía');
     formData.append('subject', 'Artigo sobre economía & sociedade');
+    formData.append('referralSource', 'other');
+    formData.append('referralSourceOther', 'Podcast <b>Cultura</b>');
     formData.append('message', 'Liña 1\nLiña 2 <img src=x onerror=alert(1)>');
 
     // Create a real mock PDF with magic bytes %PDF-1.4
@@ -251,6 +355,8 @@ describe('Contact API Route (POST /api/contact)', () => {
     // Check text fallback presence
     expect(capturedPayload?.text).toContain('Nome: <script>alert("hack")</script>Rosalía');
     expect(capturedPayload?.text).toContain('Email: investigador@universidade.gal');
+    expect(capturedPayload?.text).toContain('Como nos coñeciches: Outro: Podcast <b>Cultura</b>');
+    expect(capturedPayload?.html).toContain('Outro: Podcast &lt;b&gt;Cultura&lt;/b&gt;');
   });
 
   it('sanitizes newlines and control characters from email subject while preserving message line breaks', async () => {
@@ -258,6 +364,7 @@ describe('Contact API Route (POST /api/contact)', () => {
     formData.append('email', 'lector@cerna.org');
     formData.append('fullName', 'Anxo\r\nPérez');
     formData.append('subject', 'Consulta\nsobre envío');
+    formData.append('referralSource', 'search_engine');
     formData.append('message', 'Primeira liña\nSegunda liña');
 
     const request = new Request('http://localhost:3000/api/contact', {

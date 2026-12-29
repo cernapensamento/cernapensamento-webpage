@@ -1072,7 +1072,7 @@ describe('ArticleEditor Save Flow and Storage Garbage Collection', () => {
     );
 
     await screen.findByText('Cuerpo del borrador');
-    expect(screen.getByRole('combobox', { name: 'Idioma da publicación' })).toHaveValue('es');
+    expect(await screen.findByRole('combobox', { name: 'Idioma da publicación' })).toHaveValue('es');
     fireEvent.click(screen.getByRole('button', { name: /borrador/i }));
 
     await waitFor(() => {
