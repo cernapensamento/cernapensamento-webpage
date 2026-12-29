@@ -19,7 +19,7 @@ Dependiendo del uso que hagas del sitio web y de los servicios de la asociación
 - **Datos de cuenta e identificación:** nombre completo, correo electrónico, credenciales de acceso gestionadas por Supabase Auth, imagen de perfil, biografía, idioma preferido y rol dentro de la plataforma.
 - **Datos de autenticación con Google:** si eliges acceder con Google, recibimos los datos básicos que Google comparte con nosotros (nombre, correo electrónico e imagen de perfil). No recibimos ni almacenamos tu contraseña de Google.
 - **Contenidos que publicas:** artículos, ensayos, comentarios, imágenes, subtítulos, etiquetas y cualquier otro material que decidas publicar. Estos contenidos pueden ser públicos y mostrar tu nombre, imagen y biografía.
-- **Datos de contacto:** nombre, correo electrónico, asunto, mensaje y, si lo aportas, el archivo PDF que envías mediante el formulario de contacto.
+- **Datos de contacto:** nombre, correo electrónico, asunto, cómo nos conociste, mensaje y, si lo aportas, el archivo PDF que envías mediante el formulario de contacto.
 - **Datos de adhesión:** si solicitas formar parte de la asociación, los datos identificativos y de contacto necesarios para tramitar la solicitud, los documentos que decidas aportar y, cuando proceda, los datos de pago o bancarios necesarios para la gestión de cuotas.
 - **Datos de suscripción:** correo electrónico, nombre y preferencia sobre la recepción del boletín.
 - **Datos técnicos y de navegación:** dirección IP, fecha y hora de acceso, tipo de navegador y dispositivo, idioma, páginas visitadas, registros de errores y datos de diagnóstico.
