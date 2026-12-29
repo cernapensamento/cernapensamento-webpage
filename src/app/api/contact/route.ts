@@ -48,8 +48,16 @@ export async function POST(request: Request) {
     const rawEmail = formData.get('email')?.toString() || '';
     const rawFullName = formData.get('fullName')?.toString() || '';
     const rawSubject = formData.get('subject')?.toString() || '';
-    const rawReferralSource = formData.get('referralSource')?.toString() || '';
-    const rawReferralSourceOther = formData.get('referralSourceOther')?.toString() || '';
+    const rawReferralSourceEntry = formData.get('referralSource');
+    const rawReferralSourceOtherEntry = formData.get('referralSourceOther');
+    if (
+      (rawReferralSourceEntry !== null && typeof rawReferralSourceEntry !== 'string') ||
+      (rawReferralSourceOtherEntry !== null && typeof rawReferralSourceOtherEntry !== 'string')
+    ) {
+      return NextResponse.json({ error: 'invalid_referral_source' }, { status: 400 });
+    }
+    const rawReferralSource = rawReferralSourceEntry ?? '';
+    const rawReferralSourceOther = rawReferralSourceOtherEntry ?? '';
     const rawMessage = formData.get('message')?.toString() || '';
 
     const email = rawEmail.trim();

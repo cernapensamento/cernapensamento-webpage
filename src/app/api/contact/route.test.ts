@@ -175,6 +175,26 @@ describe('Contact API Route (POST /api/contact)', () => {
     expect(capturedPayload).toBeNull();
   });
 
+  it('returns 400 when referralSourceOther is a File instead of a string', async () => {
+    const formData = new FormData();
+    formData.append('email', 'reader@example.com');
+    formData.append('fullName', 'Xurxo');
+    formData.append('referralSource', 'other');
+    formData.append('referralSourceOther', new File(['hello'], 'source.txt', { type: 'text/plain' }));
+    formData.append('message', 'Ola');
+
+    const request = new Request('http://localhost:3000/api/contact', {
+      method: 'POST',
+      body: formData,
+    });
+
+    const res = await POST(request);
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toBe('invalid_referral_source');
+    expect(capturedPayload).toBeNull();
+  });
+
   it('silent honeypot: returns 200 without sending email when website is filled', async () => {
     const formData = new FormData();
     formData.append('website', 'https://spam-bot.site');
