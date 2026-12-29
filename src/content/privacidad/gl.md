@@ -19,7 +19,7 @@ Dependendo do uso que fagas do sitio web e dos servizos da asociación, podemos 
 - **Datos de conta e identificación:** nome completo, correo electrónico, credenciais de acceso xestionadas por Supabase Auth, imaxe de perfil, biografía, idioma preferido e rol dentro da plataforma.
 - **Datos de autenticación con Google:** se escolles acceder con Google, recibimos os datos básicos que Google comparte connosco (nome, correo electrónico e imaxe de perfil). Non recibimos nin almacenamos o teu contrasinal de Google.
 - **Contidos que publicas:** artigos, ensaios, comentarios, imaxes, subtítulos, etiquetas e calquera outro material que decidas publicar. Estes contidos poden ser públicos e mostrar o teu nome, imaxe e biografía.
-- **Datos de contacto:** nome, correo electrónico, asunto, mensaxe e, se o achegas, o arquivo PDF que envías mediante o formulario de contacto.
+- **Datos de contacto:** nome, correo electrónico, asunto, como nos coñeciches, mensaxe e, se o achegas, o arquivo PDF que envías mediante o formulario de contacto.
 - **Datos de adhesión:** se solicitas formar parte da asociación, os datos identificativos e de contacto necesarios para tramitar a solicitude, os documentos que decidas achegar e, cando proceda, os datos de pagamento ou bancarios necesarios para a xestión de cotas.
 - **Datos de subscrición:** correo electrónico, nome e preferencia sobre a recepción do boletín.
 - **Datos técnicos e de navegación:** dirección IP, data e hora de acceso, tipo de navegador e dispositivo, idioma, páxinas visitadas, rexistros de erros e datos de diagnóstico.

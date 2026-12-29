@@ -659,6 +659,9 @@
     "requiredName": "El nombre es obligatorio",
     "requiredEmail": "El correo es obligatorio",
     "requiredSubject": "Selecciona un asunto",
+    "requiredReferralSource": "Indica cómo nos conociste",
+    "requiredReferralSourceOther": "Especifica cómo nos conociste",
+    "invalidReferralSource": "Selecciona una opción válida",
     "requiredMessage": "El mensaje es obligatorio",
     "requiredGuidelines": "Debes aceptar las condiciones",
     "genericError": "Error al enviar el mensaje",
@@ -670,6 +673,18 @@
     "sendAnother": "Enviar otro mensaje",
     "removeFile": "Eliminar archivo",
     "honeypotLabel": "No rellenes este campo",
+    "referralSource": "¿Cómo nos conociste?",
+    "referralSourceOther": "Especifica cómo nos conociste",
+    "referralSourceOtherPlaceholder": "Ej.: un podcast, un libro, una recomendación...",
+    "referralSources": {
+      "placeholder": "Selecciona una opción",
+      "social_media": "Redes sociales",
+      "friend": "Por un amigo o conocido",
+      "search_engine": "Buscador (Google, etc.)",
+      "event": "Evento, charla o universidad",
+      "press": "Enlace en otro medio o web",
+      "other": "Otro (especificar)"
+    },
     "subjects": {
       "placeholder": "Seleccione un asunto",
       "article": "Envío de Artículo",
@@ -1022,6 +1037,8 @@
     "nameLabel": "Nombre",
     "emailLabel": "Email",
     "subjectLabel": "Asunto",
+    "referralSourceLabel": "Cómo nos conociste",
+    "referralSourceOtherPrefix": "Otro",
     "messageLabel": "Mensaje",
     "defaultAttachmentName": "documento.pdf"
   },

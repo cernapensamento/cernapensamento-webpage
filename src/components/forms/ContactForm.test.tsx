@@ -23,6 +23,7 @@ describe('ContactForm component', () => {
     expect(screen.getByLabelText(/nome completo/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^email/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/asunto/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/como nos coñeciches/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/mensaxe/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/declaro que o contido é orixinal/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /enviar mensaxe/i })).toBeInTheDocument();
@@ -99,6 +100,7 @@ describe('ContactForm component', () => {
     expect(screen.getByText('O nome é obrigatorio')).toBeInTheDocument();
     expect(screen.getByText('O correo é obrigatorio')).toBeInTheDocument();
     expect(screen.getByText('Selecciona un asunto')).toBeInTheDocument();
+    expect(screen.getByText('Indica como nos coñeciches')).toBeInTheDocument();
     expect(screen.getByText('A mensaxe é obrigatoria')).toBeInTheDocument();
     expect(screen.getByText('Debes aceptar as condicións')).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
@@ -111,6 +113,7 @@ describe('ContactForm component', () => {
     await user.type(screen.getByLabelText(/nome completo/i), 'Rosalía');
     await user.type(screen.getByLabelText(/^email/i), 'invalid-email');
     await user.selectOptions(screen.getByLabelText(/asunto/i), 'Envío de Artigo');
+    await user.selectOptions(screen.getByLabelText(/como nos coñeciches/i), 'social_media');
     await user.type(screen.getByLabelText(/mensaxe/i), 'Texto de proba');
     await user.click(screen.getByLabelText(/declaro que o contido é orixinal/i));
 
@@ -151,6 +154,7 @@ describe('ContactForm component', () => {
     await user.type(screen.getByLabelText(/nome completo/i), 'Rosalía de Castro');
     await user.type(screen.getByLabelText(/^email/i), 'rosalia@cerna.gal');
     await user.selectOptions(screen.getByLabelText(/asunto/i), 'Envío de Artigo');
+    await user.selectOptions(screen.getByLabelText(/como nos coñeciches/i), 'friend');
     await user.type(screen.getByLabelText(/mensaxe/i), 'Proposta de ensaio');
     await user.click(screen.getByLabelText(/declaro que o contido é orixinal/i));
 
@@ -176,6 +180,9 @@ describe('ContactForm component', () => {
     expect(formDataSent.get('fullName')).toBe('Rosalía de Castro');
     expect(formDataSent.get('email')).toBe('rosalia@cerna.gal');
     expect(formDataSent.get('subject')).toBe('Envío de Artigo');
+    expect(formDataSent.get('referralSource')).toBe('friend');
+    expect(formDataSent.get('referralSourceOther')).toBeNull();
+    expect(formDataSent.get('lang')).toBe('gl');
     expect(formDataSent.get('message')).toBe('Proposta de ensaio');
 
     // CRITICAL: verify that the selected file is properly present in FormData
@@ -201,6 +208,7 @@ describe('ContactForm component', () => {
     await user.type(screen.getByLabelText(/nome completo/i), 'Rosalía');
     await user.type(screen.getByLabelText(/^email/i), 'rosalia@cerna.gal');
     await user.selectOptions(screen.getByLabelText(/asunto/i), 'Pregunta');
+    await user.selectOptions(screen.getByLabelText(/como nos coñeciches/i), 'social_media');
     await user.type(screen.getByLabelText(/mensaxe/i), 'Texto');
     await user.click(screen.getByLabelText(/declaro que o contido é orixinal/i));
 
@@ -209,5 +217,51 @@ describe('ContactForm component', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Non foi posible entregar a túa mensaxe polo momento. Por favor, téntao de novo máis tarde.'
     );
+  });
+
+  it('requires custom referralSourceOther when "other" is selected and clears it when switching away', async () => {
+    const user = userEvent.setup();
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true, id: 'test_other' }),
+    });
+    vi.stubGlobal('fetch', mockFetch);
+
+    render(<ContactForm dict={glContactDict} lang="gl" />);
+
+    expect(screen.queryByLabelText(/especifica como nos coñeciches/i)).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/nome completo/i), 'Rosalía');
+    await user.type(screen.getByLabelText(/^email/i), 'rosalia@cerna.gal');
+    await user.selectOptions(screen.getByLabelText(/asunto/i), 'Pregunta');
+    await user.selectOptions(screen.getByLabelText(/como nos coñeciches/i), 'other');
+    await user.type(screen.getByLabelText(/mensaxe/i), 'Texto');
+    await user.click(screen.getByLabelText(/declaro que o contido é orixinal/i));
+
+    const otherInput = screen.getByLabelText(/especifica como nos coñeciches/i);
+    expect(otherInput).toBeInTheDocument();
+
+    // Submitting with empty custom input should fail client validation
+    await user.click(screen.getByRole('button', { name: /enviar mensaxe/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Especifica como nos coñeciches');
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    // Type custom value, then switch to predefined option and back to verify it hides
+    await user.type(otherInput, 'Podcast cultural');
+    await user.selectOptions(screen.getByLabelText(/^como nos coñeciches\?/i), 'press');
+    expect(screen.queryByLabelText(/especifica como nos coñeciches/i)).not.toBeInTheDocument();
+
+    // Switch back to other, fill custom value, and submit
+    await user.selectOptions(screen.getByLabelText(/^como nos coñeciches\?/i), 'other');
+    await user.type(screen.getByLabelText(/especifica como nos coñeciches/i), 'Podcast cultural');
+    await user.click(screen.getByRole('button', { name: /enviar mensaxe/i }));
+
+    await waitFor(() => {
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
+    const formDataSent: FormData = mockFetch.mock.calls[0][1].body;
+    expect(formDataSent.get('referralSource')).toBe('other');
+    expect(formDataSent.get('referralSourceOther')).toBe('Podcast cultural');
   });
 });
