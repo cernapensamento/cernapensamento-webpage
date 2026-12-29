@@ -10,6 +10,7 @@ test.describe('Contact Form Flow E2E', () => {
     await expect(page.getByText('O nome é obrigatorio')).toBeVisible();
     await expect(page.getByText('O correo é obrigatorio')).toBeVisible();
     await expect(page.getByText('Selecciona un asunto')).toBeVisible();
+    await expect(page.getByText('Indica como nos coñeciches')).toBeVisible();
     await expect(page.getByText('A mensaxe é obrigatoria')).toBeVisible();
     await expect(page.getByText('Debes aceptar as condicións')).toBeVisible();
   });
@@ -30,6 +31,7 @@ test.describe('Contact Form Flow E2E', () => {
     await page.getByLabel(/nome completo/i).fill('Rosalía E2E');
     await page.getByLabel(/^email/i).fill('rosalia.e2e@cerna.gal');
     await page.getByLabel(/asunto/i).selectOption({ label: 'Envío de Artigo' });
+    await page.getByLabel(/^como nos coñeciches/i).selectOption('friend');
     await page.getByLabel(/mensaxe/i).fill('Proposta de ensaio para o consello editorial.');
     await page.getByLabel(/declaro que o contido é orixinal/i).check();
 
